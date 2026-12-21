@@ -140,7 +140,7 @@ function readBrandEmblem() {
       return {
         brandEmblemUrl: typeof parsed?.brandEmblemUrl === 'string' ? parsed.brandEmblemUrl : '',
         brandThemePreset: typeof parsed?.brandThemePreset === 'string' ? parsed.brandThemePreset : 'original',
-        appDisplayName: typeof parsed?.appDisplayName === 'string' && parsed.appDisplayName.trim() ? parsed.appDisplayName.trim().slice(0, 36) : 'NEXUS AXIOM',
+        appDisplayName: typeof parsed?.appDisplayName === 'string' && parsed.appDisplayName.trim() ? parsed.appDisplayName.trim().slice(0, 36) : 'NERVIY-NERO',
         chatAssistantName: typeof parsed?.chatAssistantName === 'string' && parsed.chatAssistantName.trim() ? parsed.chatAssistantName.trim().slice(0, 16) : 'ORIO',
         chatAssistantAvatarUrl: typeof parsed?.chatAssistantAvatarUrl === 'string' ? parsed.chatAssistantAvatarUrl : '',
         launcherIconUrl: typeof parsed?.launcherIconUrl === 'string' ? parsed.launcherIconUrl : '',
@@ -155,7 +155,7 @@ function readBrandEmblem() {
   return {
     brandEmblemUrl: '',
     brandThemePreset: 'original',
-    appDisplayName: 'NEXUS AXIOM',
+    appDisplayName: 'NERVIY-NERO',
     chatAssistantName: 'ORIO',
     chatAssistantAvatarUrl: '',
     launcherIconUrl: '',
@@ -174,8 +174,8 @@ function writeBrandEmblem(patchOrUrl, preset = 'original') {
     ? patchOrUrl
     : { brandEmblemUrl: patchOrUrl, brandThemePreset: preset };
   const nextAppName = patch.appDisplayName !== undefined
-    ? (String(patch.appDisplayName || '').trim().slice(0, 36) || 'NEXUS AXIOM')
-    : (prev.appDisplayName || 'NEXUS AXIOM');
+    ? (String(patch.appDisplayName || '').trim().slice(0, 36) || 'NERVIY-NERO')
+    : (prev.appDisplayName || 'NERVIY-NERO');
   const nextChatName = patch.chatAssistantName !== undefined
     ? (String(patch.chatAssistantName || '').trim().slice(0, 16) || 'ORIO')
     : (prev.chatAssistantName || 'ORIO');
@@ -268,7 +268,7 @@ function readApkStatus() {
       bundledAt,
       apkBinaryStale: true,
       bundleStale: true,
-      releaseNotes: 'NERVIY-NERO: compile o APK atualizado ou configure um link oficial de Release / MediaFire em NEXUS SERVION > GitHub & APK.',
+      releaseNotes: 'NERVIY-NERO: versão web / PWA sempre atualizada. Quando um novo APK for compilado e publicado, aparecerá nas Releases de niyy7/NERVIY-NERO.',
       canRebuild,
     };
   }
@@ -291,7 +291,7 @@ function readApkStatus() {
   return {
     ok: true,
     exists: true,
-    fileName: 'nexus-axiom-beta.apk',
+    fileName: 'nerviy-nero-latest.apk',
     downloadUrl: `/downloads/nexus-axiom-beta.apk?v=${encodeURIComponent(cacheBust)}`,
     rawDownloadUrl: '/downloads/nexus-axiom-beta.apk',
     officialExternalUrl,

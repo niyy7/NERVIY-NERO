@@ -58,6 +58,9 @@
     rafId: null,
     particles: [],
     cells: [],
+    bubblesBySkill: {},
+    cellPulse: 0,
+    lastFrameTs: 0,
     sloshEnergy: {},
     boundEsc: null,
     boundBugUpdate: null,
@@ -331,9 +334,10 @@
       .ns-mskill { display: grid; grid-template-columns: 74px minmax(0, 1fr) 40px; gap: 8px; align-items: center; }
       .ns-mskill-name { font-size: 11px; font-weight: 700; color: #cbd5e1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .ns-liquid-track {
-        position: relative; height: 14px; width: 100%; border-radius: 999px;
-        background: rgba(6, 10, 20, 0.96);
-        border: 1px solid rgba(148, 163, 184, 0.22);
+        position: relative; height: 18px; width: 100%; border-radius: 999px;
+        background: linear-gradient(180deg, rgba(2, 6, 15, 0.98) 0%, rgba(8, 16, 32, 0.96) 58%, rgba(4, 10, 22, 0.98) 100%);
+        border: 1px solid rgba(148, 163, 184, 0.28);
+        box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.8), inset 0 -1px 2px rgba(255, 255, 255, 0.16), 0 0 12px rgba(56, 189, 248, 0.12);
         overflow: hidden;
       }
       .ns-liquid-canvas { display: block; width: 100%; height: 100%; }
@@ -376,45 +380,103 @@
     document.head.appendChild(style);
   }
 
-  // ---- Living Cellular / Neural Particle Background + Celebratory Bursts ----
+  // ---- Ultra-Realistic 60fps Bioluminescent Cells, Synapses & Liquid-Glass Physics ----
+  function makeBubble(seed) {
+    return {
+      u: Math.random(),
+      v: Math.random(),
+      r: 0.75 + Math.random() * 1.45,
+      speed: 0.009 + Math.random() * 0.018,
+      drift: (Math.random() - 0.5) * 0.008,
+      wobbleFreq: 2.2 + Math.random() * 2.8,
+      wobblePhase: seed + Math.random() * Math.PI * 2,
+      alpha: 0.35 + Math.random() * 0.45,
+    };
+  }
+
   function seedAmbient() {
-    ui.cells = Array.from({ length: 16 }, () => ({
-      x: Math.random(), y: Math.random(),
-      r: 26 + Math.random() * 68,
-      vx: (Math.random() - 0.5) * 0.00018,
-      vy: (Math.random() - 0.5) * 0.00016,
-      hue: [200, 222, 260, 165][Math.floor(Math.random() * 4)],
-      phase: Math.random() * Math.PI * 2,
-    }));
-    ui.particles = Array.from({ length: 40 }, () => ({
-      x: Math.random(), y: Math.random(),
-      vx: (Math.random() - 0.5) * 0.0005,
-      vy: (Math.random() - 0.5) * 0.00045,
-      size: 1.2 + Math.random() * 2.2,
+    const hues = [196, 214, 258, 162, 185];
+    ui.cells = Array.from({ length: 18 }, (_, idx) => {
+      const organelleCount = 2 + (idx % 3);
+      return {
+        x: Math.random(),
+        y: Math.random(),
+        r: 28 + Math.random() * 58,
+        vx: (Math.random() - 0.5) * 0.00014,
+        vy: (Math.random() - 0.5) * 0.00013,
+        hue: hues[idx % hues.length],
+        phase: Math.random() * Math.PI * 2,
+        wobbleA: 0.045 + Math.random() * 0.045,
+        wobbleB: 0.03 + Math.random() * 0.035,
+        harmonicsA: 3 + (idx % 2),
+        harmonicsB: 5 + (idx % 3),
+        rotSpeed: (Math.random() < 0.5 ? -1 : 1) * (0.00018 + Math.random() * 0.00022),
+        organelles: Array.from({ length: organelleCount }, (__, oIdx) => ({
+          orbit: 0.28 + Math.random() * 0.36,
+          angle: (Math.PI * 2 * oIdx) / organelleCount + Math.random() * 0.6,
+          speed: (Math.random() < 0.5 ? -1 : 1) * (0.00055 + Math.random() * 0.00075),
+          size: 0.08 + Math.random() * 0.09,
+        })),
+      };
+    });
+    ui.particles = Array.from({ length: 52 }, (_, i) => ({
+      x: Math.random(),
+      y: Math.random(),
+      vx: (Math.random() - 0.5) * 0.00042,
+      vy: (Math.random() - 0.5) * 0.00038,
+      size: 0.9 + Math.random() * 2.1,
       life: 1,
       burst: false,
-      color: ['#38bdf8', '#a78bfa', '#34d399', '#facc15'][Math.floor(Math.random() * 4)],
+      twinkle: Math.random() * Math.PI * 2,
+      color: ['#38bdf8', '#a78bfa', '#34d399', '#67e8f9', '#facc15'][i % 5],
     }));
+    ui.bubblesBySkill = {};
+    for (let s = 0; s < SKILL_ORDER.length; s += 1) {
+      const k = SKILL_ORDER[s];
+      ui.bubblesBySkill[k] = Array.from({ length: 9 }, (_, b) => makeBubble(s * 11 + b));
+    }
   }
 
   function burstLearningVfx() {
-    for (let i = 0; i < 42; i += 1) {
-      const ang = (Math.PI * 2 * i) / 42 + Math.random() * 0.25;
-      const spd = 0.002 + Math.random() * 0.0055;
+    ui.cellPulse = 1;
+    for (let i = 0; i < 48; i += 1) {
+      const ang = (Math.PI * 2 * i) / 48 + Math.random() * 0.22;
+      const spd = 0.0018 + Math.random() * 0.0058;
       ui.particles.push({
-        x: 0.72, y: 0.24,
+        x: 0.72,
+        y: 0.24,
         vx: Math.cos(ang) * spd,
         vy: Math.sin(ang) * spd,
-        size: 2.2 + Math.random() * 3.0,
+        size: 1.8 + Math.random() * 3.1,
         life: 1,
         burst: true,
-        color: ['#38bdf8', '#facc15', '#34d399', '#f472b6'][i % 4],
+        twinkle: Math.random() * Math.PI * 2,
+        color: ['#38bdf8', '#facc15', '#34d399', '#f472b6', '#a78bfa'][i % 5],
       });
     }
-    for (const k of SKILL_ORDER) ui.sloshEnergy[k] = 1.4;
+    for (const k of SKILL_ORDER) ui.sloshEnergy[k] = 1.6;
   }
 
-  function drawBgCanvas(canvas, t) {
+  function traceOrganicMembrane(ctx, cx, cy, baseR, t, cell, scaleMult) {
+    const steps = 28;
+    ctx.beginPath();
+    for (let i = 0; i <= steps; i += 1) {
+      const theta = (i / steps) * Math.PI * 2;
+      const rot = t * cell.rotSpeed;
+      const deform =
+        1 +
+        Math.sin(theta * cell.harmonicsA + t * 0.0011 + cell.phase) * cell.wobbleA +
+        Math.cos(theta * cell.harmonicsB - rot * 2.1 + cell.phase * 1.3) * cell.wobbleB;
+      const r = baseR * scaleMult * deform;
+      const px = cx + Math.cos(theta) * r;
+      const py = cy + Math.sin(theta) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+
+  function drawBgCanvas(canvas, t, dt) {
     if (!canvas) return;
     const dpr = Math.min(2, root.devicePixelRatio || 1);
     const w = canvas.clientWidth || root.innerWidth;
@@ -428,35 +490,143 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
+    const frameScale = Math.max(0.5, Math.min(2.2, dt / 16.666));
+    if (ui.cellPulse > 0.004) ui.cellPulse *= Math.pow(0.96, frameScale);
+    else ui.cellPulse = 0;
+
+    // 1. Synaptic filaments linking nearby organic cells
+    const maxDist = Math.min(260, Math.max(150, w * 0.22));
+    const maxDistSq = maxDist * maxDist;
+    ctx.lineWidth = 1;
+    for (let i = 0; i < ui.cells.length; i += 1) {
+      const a = ui.cells[i];
+      a.x = (a.x + a.vx * frameScale + 1) % 1;
+      a.y = (a.y + a.vy * frameScale + 1) % 1;
+      const ax = a.x * w;
+      const ay = a.y * h;
+      for (let j = i + 1; j < ui.cells.length; j += 1) {
+        const b = ui.cells[j];
+        const bx = b.x * w;
+        const by = b.y * h;
+        const dx = bx - ax;
+        const dy = by - ay;
+        const dSq = dx * dx + dy * dy;
+        if (dSq > maxDistSq) continue;
+        const dist = Math.sqrt(dSq);
+        const strength = (1 - dist / maxDist) * (0.16 + ui.cellPulse * 0.2);
+        const grad = ctx.createLinearGradient(ax, ay, bx, by);
+        grad.addColorStop(0, `hsla(${a.hue}, 88%, 68%, ${strength.toFixed(3)})`);
+        grad.addColorStop(1, `hsla(${b.hue}, 88%, 68%, ${strength.toFixed(3)})`);
+        ctx.strokeStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        const mx = (ax + bx) * 0.5 + Math.sin(t * 0.0008 + i + j) * 14;
+        const my = (ay + by) * 0.5 + Math.cos(t * 0.0007 + i - j) * 14;
+        ctx.quadraticCurveTo(mx, my, bx, by);
+        ctx.stroke();
+
+        // Occasional travelling impulse spark along filament
+        const pulseT = ((t * 0.00028 + i * 0.17 + j * 0.31) % 1);
+        const inv = 1 - pulseT;
+        const sx = inv * inv * ax + 2 * inv * pulseT * mx + pulseT * pulseT * bx;
+        const sy = inv * inv * ay + 2 * inv * pulseT * my + pulseT * pulseT * by;
+        ctx.fillStyle = `hsla(${a.hue}, 95%, 82%, ${(strength * 1.45).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 1.4 + ui.cellPulse * 0.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 2. Organic bioluminescent cells (double-layer membrane, cytoplasm, nucleus & organelles)
     for (const c of ui.cells) {
-      c.x = (c.x + c.vx + 1) % 1;
-      c.y = (c.y + c.vy + 1) % 1;
       const px = c.x * w;
       const py = c.y * h;
-      const pulse = c.r * (0.92 + Math.sin(t * 0.0012 + c.phase) * 0.09);
-      const grad = ctx.createRadialGradient(px, py, 0, px, py, pulse);
-      grad.addColorStop(0, `hsla(${c.hue}, 82%, 62%, 0.11)`);
-      grad.addColorStop(1, `hsla(${c.hue}, 82%, 40%, 0)`);
-      ctx.fillStyle = grad;
+      const breath = 0.94 + Math.sin(t * 0.00125 + c.phase) * 0.06 + ui.cellPulse * 0.14;
+      const baseR = c.r * breath;
+
+      // Outer ambient halo
+      const halo = ctx.createRadialGradient(px, py, baseR * 0.25, px, py, baseR * 1.42);
+      halo.addColorStop(0, `hsla(${c.hue}, 86%, 60%, ${(0.09 + ui.cellPulse * 0.08).toFixed(3)})`);
+      halo.addColorStop(1, `hsla(${c.hue}, 86%, 45%, 0)`);
+      ctx.fillStyle = halo;
       ctx.beginPath();
-      ctx.arc(px, py, pulse, 0, Math.PI * 2);
+      ctx.arc(px, py, baseR * 1.42, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Translucent cytoplasm body
+      traceOrganicMembrane(ctx, px, py, baseR, t, c, 1);
+      const cyto = ctx.createRadialGradient(
+        px - baseR * 0.24,
+        py - baseR * 0.26,
+        baseR * 0.05,
+        px,
+        py,
+        baseR * 1.05
+      );
+      cyto.addColorStop(0, `hsla(${c.hue}, 90%, 74%, ${(0.12 + ui.cellPulse * 0.08).toFixed(3)})`);
+      cyto.addColorStop(0.55, `hsla(${c.hue}, 78%, 48%, 0.065)`);
+      cyto.addColorStop(1, `hsla(${c.hue}, 85%, 64%, 0.14)`);
+      ctx.fillStyle = cyto;
+      ctx.fill();
+
+      // Outer lipid bilayer rim
+      ctx.strokeStyle = `hsla(${c.hue}, 92%, 78%, ${(0.22 + ui.cellPulse * 0.2).toFixed(3)})`;
+      ctx.lineWidth = 1.15;
+      ctx.stroke();
+
+      // Inner membrane contour
+      traceOrganicMembrane(ctx, px, py, baseR, t + 450, c, 0.87);
+      ctx.strokeStyle = `hsla(${c.hue}, 90%, 82%, 0.09)`;
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+
+      // Floating internal organelles
+      for (const org of c.organelles) {
+        const ang = org.angle + t * org.speed;
+        const ox = px + Math.cos(ang) * baseR * org.orbit;
+        const oy = py + Math.sin(ang * 1.05) * baseR * org.orbit * 0.86;
+        const or = Math.max(2, baseR * org.size);
+        ctx.fillStyle = `hsla(${(c.hue + 28) % 360}, 90%, 76%, 0.24)`;
+        ctx.beginPath();
+        ctx.arc(ox, oy, or, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Bioluminescent nucleus
+      const nx = px + Math.sin(t * 0.0009 + c.phase) * baseR * 0.08;
+      const ny = py + Math.cos(t * 0.0008 + c.phase) * baseR * 0.08;
+      const nr = Math.max(5, baseR * 0.24);
+      const nucGrad = ctx.createRadialGradient(nx - nr * 0.28, ny - nr * 0.28, 0.5, nx, ny, nr);
+      nucGrad.addColorStop(0, `hsla(${c.hue}, 100%, 92%, ${(0.42 + ui.cellPulse * 0.22).toFixed(3)})`);
+      nucGrad.addColorStop(0.55, `hsla(${c.hue}, 90%, 66%, 0.24)`);
+      nucGrad.addColorStop(1, `hsla(${c.hue}, 85%, 45%, 0.02)`);
+      ctx.fillStyle = nucGrad;
+      ctx.beginPath();
+      ctx.arc(nx, ny, nr, 0, Math.PI * 2);
       ctx.fill();
     }
 
+    // 3. Ambient bio-particles & VFX learning bursts
     for (let i = ui.particles.length - 1; i >= 0; i -= 1) {
       const p = ui.particles[i];
-      p.x += p.vx;
-      p.y += p.vy;
+      p.x += p.vx * frameScale;
+      p.y += p.vy * frameScale;
       if (p.burst) {
-        p.life -= 0.016;
-        if (p.life <= 0) { ui.particles.splice(i, 1); continue; }
+        p.vx *= Math.pow(0.975, frameScale);
+        p.vy *= Math.pow(0.975, frameScale);
+        p.life -= 0.015 * frameScale;
+        if (p.life <= 0) {
+          ui.particles.splice(i, 1);
+          continue;
+        }
       } else {
-        if (p.x < 0) p.x = 1;
-        if (p.x > 1) p.x = 0;
-        if (p.y < 0) p.y = 1;
-        if (p.y > 1) p.y = 0;
+        if (p.x < -0.02) p.x = 1.02;
+        if (p.x > 1.02) p.x = -0.02;
+        if (p.y < -0.02) p.y = 1.02;
+        if (p.y > 1.02) p.y = -0.02;
       }
-      ctx.globalAlpha = p.burst ? p.life : 0.48;
+      const twinkle = 0.72 + Math.sin(t * 0.0028 + (p.twinkle || 0)) * 0.28;
+      ctx.globalAlpha = (p.burst ? p.life : 0.48) * twinkle;
       ctx.fillStyle = p.color;
       ctx.beginPath();
       ctx.arc(p.x * w, p.y * h, p.size, 0, Math.PI * 2);
@@ -465,12 +635,13 @@
     ctx.globalAlpha = 1;
   }
 
-  function drawLiquidBar(canvas, skillKey, valuePct, t) {
+  function drawLiquidBar(canvas, skillKey, valuePct, t, dt) {
     if (!canvas) return;
     const meta = SKILL_COLORS[skillKey] || SKILL_COLORS.falar;
+    const idx = Math.max(0, SKILL_ORDER.indexOf(skillKey));
     const dpr = Math.min(2, root.devicePixelRatio || 1);
-    const w = canvas.clientWidth || 160;
-    const h = canvas.clientHeight || 14;
+    const w = canvas.clientWidth || 168;
+    const h = canvas.clientHeight || 18;
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
@@ -480,59 +651,187 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
+    const frameScale = Math.max(0.5, Math.min(2.2, dt / 16.666));
     const pct = Math.max(0, Math.min(100, Number(valuePct) || 0));
     const fillW = (w * pct) / 100;
     const energy = ui.sloshEnergy[skillKey] || 0;
-    if (energy > 0.01) ui.sloshEnergy[skillKey] = energy * 0.96;
+    if (energy > 0.008) ui.sloshEnergy[skillKey] = energy * Math.pow(0.955, frameScale);
+    else ui.sloshEnergy[skillKey] = 0;
+
+    // Optical empty glass depth (always visible even at strictly 0.0%)
+    const tubeBg = ctx.createLinearGradient(0, 0, 0, h);
+    tubeBg.addColorStop(0, 'rgba(255,255,255,0.09)');
+    tubeBg.addColorStop(0.28, 'rgba(15,23,42,0.18)');
+    tubeBg.addColorStop(0.8, 'rgba(2,6,18,0.45)');
+    tubeBg.addColorStop(1, 'rgba(255,255,255,0.08)');
+    ctx.fillStyle = tubeBg;
+    ctx.fillRect(0, 0, w, h);
 
     if (fillW <= 0.5) {
-      // subtle breathing specular hairline even when strictly 0
-      const pulse = 0.08 + 0.06 * Math.sin(t * 0.002 + SKILL_ORDER.indexOf(skillKey));
-      ctx.fillStyle = `rgba(148,163,184,${pulse})`;
-      ctx.fillRect(0, 0, w, 1);
+      // Subtle breathing meniscus shimmer at left rim without implying any learned points
+      const shimmerX = ((t * 0.04 + idx * 38) % (w + 60)) - 30;
+      const shGrad = ctx.createLinearGradient(shimmerX - 24, 0, shimmerX + 24, 0);
+      shGrad.addColorStop(0, 'rgba(148,163,184,0)');
+      shGrad.addColorStop(0.5, 'rgba(186,230,253,0.12)');
+      shGrad.addColorStop(1, 'rgba(148,163,184,0)');
+      ctx.fillStyle = shGrad;
+      ctx.fillRect(0, 1, w, h * 0.34);
+
+      const pulse = 0.1 + 0.06 * Math.sin(t * 0.002 + idx);
+      ctx.fillStyle = `rgba(148,163,184,${pulse.toFixed(3)})`;
+      ctx.fillRect(0, 1, w, 1);
       return;
     }
 
-    const grad = ctx.createLinearGradient(0, 0, fillW, h);
-    grad.addColorStop(0, meta.dark);
-    grad.addColorStop(0.55, meta.color);
-    grad.addColorStop(1, '#ffffff');
-    ctx.fillStyle = grad;
+    const amp = 1.65 + energy * 3.2;
+    const phaseA = t * 0.0048 + idx * 1.15;
+    const phaseB = -t * 0.0036 + idx * 2.05;
+    const waveY = (x, offsetY, speedMul, freq, ph) =>
+      Math.max(
+        1,
+        Math.min(
+          h - 2,
+          offsetY + Math.sin(x * freq - phaseA * speedMul + ph) * amp * 0.42 +
+            Math.cos(x * (freq * 0.55) + phaseB + ph * 0.6) * amp * 0.24
+        )
+      );
 
+    // Layer 1: Back darker parallax wave
+    ctx.save();
     ctx.beginPath();
     ctx.moveTo(0, h);
-    ctx.lineTo(0, 0);
-    const amp = 1.6 + energy * 3.0;
-    for (let x = 0; x <= fillW; x += 4) {
-      const wave = Math.sin(x * 0.09 - t * 0.005 + SKILL_ORDER.indexOf(skillKey)) * amp * 0.45;
-      ctx.lineTo(x, Math.max(0, 2.2 + wave));
+    for (let x = 0; x <= fillW; x += 3) {
+      ctx.lineTo(x, waveY(x, 3.6, 0.72, 0.075, 1.4));
     }
     ctx.lineTo(fillW, h);
     ctx.closePath();
+    ctx.fillStyle = meta.dark;
+    ctx.globalAlpha = 0.88;
     ctx.fill();
+    ctx.restore();
 
-    // specular glass highlight + tiny rising bubbles
-    ctx.fillStyle = 'rgba(255,255,255,0.38)';
-    ctx.fillRect(0, 1, Math.max(0, fillW - 3), 2);
-    for (let b = 0; b < 3; b += 1) {
-      const bx = ((t * 0.025 + b * 43 + SKILL_ORDER.indexOf(skillKey) * 19) % Math.max(8, fillW - 4)) + 2;
-      const by = h - (((t * 0.015 + b * 7) % (h - 2)) + 1);
-      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    // Layer 2: Front translucent luminous liquid volume
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(0, h);
+    for (let x = 0; x <= fillW; x += 3) {
+      ctx.lineTo(x, waveY(x, 2.7, 1.0, 0.092, 0));
+    }
+    ctx.lineTo(fillW, h);
+    ctx.closePath();
+    ctx.clip();
+
+    const liqGrad = ctx.createLinearGradient(0, 0, fillW, h);
+    liqGrad.addColorStop(0, meta.dark);
+    liqGrad.addColorStop(0.45, meta.color);
+    liqGrad.addColorStop(0.88, meta.color);
+    liqGrad.addColorStop(1, '#e0f2fe');
+    ctx.fillStyle = liqGrad;
+    ctx.fillRect(0, 0, fillW, h);
+
+    // Vertical liquid depth shading
+    const depthGrad = ctx.createLinearGradient(0, 0, 0, h);
+    depthGrad.addColorStop(0, 'rgba(255,255,255,0.28)');
+    depthGrad.addColorStop(0.35, 'rgba(255,255,255,0.03)');
+    depthGrad.addColorStop(1, 'rgba(0,0,0,0.42)');
+    ctx.fillStyle = depthGrad;
+    ctx.fillRect(0, 0, fillW, h);
+
+    // Moving underwater caustic light rays
+    for (let c = 0; c < 3; c += 1) {
+      const cx = (((t * (0.022 + c * 0.008) + c * 54 + idx * 23) % (fillW + 34)) - 17);
+      const rayGrad = ctx.createLinearGradient(cx - 8, 0, cx + 10, h);
+      rayGrad.addColorStop(0, 'rgba(255,255,255,0.24)');
+      rayGrad.addColorStop(0.6, 'rgba(255,255,255,0.06)');
+      rayGrad.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = rayGrad;
       ctx.beginPath();
-      ctx.arc(bx, by, 1.1, 0, Math.PI * 2);
+      ctx.moveTo(cx - 5, 0);
+      ctx.lineTo(cx + 6, 0);
+      ctx.lineTo(cx + 15, h);
+      ctx.lineTo(cx + 2, h);
+      ctx.closePath();
       ctx.fill();
     }
+
+    // Rising wobbling micro-bubbles
+    let bubbles = ui.bubblesBySkill[skillKey];
+    if (!bubbles || !bubbles.length) {
+      bubbles = Array.from({ length: 9 }, (_, b) => makeBubble(idx * 11 + b));
+      ui.bubblesBySkill[skillKey] = bubbles;
+    }
+    for (const b of bubbles) {
+      b.v -= b.speed * frameScale * (1 + energy * 0.8);
+      b.u += b.drift * frameScale;
+      if (b.v < -0.1) {
+        b.v = 1.08;
+        b.u = Math.random();
+      }
+      if (b.u < 0.02 || b.u > 0.98) b.drift *= -1;
+      const wobble = Math.sin(t * 0.004 * b.wobbleFreq + b.wobblePhase) * 2.1;
+      const bx = Math.max(2, Math.min(fillW - 2, b.u * fillW + wobble));
+      const by = b.v * h;
+      ctx.fillStyle = `rgba(255,255,255,${(b.alpha * 0.72).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(bx, by, b.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(255,255,255,${Math.min(0.95, b.alpha + 0.2).toFixed(3)})`;
+      ctx.lineWidth = 0.55;
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Luminous meniscus rim along front wave crest
+    ctx.beginPath();
+    for (let x = 0; x <= fillW; x += 3) {
+      const y = waveY(x, 2.7, 1.0, 0.092, 0);
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = 'rgba(255,255,255,0.72)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // Leading bright edge glow at fillW
+    const edgeGrad = ctx.createRadialGradient(fillW, h * 0.5, 0.5, fillW, h * 0.5, 9);
+    edgeGrad.addColorStop(0, 'rgba(255,255,255,0.85)');
+    edgeGrad.addColorStop(0.5, meta.glow);
+    edgeGrad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = edgeGrad;
+    ctx.fillRect(Math.max(0, fillW - 10), 0, 12, h);
+
+    // Curved tempered-glass top specular reflection & bottom bounce light
+    const gloss = ctx.createLinearGradient(0, 0, 0, h * 0.42);
+    gloss.addColorStop(0, 'rgba(255,255,255,0.34)');
+    gloss.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = gloss;
+    ctx.fillRect(0, 0.5, w, h * 0.36);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+    ctx.fillRect(0, h - 1.5, Math.max(0, fillW - 1), 1.2);
   }
 
   function startAnimationLoop() {
     if (ui.rafId) return;
+    ui.lastFrameTs = 0;
     const tick = (t) => {
-      if (!ui.open) { ui.rafId = null; return; }
-      drawBgCanvas(document.getElementById('nsBgCanvas'), t);
+      if (!ui.open) {
+        ui.rafId = null;
+        ui.lastFrameTs = 0;
+        return;
+      }
+      if (document.hidden) {
+        ui.lastFrameTs = t;
+        ui.rafId = requestAnimationFrame(tick);
+        return;
+      }
+      const dt = ui.lastFrameTs ? Math.min(48, Math.max(4, t - ui.lastFrameTs)) : 16.666;
+      ui.lastFrameTs = t;
+      drawBgCanvas(document.getElementById('nsBgCanvas'), t, dt);
       if (ui.drawerOpen) {
         for (const k of SKILL_ORDER) {
           const cv = document.getElementById(`nsLiquid_${k}`);
-          if (cv) drawLiquidBar(cv, k, ui.profile.skills?.[k]?.value || 0, t);
+          if (cv) drawLiquidBar(cv, k, ui.profile.skills?.[k]?.value || 0, t, dt);
         }
       }
       ui.rafId = requestAnimationFrame(tick);

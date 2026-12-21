@@ -3,16 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>NEXUS AXIOM v1.0.9 · Download APK Oficial (MediaFire &amp; Servidor Local)</title>
-  <meta name="description" content="Baixe o APK oficial v1.0.9 (Build 109) do NEXUS AXIOM para Android com Chat Híbrido Grok+Claude, Voz Atual/Clonada, VFX 120Hz, Blender 5.3.0 Bridge e Wi-Fi 28 GB.">
+  <title>NERVIY-NERO · Central de Download &amp; Web App</title>
+  <meta name="description" content="Acesse a versão Web / PWA sempre atualizada do NERVIY-NERO ou baixe o APK oficial pelas Releases do repositório privado niyy7/NERVIY-NERO.">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23020614'/><text x='50' y='68' font-size='55' font-weight='bold' fill='%2338bdf8' text-anchor='middle' font-family='sans-serif'>N</text></svg>">
   <style>
     :root {
-      --bg: #020614;
-      --card: rgba(15, 23, 42, 0.85);
-      --border: rgba(56, 189, 248, 0.25);
+      --bg: #030712;
+      --card: rgba(12, 20, 38, 0.88);
+      --border: rgba(56, 189, 248, 0.24);
       --accent: #38bdf8;
       --success: #6ee7b7;
+      --warn: #fbbf24;
       --text: #f8fafc;
       --muted: #94a3b8;
     }
@@ -26,197 +27,218 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 20px;
+      padding: 18px;
       overflow-x: hidden;
-      background-image: radial-gradient(circle at 50% 20%, rgba(56, 189, 248, 0.08), transparent 60%);
+      background-image:
+        radial-gradient(circle at 20% 18%, rgba(56, 189, 248, 0.14), transparent 52%),
+        radial-gradient(circle at 82% 76%, rgba(167, 139, 250, 0.11), transparent 48%);
     }
     .download-container {
-      width: min(100%, 540px);
+      width: min(100%, 500px);
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 28px;
-      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6), 0 0 30px rgba(56, 189, 248, 0.1);
-      backdrop-filter: blur(12px);
+      border-radius: 18px;
+      padding: 24px;
+      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.65), 0 0 36px rgba(56, 189, 248, 0.08);
+      backdrop-filter: blur(16px);
     }
     .brand-header {
       display: flex;
       align-items: center;
       gap: 14px;
-      margin-bottom: 22px;
+      margin-bottom: 20px;
       padding-bottom: 16px;
-      border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
     }
     .brand-logo {
-      width: 52px;
-      height: 52px;
+      width: 50px;
+      height: 50px;
+      flex-shrink: 0;
       border-radius: 14px;
       background: linear-gradient(135deg, #0284c7, #38bdf8);
       display: grid;
       place-items: center;
-      font-size: 26px;
+      font-size: 25px;
       font-weight: 800;
       color: #fff;
-      box-shadow: 0 0 20px rgba(56, 189, 248, 0.4);
+      box-shadow: 0 0 22px rgba(56, 189, 248, 0.42);
+      overflow: hidden;
     }
+    .brand-titles { min-width: 0; }
     .brand-titles h1 {
       font-size: 20px;
-      font-weight: 700;
+      font-weight: 800;
       letter-spacing: -0.02em;
+      color: #f8fafc;
     }
     .brand-titles p {
-      font-size: 12px;
+      font-size: 11.5px;
       color: var(--accent);
       margin-top: 3px;
-      font-weight: 600;
+      font-weight: 700;
       letter-spacing: 0.05em;
       text-transform: uppercase;
     }
     .file-card {
-      background: rgba(2, 6, 14, 0.7);
+      background: rgba(4, 9, 20, 0.78);
       border: 1px solid rgba(148, 163, 184, 0.2);
-      border-radius: 12px;
-      padding: 18px;
-      margin-bottom: 20px;
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 18px;
     }
     .file-row {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 8px;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
     }
     .file-name {
-      font-size: 15px;
-      font-weight: 700;
-      color: #e2e8f0;
-      word-break: break-all;
+      font-size: 14.5px;
+      font-weight: 800;
+      color: #f1f5f9;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
     }
     .file-size {
-      font-size: 12px;
+      font-size: 11px;
       color: var(--success);
-      font-weight: 600;
-      background: rgba(110, 231, 183, 0.1);
-      padding: 3px 8px;
-      border-radius: 6px;
+      font-weight: 700;
+      background: rgba(110, 231, 183, 0.12);
+      border: 1px solid rgba(110, 231, 183, 0.28);
+      padding: 3px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .file-size.warn {
+      color: var(--warn);
+      background: rgba(251, 191, 36, 0.12);
+      border-color: rgba(251, 191, 36, 0.3);
     }
     .file-meta {
-      font-size: 12px;
+      font-size: 12.2px;
       color: var(--muted);
-      line-height: 1.5;
+      line-height: 1.55;
+      font-variant-numeric: tabular-nums;
+    }
+    .file-meta strong { color: #e2e8f0; }
+    .file-sha {
+      margin-top: 8px;
+      font-family: ui-monospace, "JetBrains Mono", monospace;
+      font-size: 10.5px;
+      color: #7dd3fc;
+      overflow-wrap: anywhere;
     }
     .btn-group {
       display: flex;
       flex-direction: column;
       gap: 10px;
-      margin-bottom: 20px;
+      margin-bottom: 18px;
     }
     .btn {
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 10px;
-      padding: 14px 20px;
+      gap: 8px;
+      padding: 13px 18px;
       border-radius: 12px;
-      font-size: 14px;
-      font-weight: 700;
+      font-size: 13.8px;
+      font-weight: 800;
       text-decoration: none;
-      transition: all 0.2s ease;
+      text-align: center;
+      transition: transform 0.16s ease, box-shadow 0.2s ease, background 0.2s ease;
       cursor: pointer;
       border: none;
     }
     .btn-primary {
       background: linear-gradient(135deg, #0284c7, #0ea5e9);
       color: #fff;
-      box-shadow: 0 4px 14px rgba(14, 165, 233, 0.4);
+      box-shadow: 0 6px 18px rgba(14, 165, 233, 0.38);
     }
     .btn-primary:hover {
       background: linear-gradient(135deg, #0369a1, #0284c7);
-      box-shadow: 0 6px 20px rgba(14, 165, 233, 0.6);
       transform: translateY(-1px);
+      box-shadow: 0 8px 24px rgba(14, 165, 233, 0.55);
     }
-    .btn-mediafire {
-      background: linear-gradient(135deg, #1e293b, #334155);
-      color: #38bdf8;
-      border: 1px solid rgba(56, 189, 248, 0.35);
+    .btn-secondary {
+      background: rgba(15, 23, 42, 0.85);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.34);
     }
-    .btn-mediafire:hover {
+    .btn-secondary:hover {
       background: rgba(30, 41, 59, 0.95);
       border-color: #38bdf8;
     }
     .instructions {
       background: rgba(56, 189, 248, 0.06);
-      border: 1px solid rgba(56, 189, 248, 0.2);
+      border: 1px solid rgba(56, 189, 248, 0.18);
       border-radius: 12px;
-      padding: 16px;
-      font-size: 12.5px;
+      padding: 14px 16px;
+      font-size: 12.2px;
       color: #cbd5e1;
       line-height: 1.6;
     }
     .instructions strong {
       color: #e0f2fe;
       display: block;
-      margin-bottom: 6px;
+      margin-bottom: 5px;
     }
     .footer-note {
-      margin-top: 24px;
+      margin-top: 18px;
       text-align: center;
       font-size: 11.5px;
       color: var(--muted);
     }
-    .footer-note a {
-      color: var(--accent);
-      text-decoration: none;
-    }
-    .footer-note a:hover {
-      text-decoration: underline;
-    }
+    .footer-note a { color: var(--accent); text-decoration: none; }
+    .footer-note a:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
   <div class="download-container">
     <div class="brand-header">
-      <div class="brand-logo" id="dlBrandLogo" style="overflow:hidden;">N</div>
+      <div class="brand-logo" id="dlBrandLogo">N</div>
       <div class="brand-titles">
-        <h1>NEXUS AXIOM</h1>
-        <p>Aplicativo Android Oficial · Autônomo &amp; Wi-Fi Próprio</p>
+        <h1>NERVIY-NERO</h1>
+        <p>Central Oficial · Web App / PWA &amp; Android</p>
       </div>
     </div>
 
     <div class="file-card">
       <div class="file-row">
-        <span class="file-name">nexus-axiom-beta.apk</span>
-        <span class="file-size" id="dlFileSize" style="font-variant-numeric:tabular-nums;">Verificando…</span>
+        <span class="file-name" id="dlFileName">nerviy-nero-latest.apk</span>
+        <span class="file-size" id="dlFileSize">Verificando…</span>
       </div>
-      <p class="file-meta" id="dlFileMeta" style="font-variant-numeric:tabular-nums;">
-        Carregando versão mais recente, tamanho exato e hash SHA-256 do APK…
+      <p class="file-meta" id="dlFileMeta">
+        Comparando o hash da versão web atual com o último APK disponível…
       </p>
-      <p class="file-meta" id="dlFileSha" style="margin-top:6px;font-family:monospace;font-size:11px;color:#7dd3fc;word-break:break-all;"></p>
+      <p class="file-sha" id="dlFileSha" hidden></p>
     </div>
 
     <div class="btn-group">
-      <a id="directDownloadBtn" href="/api/system?action=apk_status" download="nerviy-nero-latest.apk" class="btn btn-primary">
-        Verificando APK mais recente…
+      <a id="primaryActionBtn" href="/niy" class="btn btn-primary">
+        Abrir NERVIY-NERO Web / Instalar PWA
       </a>
-      <a id="mediafireDownloadBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-mediafire" style="display:none;">
-        Baixar Espelho Oficial (MediaFire)
+      <a id="releasesBtn" href="https://github.com/niyy7/NERVIY-NERO/releases" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">
+        Ver Releases no GitHub (niyy7/NERVIY-NERO)
       </a>
-      <a id="githubDownloadBtn" href="https://github.com/niyy7/NERVIY-NERO/releases" target="_blank" rel="noopener noreferrer" class="btn" style="background:rgba(14,165,233,0.15);color:#38bdf8;border:1px solid rgba(56,189,248,0.3);">
-        GitHub Releases (niyy7/NERVIY-NERO)
-      </a>
-      <a href="/niy" class="btn" style="background:rgba(30,41,59,0.5);color:#94a3b8;border:1px solid rgba(148,163,184,0.15);">
-        Acessar Versão Web do NERVIY-NERO (/niy)
+      <a id="mediafireDownloadBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" style="display:none;">
+        Espelho Oficial Externo (MediaFire)
       </a>
     </div>
 
-    <div class="instructions" id="dlReleaseNotes">
-      <strong>Como funciona a atualização do APK NERVIY-NERO:</strong><br>
-      1. O servidor compara o hash atual do app web com o último APK compilado.<br>
-      2. Se houver código novo, esta página avisa imediatamente para não baixar versão antiga.<br>
-      3. Inclui <strong>NEXUS SERVION</strong>, painel líquido de inteligência do <strong>NERVIY</strong>, pensamento ao vivo no chat e Testador Humano de Bugs.
+    <div class="instructions">
+      <strong>Como manter sempre na versão mais recente:</strong>
+      1. A versão <strong>Web / PWA</strong> atualiza automaticamente assim que você abre o app.<br>
+      2. No Android/Chrome, toque em <strong>⋮ → Adicionar à tela inicial</strong> para usar como aplicativo.<br>
+      3. Binários APK ficam apenas nas <strong>Releases</strong> (nunca dentro do código Git) e esta tela avisa caso um APK local esteja desatualizado.
     </div>
 
     <div class="footer-note">
-      NERVIY-NERO Oficial · <a href="/niy">Abrir Web App</a>
+      NERVIY-NERO Oficial · <a href="/niy">Entrar no Web App</a>
     </div>
   </div>
 
@@ -236,7 +258,7 @@
               box.innerHTML = '';
               const img = document.createElement('img');
               img.src = em.brandEmblemUrl;
-              img.alt = 'NERVIY-NERO Emblem';
+              img.alt = 'NERVIY-NERO';
               img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';
               box.appendChild(img);
             }
@@ -244,31 +266,45 @@
         }
         if (apkRes && apkRes.ok) {
           const apk = await apkRes.json();
+          const nameEl = document.getElementById('dlFileName');
           const sizeEl = document.getElementById('dlFileSize');
           const metaEl = document.getElementById('dlFileMeta');
           const shaEl = document.getElementById('dlFileSha');
-          const dlBtn = document.getElementById('directDownloadBtn');
-          if (sizeEl) sizeEl.textContent = apk.sizeLabel || (apk.exists ? 'Pronto' : 'Sem binário local');
-          if (metaEl) {
-            const when = apk.updatedAt ? new Date(apk.updatedAt).toLocaleString('pt-BR') : 'Ainda não compilado';
-            const hashText = apk.webBuildHash ? ` · Hash Web: ${apk.webBuildHash}` : '';
-            const staleText = apk.apkBinaryStale
-              ? ' · ATENÇÃO: APK desatualizado em relação ao código web atual!'
-              : ' · Sincronizado com o app web atual';
-            metaEl.textContent = `Versão ${apk.versionName || '2.0.0'} (Build ${apk.versionCode || 200}) · ${when}${hashText}${staleText}`;
-            if (apk.apkBinaryStale) metaEl.style.color = '#fbbf24';
-          }
-          if (shaEl && apk.sha256) shaEl.textContent = `SHA-256: ${apk.sha256}`;
-          if (dlBtn) {
-            if (apk.downloadUrl) {
-              dlBtn.href = apk.downloadUrl;
-              dlBtn.textContent = apk.apkBinaryStale
-                ? `Baixar APK v${apk.versionName} (Recompile p/ pegar novidades)`
-                : `Baixar APK Atualizado v${apk.versionName} (${apk.webBuildHash || 'novo'})`;
-            } else {
-              dlBtn.href = apk.releasesPageUrl || 'https://github.com/niyy7/NERVIY-NERO/releases';
-              dlBtn.textContent = 'Abrir Releases (niyy7/NERVIY-NERO)';
-              dlBtn.removeAttribute('download');
+          const primaryBtn = document.getElementById('primaryActionBtn');
+          const relBtn = document.getElementById('releasesBtn');
+
+          const hashShort = apk.webBuildHash ? String(apk.webBuildHash).slice(0, 12) : '';
+          const vName = apk.versionName || '2.0.0';
+          const vCode = apk.versionCode || 200;
+
+          if (nameEl) nameEl.textContent = apk.exists ? (apk.fileName || 'nerviy-nero-latest.apk') : 'NERVIY-NERO Web / PWA';
+          if (relBtn && apk.releasesPageUrl) relBtn.href = apk.releasesPageUrl;
+
+          if (apk.exists && !apk.apkBinaryStale && !apk.bundleStale) {
+            if (sizeEl) { sizeEl.textContent = apk.sizeLabel || 'APK Atualizado'; sizeEl.classList.remove('warn'); }
+            if (metaEl) metaEl.textContent = `APK v${vName} (Build ${vCode}) sincronizado com o código atual${hashShort ? ` (${hashShort})` : ''}.`;
+            if (shaEl && apk.sha256) { shaEl.textContent = `SHA-256: ${apk.sha256}`; shaEl.hidden = false; }
+            if (primaryBtn && apk.downloadUrl) {
+              primaryBtn.href = apk.downloadUrl;
+              primaryBtn.setAttribute('download', 'nerviy-nero-latest.apk');
+              primaryBtn.textContent = `Baixar APK Atualizado v${vName}`;
+            }
+          } else if (apk.exists && (apk.apkBinaryStale || apk.bundleStale)) {
+            if (sizeEl) { sizeEl.textContent = 'APK Desatualizado'; sizeEl.classList.add('warn'); }
+            if (metaEl) metaEl.textContent = `O código web (${hashShort || 'atual'}) está mais novo que o APK local v${vName} (Build ${vCode}). Use o Web App / PWA para ter todas as novidades imediatamente.`;
+            if (shaEl && apk.sha256) { shaEl.textContent = `SHA-256 local: ${apk.sha256}`; shaEl.hidden = false; }
+            if (primaryBtn) {
+              primaryBtn.href = '/niy';
+              primaryBtn.removeAttribute('download');
+              primaryBtn.textContent = 'Abrir NERVIY-NERO Web (Mais Recente)';
+            }
+          } else {
+            if (sizeEl) { sizeEl.textContent = 'Web Atualizado'; sizeEl.classList.remove('warn'); }
+            if (metaEl) metaEl.textContent = `Versão ${vName} (Build ${vCode})${hashShort ? ` · Hash Web: ${hashShort}` : ''}. Nenhum APK local presente neste ambiente — use o Web App / PWA ou confira Releases no GitHub.`;
+            if (primaryBtn) {
+              primaryBtn.href = '/niy';
+              primaryBtn.removeAttribute('download');
+              primaryBtn.textContent = 'Abrir NERVIY-NERO Web / Instalar PWA';
             }
           }
         }
@@ -285,6 +321,5 @@
       } catch {}
     })();
   </script>
-
 </body>
 </html>
