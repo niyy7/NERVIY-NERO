@@ -1,0 +1,8 @@
+{
+  "name": "NERVIY-NERO — Central IA & Roblox Studio",
+  "description": "NERVIY-NERO: central pessoal de inteligência artificial NERVIY, NEXUS SERVION, Roblox Studio, Luau e criação multimídia.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

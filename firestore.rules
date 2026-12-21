@@ -1,0 +1,265 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'fellipealvesdossantosreidelas@gmail.com'
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+        'ownerId', 'displayName', 'preferredCallName', 'bio',
+        'statusState', 'statusText', 'region',
+        'avatarUrl', 'avatarPosX', 'avatarPosY', 'avatarScale',
+        'bannerUrl', 'preferences', 'clientUpdatedMs',
+        'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId', 'displayName', 'preferredCallName', 'bio',
+        'statusState', 'statusText', 'region',
+        'avatarUrl', 'avatarPosX', 'avatarPosY', 'avatarScale',
+        'bannerUrl', 'preferences', 'clientUpdatedMs',
+        'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.ownerId)
+      && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+      && data.preferredCallName is string && data.preferredCallName.size() <= 60
+      && data.bio is string && data.bio.size() <= 400
+      && data.statusState is string && data.statusState in ['online', 'idle', 'dnd', 'invisible']
+      && data.statusText is string && data.statusText.size() <= 100
+      && data.region is string && data.region.size() <= 40
+      && data.avatarUrl is string && data.avatarUrl.size() <= 380000
+      && data.avatarPosX is number && data.avatarPosX >= 0 && data.avatarPosX <= 100
+      && data.avatarPosY is number && data.avatarPosY >= 0 && data.avatarPosY <= 100
+      && data.avatarScale is number && data.avatarScale >= 50 && data.avatarScale <= 300
+      && data.bannerUrl is string && data.bannerUrl.size() <= 380000
+      && data.preferences is map && data.preferences.keys().size() <= 40
+      && data.clientUpdatedMs is number && data.clientUpdatedMs >= 0;
+    }
+
+    function isValidAppRules(data) {
+      return data.keys().hasAll([
+        'updatedByUid', 'ageRating', 'rulesDocument', 'rulesCount', 'rules',
+        'clientUpdatedMs', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'updatedByUid', 'ageRating', 'rulesDocument', 'rulesCount', 'rules',
+        'clientUpdatedMs', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.updatedByUid)
+      && data.ageRating is string && data.ageRating in ['18+', '16+', '12+', 'all']
+      && data.rulesDocument is string && data.rulesDocument.size() <= 40000
+      && data.rulesCount is number && data.rulesCount >= 0 && data.rulesCount <= 100
+      && data.rules is list && data.rules.size() <= 100
+      && (data.rules.size() == 0 || data.rules[0] is map)
+      && data.clientUpdatedMs is number && data.clientUpdatedMs >= 0;
+    }
+
+    function isValidLauncherBrand(data) {
+      return data.keys().hasAll([
+        'updatedByUid', 'launcherIconUrl', 'iconShape', 'bgColor', 'paddingPct',
+        'brandEmblemUrl', 'clientUpdatedMs', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'updatedByUid', 'launcherIconUrl', 'iconShape', 'bgColor', 'paddingPct',
+        'brandEmblemUrl', 'clientUpdatedMs', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.updatedByUid)
+      && data.launcherIconUrl is string && data.launcherIconUrl.size() <= 380000
+      && data.iconShape is string && data.iconShape in ['squircle', 'circle', 'rounded', 'full']
+      && data.bgColor is string && data.bgColor.size() <= 16 && data.bgColor.matches('^#[0-9a-fA-F]{6}$')
+      && data.paddingPct is number && data.paddingPct >= 0 && data.paddingPct <= 30
+      && data.brandEmblemUrl is string && data.brandEmblemUrl.size() <= 380000
+      && data.clientUpdatedMs is number && data.clientUpdatedMs >= 0;
+    }
+
+    function isValidOperatorLeaderboard(data) {
+      return data.keys().hasAll([
+        'ownerId', 'callsign', 'displayName', 'avatarUrl',
+        'missionsCompleted', 'flightTimeSec', 'safeReentries', 'score',
+        'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId', 'callsign', 'displayName', 'avatarUrl',
+        'missionsCompleted', 'flightTimeSec', 'safeReentries', 'score',
+        'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.ownerId)
+      && data.callsign is string && data.callsign.size() >= 1 && data.callsign.size() <= 24
+      && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+      && data.avatarUrl is string && data.avatarUrl.size() <= 120000
+      && data.missionsCompleted is number && data.missionsCompleted >= 0 && data.missionsCompleted <= 5000
+      && data.flightTimeSec is number && data.flightTimeSec >= 0 && data.flightTimeSec <= 50000000
+      && data.safeReentries is number && data.safeReentries >= 0 && data.safeReentries <= 5000
+      && data.score is number && data.score >= 0 && data.score <= 9999999;
+    }
+
+    function isValidNerviyServionState(data) {
+      return data.keys().hasAll([
+        'updatedByUid', 'intelligencePoints', 'generation', 'percent',
+        'agentName', 'profileJson', 'bugReportsJson',
+        'clientUpdatedMs', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'updatedByUid', 'intelligencePoints', 'generation', 'percent',
+        'agentName', 'profileJson', 'bugReportsJson',
+        'clientUpdatedMs', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.updatedByUid)
+      && data.intelligencePoints is number && data.intelligencePoints >= 0 && data.intelligencePoints <= 10000000
+      && data.generation is number && data.generation >= 0 && data.generation <= 10000
+      && data.percent is number && data.percent >= 0 && data.percent <= 100
+      && data.agentName is string && data.agentName.size() >= 1 && data.agentName.size() <= 48
+      && data.profileJson is string && data.profileJson.size() <= 40000
+      && data.bugReportsJson is string && data.bugReportsJson.size() <= 120000
+      && data.clientUpdatedMs is number && data.clientUpdatedMs >= 0;
+    }
+
+    match /test/connection {
+      allow get: if isSignedIn();
+      allow list, write: if false;
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list, write: if false;
+    }
+
+    match /userProfiles/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isValidUserProfile(incoming())
+        && isOwner(userId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming())
+        && (isOwner(userId) || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'preferredCallName', 'bio',
+          'statusState', 'statusText', 'region',
+          'avatarUrl', 'avatarPosX', 'avatarPosY', 'avatarScale',
+          'bannerUrl', 'preferences', 'clientUpdatedMs', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /operatorLeaderboard/{userId} {
+      allow get: if isValidId(userId) && isVerifiedUser();
+      allow list: if isVerifiedUser() && resource.data.score is number && resource.data.score >= 0 && request.query.limit <= 30;
+      allow create: if isValidId(userId)
+        && isValidOperatorLeaderboard(incoming())
+        && isOwner(userId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidOperatorLeaderboard(incoming())
+        && (isOwner(userId) || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'callsign', 'displayName', 'avatarUrl',
+          'missionsCompleted', 'flightTimeSec', 'safeReentries', 'score', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /appConfig/globalRules {
+      allow get: if isVerifiedUser();
+      allow list: if false;
+      allow create: if isValidAppRules(incoming())
+        && isAdmin()
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidAppRules(incoming())
+        && isAdmin()
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'updatedByUid', 'ageRating', 'rulesDocument', 'rulesCount', 'rules',
+          'clientUpdatedMs', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /appConfig/launcherBrand {
+      allow get: if isVerifiedUser();
+      allow list: if false;
+      allow create: if isValidLauncherBrand(incoming())
+        && isAdmin()
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidLauncherBrand(incoming())
+        && isAdmin()
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'updatedByUid', 'launcherIconUrl', 'iconShape', 'bgColor', 'paddingPct',
+          'brandEmblemUrl', 'clientUpdatedMs', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /nerviyServion/state {
+      allow get: if isAdmin();
+      allow list: if false;
+      allow create: if isValidNerviyServionState(incoming())
+        && isAdmin()
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidNerviyServionState(incoming())
+        && isAdmin()
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'updatedByUid', 'intelligencePoints', 'generation', 'percent',
+          'agentName', 'profileJson', 'bugReportsJson',
+          'clientUpdatedMs', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+  }
+}

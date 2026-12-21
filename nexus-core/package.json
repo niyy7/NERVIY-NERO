@@ -1,0 +1,29 @@
+{
+  "name": "nexus-core",
+  "version": "1.0.0",
+  "private": true,
+  "description": "NEXUS CORE — Infraestrutura backend modular em TypeScript, Fastify e PostgreSQL preparada para Oracle Cloud ARM64 gratuita.",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc --noEmit",
+    "start": "node --import tsx src/server.ts",
+    "test": "node --import tsx --test tests/core.test.ts"
+  },
+  "dependencies": {
+    "@fastify/cors": "^10.0.2",
+    "@fastify/helmet": "^13.0.1",
+    "@fastify/rate-limit": "^10.2.2",
+    "@fastify/swagger": "^9.4.2",
+    "@fastify/swagger-ui": "^5.2.2",
+    "fastify": "^5.2.1",
+    "pg": "^8.13.3",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.4",
+    "@types/pg": "^8.11.11",
+    "tsx": "^4.19.3",
+    "typescript": "^5.7.3"
+  }
+}

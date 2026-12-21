@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <radialGradient id="bgAurora" cx="50%" cy="40%" r="72%">
+      <stop offset="0%" stop-color="#09293a"/>
+      <stop offset="60%" stop-color="#071225"/>
+      <stop offset="100%" stop-color="#030712"/>
+    </radialGradient>
+    <linearGradient id="auroraNeon" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2ac8ff"/>
+      <stop offset="50%" stop-color="#34d399"/>
+      <stop offset="100%" stop-color="#a855f7"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#bgAurora)"/>
+  <circle cx="128" cy="128" r="96" fill="none" stroke="url(#auroraNeon)" stroke-width="7"/>
+  <circle cx="128" cy="128" r="78" fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="12 8" opacity="0.7"/>
+  <path d="M84 180 V76 H104 L152 146 V76 H172 V180 H152 L104 110 V180 Z" fill="url(#auroraNeon)"/>
+</svg>

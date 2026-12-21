@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>NEXUS AXIOM · Servidor Próprio &amp; Conexão</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #030812;
+      --line: rgba(42, 200, 255, 0.28);
+      --cyan: #2ac8ff;
+      --txt: #e8f5ff;
+      --muted: #8eaac0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at 20% 20%, rgba(42, 200, 255, 0.14), transparent 45%), var(--bg);
+      color: var(--txt);
+      display: grid;
+      place-items: center;
+      padding: 20px;
+    }
+    .card {
+      width: 100%;
+      max-width: 440px;
+      background: rgba(8, 15, 30, 0.94);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 22px 18px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+    }
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .mark {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      border: 1px solid var(--cyan);
+      background: radial-gradient(circle, #14618a, #081c33);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 22px;
+      color: #82e4ff;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .mark img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .eyebrow {
+      margin: 0;
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      color: var(--cyan);
+      font-weight: 700;
+    }
+    h1 { margin: 4px 0 0; font-size: 19px; line-height: 1.25; }
+    p { font-size: 13px; line-height: 1.5; color: var(--muted); margin: 8px 0 14px; }
+    label { display: block; font-size: 12px; font-weight: 600; color: #cbd5e1; margin-bottom: 6px; }
+    input {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: rgba(3, 8, 18, 0.85);
+      color: #fff;
+      font-size: 14px;
+      outline: none;
+    }
+    input:focus { border-color: var(--cyan); }
+    .presets {
+      display: flex;
+      gap: 6px;
+      margin: 10px 0 14px;
+      flex-wrap: wrap;
+    }
+    .preset-btn {
+      flex: 1 1 120px;
+      min-height: 44px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      background: rgba(15, 23, 42, 0.8);
+      color: #38bdf8;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.2s;
+    }
+    .preset-btn:hover {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: #38bdf8;
+    }
+    .actions { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+    .primary {
+      width: 100%;
+      min-height: 48px;
+      padding: 12px 16px;
+      border: 0;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--cyan), #0284c7);
+      color: #030812;
+      font-weight: 800;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .secondary {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 16px;
+      border-radius: 12px;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: transparent;
+      color: var(--txt);
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .status { font-size: 12px; color: #34d399; min-height: 18px; margin-top: 10px; text-align: center; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="brand-row">
+      <div class="mark" id="offlineBrandMark">N</div>
+      <div>
+        <p class="eyebrow">NEXUS AXIOM · SERVIDOR DO CELULAR</p>
+        <h1>Conexão de Rede / Wi-Fi Local</h1>
+      </div>
+    </div>
+    <p>Você pode operar diretamente usando o servidor embarcado neste celular ou apontar para outro servidor da sua rede Wi-Fi / domínio próprio.</p>
+    <label for="serverUrlInput">URL do Servidor NEXUS</label>
+    <input id="serverUrlInput" type="url" placeholder="http://127.0.0.1:3000 ou https://seu-nexus.vercel.app" autocomplete="url">
+
+    <div class="presets">
+      <button class="preset-btn" id="presetDeviceBtn" type="button">Celular Auto (:3000)</button>
+      <button class="preset-btn" id="presetWifiBtn" type="button">IP Wi-Fi do Celular</button>
+      <button class="preset-btn" id="presetEmulatorBtn" type="button">Host Localhost (PC)</button>
+    </div>
+
+    <div class="actions">
+      <button class="primary" id="saveRetryBtn" type="button">Salvar URL e Entrar no App</button>
+      <button class="secondary" id="openLocalBtn" type="button">Iniciar com Servidor do Celular</button>
+    </div>
+    <div class="status" id="statusMsg"></div>
+  </main>
+  <script>
+    (function () {
+      var input = document.getElementById('serverUrlInput');
+      var status = document.getElementById('statusMsg');
+      var markEl = document.getElementById('offlineBrandMark');
+
+      try {
+        var emblemSrc = '';
+        if (window.NexusAndroid && window.NexusAndroid.getBrandEmblemDataUrl) {
+          emblemSrc = window.NexusAndroid.getBrandEmblemDataUrl() || '';
+        }
+        if (!emblemSrc) {
+          emblemSrc = localStorage.getItem('nexus_global_brand_emblem_v1') || '';
+        }
+        if (emblemSrc && markEl) {
+          var img = document.createElement('img');
+          img.src = emblemSrc;
+          img.alt = 'NEXUS Emblem';
+          markEl.innerHTML = '';
+          markEl.appendChild(img);
+        }
+      } catch (e) {}
+
+      function isInvalidHost(v) {
+        var low = (v || '').toLowerCase();
+        return !low || low.indexOf('nexus-axiom.app') !== -1 || low.indexOf('nexus-axiom.local') !== -1 || low.indexOf('ais-dev-') !== -1 || low.indexOf('ais-pre-') !== -1;
+      }
+
+      var loopbackUrl = (window.NexusAndroid && window.NexusAndroid.getLocalLoopbackUrl)
+        ? (window.NexusAndroid.getLocalLoopbackUrl() || 'http://127.0.0.1:3000')
+        : 'http://127.0.0.1:3000';
+      var wifiUrl = (window.NexusAndroid && window.NexusAndroid.getLocalWifiServerUrl)
+        ? (window.NexusAndroid.getLocalWifiServerUrl() || loopbackUrl)
+        : loopbackUrl;
+      var emulatorUrl = 'http://10.0.2.2:3000';
+
+      var current = (window.NexusAndroid && window.NexusAndroid.getServerUrl) ? window.NexusAndroid.getServerUrl() : '';
+      if (isInvalidHost(current)) current = loopbackUrl;
+      input.value = current || loopbackUrl;
+
+      function applyPresetAndConnect(url) {
+        input.value = url;
+        status.style.color = '#34d399';
+        status.textContent = 'Conectando ao servidor selecionado…';
+        if (window.NexusAndroid && window.NexusAndroid.setServerUrl) {
+          window.NexusAndroid.setServerUrl(url);
+        }
+        setTimeout(function () {
+          if (window.NexusAndroid && window.NexusAndroid.retryConnection) {
+            window.NexusAndroid.retryConnection();
+          } else {
+            window.location.href = 'https://nexus-axiom.local/index.html';
+          }
+        }, 250);
+      }
+
+      document.getElementById('presetDeviceBtn').addEventListener('click', function () {
+        applyPresetAndConnect(loopbackUrl);
+      });
+      document.getElementById('presetWifiBtn').addEventListener('click', function () {
+        applyPresetAndConnect(wifiUrl);
+      });
+      document.getElementById('presetEmulatorBtn').addEventListener('click', function () {
+        applyPresetAndConnect(emulatorUrl);
+      });
+
+      document.getElementById('openLocalBtn').addEventListener('click', function () {
+        applyPresetAndConnect(loopbackUrl);
+      });
+
+      document.getElementById('saveRetryBtn').addEventListener('click', function () {
+        var val = (input.value || '').trim().replace(/\/+$/, '');
+        if (!/^https?:\/\//i.test(val) || isInvalidHost(val)) {
+          status.style.color = '#fb7185';
+          status.textContent = 'Informe uma URL válida ou escolha Celular Auto (:3000).';
+          return;
+        }
+        applyPresetAndConnect(val);
+      });
+    })();
+  </script>
+</body>
+</html>

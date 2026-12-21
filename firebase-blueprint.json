@@ -1,0 +1,338 @@
+{
+  "entities": {
+    "UserProfileCloud": {
+      "title": "UserProfileCloud",
+      "description": "Cloud-synced private user profile, visual preferences, and avatar/banner framing that survives container updates and redeploys.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "preferredCallName": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "statusState": {
+          "type": "string",
+          "enum": ["online", "idle", "dnd", "invisible"]
+        },
+        "statusText": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "region": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "avatarUrl": {
+          "type": "string",
+          "maxLength": 380000
+        },
+        "avatarPosX": {
+          "type": "number"
+        },
+        "avatarPosY": {
+          "type": "number"
+        },
+        "avatarScale": {
+          "type": "number"
+        },
+        "bannerUrl": {
+          "type": "string",
+          "maxLength": 380000
+        },
+        "preferences": {
+          "type": "object"
+        },
+        "clientUpdatedMs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "displayName",
+        "preferredCallName",
+        "bio",
+        "statusState",
+        "statusText",
+        "region",
+        "avatarUrl",
+        "avatarPosX",
+        "avatarPosY",
+        "avatarScale",
+        "bannerUrl",
+        "preferences",
+        "clientUpdatedMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AppRulesConfig": {
+      "title": "AppRulesConfig",
+      "description": "Global NEXUS-ORION, KlyraTalk and Community Flock moderation rules managed strictly by the Creator.",
+      "type": "object",
+      "properties": {
+        "updatedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ageRating": {
+          "type": "string",
+          "enum": ["18+", "16+", "12+", "all"]
+        },
+        "rulesDocument": {
+          "type": "string",
+          "maxLength": 40000
+        },
+        "rulesCount": {
+          "type": "number"
+        },
+        "rules": {
+          "type": "array"
+        },
+        "clientUpdatedMs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "updatedByUid",
+        "ageRating",
+        "rulesDocument",
+        "rulesCount",
+        "rules",
+        "clientUpdatedMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LauncherBrandConfig": {
+      "title": "LauncherBrandConfig",
+      "description": "Global Home Screen Launcher Icon and App Emblem managed strictly by the Creator.",
+      "type": "object",
+      "properties": {
+        "updatedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "launcherIconUrl": {
+          "type": "string",
+          "maxLength": 380000
+        },
+        "iconShape": {
+          "type": "string",
+          "enum": ["squircle", "circle", "rounded", "full"]
+        },
+        "bgColor": {
+          "type": "string",
+          "maxLength": 16,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "paddingPct": {
+          "type": "number"
+        },
+        "brandEmblemUrl": {
+          "type": "string",
+          "maxLength": 380000
+        },
+        "clientUpdatedMs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "updatedByUid",
+        "launcherIconUrl",
+        "iconShape",
+        "bgColor",
+        "paddingPct",
+        "brandEmblemUrl",
+        "clientUpdatedMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OperatorLeaderboardEntry": {
+      "title": "OperatorLeaderboardEntry",
+      "description": "Public-safe OrbitTrack operator ranking entry without any private email or PII fields.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "callsign": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "avatarUrl": {
+          "type": "string",
+          "maxLength": 120000
+        },
+        "missionsCompleted": {
+          "type": "number"
+        },
+        "flightTimeSec": {
+          "type": "number"
+        },
+        "safeReentries": {
+          "type": "number"
+        },
+        "score": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "callsign",
+        "displayName",
+        "avatarUrl",
+        "missionsCompleted",
+        "flightTimeSec",
+        "safeReentries",
+        "score",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "NerviyServionState": {
+      "title": "NerviyServionState",
+      "description": "Creator-only compact auto-saved snapshot of NERVIY Intelligence metrics, lessons summary, and Human QA Bug Agent reports (no raw video/image blobs).",
+      "type": "object",
+      "properties": {
+        "updatedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "intelligencePoints": {
+          "type": "number"
+        },
+        "generation": {
+          "type": "number"
+        },
+        "percent": {
+          "type": "number"
+        },
+        "agentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "profileJson": {
+          "type": "string",
+          "maxLength": 40000
+        },
+        "bugReportsJson": {
+          "type": "string",
+          "maxLength": 120000
+        },
+        "clientUpdatedMs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "updatedByUid",
+        "intelligencePoints",
+        "generation",
+        "percent",
+        "agentName",
+        "profileJson",
+        "bugReportsJson",
+        "clientUpdatedMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/userProfiles/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfileCloud"
+      },
+      "description": "Owner-only cloud profile, avatar, banner and preferences synced automatically across app updates."
+    },
+    "/appConfig/globalRules": {
+      "schema": {
+        "$ref": "#/entities/AppRulesConfig"
+      },
+      "description": "Creator-controlled global app directives readable by signed-in verified users and writable only by the verified Creator."
+    },
+    "/appConfig/launcherBrand": {
+      "schema": {
+        "$ref": "#/entities/LauncherBrandConfig"
+      },
+      "description": "Creator-controlled launcher app icon and emblem readable by signed-in verified users and writable only by the verified Creator."
+    },
+    "/operatorLeaderboard/{userId}": {
+      "schema": {
+        "$ref": "#/entities/OperatorLeaderboardEntry"
+      },
+      "description": "Public-safe operator leaderboard readable by signed-in verified users and writable strictly by the document owner."
+    },
+    "/nerviyServion/state": {
+      "schema": {
+        "$ref": "#/entities/NerviyServionState"
+      },
+      "description": "Creator-only compact NEXUS SERVION intelligence and Human QA Bug Agent auto-saved snapshot."
+    }
+  }
+}

@@ -1,0 +1,159 @@
+{
+  "version": 2,
+  "regions": ["gru1"],
+  "buildCommand": "npm run vercel-build",
+  "outputDirectory": ".",
+  "functions": {
+    "api/*.js": {
+      "maxDuration": 60
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/lib/:file*.test.js",
+      "destination": "/404"
+    },
+    {
+      "source": "/android/(.*)",
+      "destination": "/404"
+    },
+    {
+      "source": "/scripts/(.*)",
+      "destination": "/404"
+    },
+    {
+      "source": "/\\.data/(.*)",
+      "destination": "/404"
+    },
+    {
+      "source": "/\\.github/(.*)",
+      "destination": "/404"
+    },
+    {
+      "source": "/server\\.js",
+      "destination": "/404"
+    },
+    {
+      "source": "/package(-lock)?\\.json",
+      "destination": "/404"
+    },
+    {
+      "source": "/SECURITY\\.md",
+      "destination": "/404"
+    },
+    {
+      "source": "/\\.env(.*)",
+      "destination": "/404"
+    },
+    {
+      "source": "/api/ping",
+      "destination": "/api/science?route=ping"
+    },
+    {
+      "source": "/api/astronomy",
+      "destination": "/api/science?route=astronomy"
+    },
+    {
+      "source": "/api/weather",
+      "destination": "/api/science?route=weather"
+    },
+    {
+      "source": "/mcp",
+      "destination": "/api/mcp"
+    },
+    {
+      "source": "/.well-known/mcp.json",
+      "destination": "/api/mcp?action=manifest"
+    },
+    {
+      "source": "/api/auth/oauth/start",
+      "destination": "/api/auth?action=oauth_start"
+    },
+    {
+      "source": "/auth/callback/soundcloud",
+      "destination": "/api/music?action=oauth_callback"
+    },
+    {
+      "source": "/auth/callback/tiktok",
+      "destination": "/api/flock?action=oauth_callback"
+    },
+    {
+      "source": "/auth/callback/:provider",
+      "destination": "/api/auth?action=oauth_callback&provider=:provider"
+    },
+    {
+      "source": "/downloads/:file*",
+      "destination": "/public/downloads/:file*"
+    },
+    {
+      "source": "/download",
+      "destination": "/public/download.html"
+    },
+    {
+      "source": "/download/",
+      "destination": "/public/download.html"
+    },
+    {
+      "source": "/download/nexus",
+      "destination": "/public/download.html"
+    },
+    {
+      "source": "/download/nexus/",
+      "destination": "/public/download.html"
+    },
+    {
+      "source": "/beta",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/beta/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/niy",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/niy/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/niyy",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/niyy/",
+      "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "Permissions-Policy", "value": "camera=(self), microphone=(self), geolocation=(self)" }
+      ]
+    },
+    {
+      "source": "/api/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store, max-age=0" }
+      ]
+    },
+    {
+      "source": "/sw.js",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/public/downloads/(.*\\.apk)",
+      "headers": [
+        { "key": "Content-Type", "value": "application/vnd.android.package-archive" },
+        { "key": "Content-Disposition", "value": "attachment; filename=\"nexus-axiom-beta.apk\"" },
+        { "key": "Cache-Control", "value": "no-store" }
+      ]
+    }
+  ]
+}

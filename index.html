@@ -1,0 +1,2396 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#030812">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="NERVIY-NERO">
+  <meta name="description" content="NERVIY-NERO: Central Pessoal de Inteligência Artificial NERVIY, NEXUS SERVION, Luau e Engenharia Autônoma.">
+  <meta property="og:title" content="NERVIY-NERO">
+  <meta property="og:description" content="NERVIY-NERO: Central Pessoal de Inteligência Artificial NERVIY, NEXUS SERVION, Luau e Engenharia Autônoma.">
+  <meta property="og:url" content="https://nexus-nero.com/niy">
+  <meta name="color-scheme" content="dark">
+  <link rel="canonical" href="https://nexus-nero.com/niy">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/icon-192.png">
+  <link rel="stylesheet" href="/styles.css">
+  <title>NERVIY-NERO</title>
+  <script src="/nexus-runtime-config.js"></script>
+  <script src="/lib/appRuntimeCore.js"></script>
+  <script src="/lib/localDeviceEngine.js"></script>
+  <script>
+    (function () {
+      var core = window.NexusRuntimeCore;
+      if (!core) return;
+      var SERVER_KEY = 'nexus_independent_server_url';
+      var isBundled = core.isBundledAndroidOrigin(window.location.origin, window.location.protocol);
+      var buildServerUrl = typeof window.__NEXUS_BUILD_SERVER_URL__ === 'string' ? window.__NEXUS_BUILD_SERVER_URL__ : '';
+      var contextDefault = core.getDefaultServerUrlForContext(window.location.origin, window.location.protocol, buildServerUrl);
+      function getDeviceLocalDefault() {
+        try {
+          if (window.NexusAndroid && typeof window.NexusAndroid.getLocalLoopbackUrl === 'function') {
+            var lb = window.NexusAndroid.getLocalLoopbackUrl();
+            if (lb) return lb;
+          }
+        } catch (e) {}
+        return contextDefault;
+      }
+      function getServerUrl() {
+        var devDefault = getDeviceLocalDefault();
+        try {
+          if (window.NexusAndroid && typeof window.NexusAndroid.getServerUrl === 'function') {
+            var nativeUrl = window.NexusAndroid.getServerUrl();
+            if (nativeUrl) {
+              var cleanNative = core.normalizeServerUrl(nativeUrl, devDefault);
+              if (cleanNative !== nativeUrl && window.NexusAndroid.setServerUrl) {
+                window.NexusAndroid.setServerUrl(cleanNative);
+              }
+              return cleanNative || devDefault;
+            }
+          }
+        } catch (e) {}
+        if (!isBundled && !window.NexusAndroid && window.location && /^https?:\/\//i.test(window.location.origin)) {
+          try {
+            var staleSaved = localStorage.getItem(SERVER_KEY);
+            if (staleSaved && /^https?:\/\/ais-(?:dev|pre)-/i.test(staleSaved)) {
+              localStorage.removeItem(SERVER_KEY);
+            }
+          } catch (e) {}
+          return window.location.origin.replace(/\/+$/, '');
+        }
+        try {
+          var saved = localStorage.getItem(SERVER_KEY);
+          if (saved) {
+            var normalizedSaved = core.normalizeServerUrl(saved, contextDefault);
+            if (normalizedSaved !== saved) {
+              localStorage.setItem(SERVER_KEY, normalizedSaved);
+            }
+            return normalizedSaved;
+          }
+        } catch (e) {}
+        return contextDefault;
+      }
+      function setServerUrl(raw) {
+        var normalized = core.normalizeServerUrl(raw, contextDefault);
+        try { localStorage.setItem(SERVER_KEY, normalized); } catch (e) {}
+        try {
+          if (window.NexusAndroid && typeof window.NexusAndroid.setServerUrl === 'function') {
+            window.NexusAndroid.setServerUrl(normalized);
+          }
+        } catch (e) {}
+        return normalized;
+      }
+      function resetServerUrl() {
+        try { localStorage.removeItem(SERVER_KEY); } catch (e) {}
+        try {
+          if (window.NexusAndroid && typeof window.NexusAndroid.setServerUrl === 'function') {
+            window.NexusAndroid.setServerUrl(contextDefault);
+          }
+        } catch (e) {}
+        return contextDefault;
+      }
+      function isInstalledAppMode() {
+        var inIframe = false;
+        try { inIframe = window.self !== window.top; } catch (e) { inIframe = true; }
+        var isStandalone = Boolean((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || (window.navigator && window.navigator.standalone === true));
+        return core.isInstalledAppMode({
+          isBundledAndroid: isBundled,
+          isNativeAndroid: Boolean(window.NexusAndroid),
+          inIframe: inIframe,
+          isStandalone: isStandalone,
+          hostname: window.location.hostname,
+          locationOrigin: window.location.origin,
+        });
+      }
+      window.NexusRuntime = {
+        isBundledApp: function () { return isBundled; },
+        isInstalledAppMode: isInstalledAppMode,
+        getDefaultServerUrl: function () { return contextDefault; },
+        getServerUrl: getServerUrl,
+        setServerUrl: setServerUrl,
+        resetServerUrl: resetServerUrl,
+        resolveUrl: function (u) {
+          return core.resolveApiUrl(u, getServerUrl(), window.location.origin, window.location.protocol);
+        }
+      };
+      if (typeof window.fetch === 'function') {
+        var nativeFetch = window.fetch.bind(window);
+        window.fetch = function (input, init) {
+          try {
+            var currentBase = getServerUrl();
+            if (typeof input === 'string' && core.shouldRewriteFetchUrl(input, window.location.origin, window.location.protocol, currentBase)) {
+              var nextUrl = core.resolveApiUrl(input, currentBase, window.location.origin, window.location.protocol);
+              var nextInit = init ? Object.assign({}, init) : {};
+              if (!nextInit.credentials) nextInit.credentials = 'include';
+              return nativeFetch(nextUrl, nextInit);
+            }
+          } catch (err) {}
+          return nativeFetch(input, init);
+        };
+      }
+    })();
+  </script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/vendor/three/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body data-density="padrao" data-system-status="idle" data-pulsing="false">
+  <!-- Auth Gate (enforced before entrance animation when user session is absent or NEXUS_ACCESS_CODE is locked) -->
+  <div id="authGate" class="auth-gate" hidden></div>
+
+  <!-- First-Time Onboarding Modal -->
+  <div id="onboardingGate" class="auth-gate" hidden></div>
+
+  <!-- Boot Cinema Overlay (3D Canvas + Creator Reveal, runs after authentication) -->
+  <div id="cinemaBoot" class="cinema-boot" hidden>
+    <canvas id="cinemaBootCanvas" class="cinema-boot-canvas" aria-hidden="true"></canvas>
+    <div class="boot-stage">
+      <div class="boot-core" id="bootCore">
+        <div class="boot-ring"></div>
+        <div class="boot-ring r2"></div>
+        <div class="boot-ring r3"></div>
+        <img id="bootValkyrieImg" class="boot-valkyrie-img" src="/public/assets/aistudio/1796043974954_220913b8.jpg" alt="Valkyrie Core" hidden>
+        <span id="bootLetterSpan">N</span>
+      </div>
+      <div class="boot-creator-card">
+        <div class="boot-avatar-frame" id="bootCreatorAvatarWrap">
+          <img id="bootCreatorAvatar" alt="Foto do criador do NEXUS" hidden>
+          <span id="bootCreatorEmpty" class="boot-avatar-empty" title="Cadastre sua foto em Configurações">SEM FOTO</span>
+        </div>
+        <div class="boot-creator-meta">
+          <p class="boot-greeting" id="bootGreeting">Bem-vindo ao NEXUS.</p>
+          <p class="boot-nick" id="bootNickLine">Sistema: <strong>NEXUS AXIOM</strong></p>
+        </div>
+      </div>
+      <p class="boot-motto">“O silêncio calcula. O sistema executa.”</p>
+      <p class="boot-label" id="bootPhaseLabel">INICIALIZANDO NEXUS GLOBAL · BACKBONE ÓPTICO</p>
+      <button class="secondary-btn boot-skip-btn" id="skipCinemaBoot" type="button">Pular abertura</button>
+    </div>
+  </div>
+
+  <!-- Full-Screen Mine PC Immersive Overlay -->
+  <div id="minePcOverlay" class="mine-pc-overlay" hidden></div>
+
+  <div class="app-shell" id="appShell">
+    <!-- Dynamic Valkyrie Wallpaper Layer -->
+    <div id="valkyrieWallpaper" class="valkyrie-wallpaper" aria-hidden="true"></div>
+    <div class="scrim" id="scrim"></div>
+
+    <!-- Unified Left Navigation Rail (PC & Mobile use same composition) -->
+    <aside class="sidebar" id="sidebar" aria-label="Navegação principal">
+      <div class="brand-row">
+        <button class="brand" id="brandHomeBtn" type="button" aria-label="Ir para Central Principal">
+          <span class="brand-mark" id="appBrandMark">
+            <img id="appBrandLogoImg" class="brand-logo-img" src="/public/assets/aistudio/1796043974954_220913b8.jpg" alt="Nexus Brand Artwork" hidden>
+            <span id="brandMarkLetter">N</span>
+          </span>
+          <span>
+            <b>NERVIY</b>
+            <small>NERO · GLOBAL CORE</small>
+          </span>
+        </button>
+        <button class="rail-expand-btn" id="sidebarExpandBtn" type="button" aria-label="Expandir menu lateral" title="Expandir / Recolher menu">☰</button>
+      </div>
+
+      <button class="new-chat" id="newChat" type="button">＋ <span>Nova conversa</span></button>
+
+      <nav class="main-nav" aria-label="Módulos do sistema">
+        <button class="nav-item active" data-nav="central" type="button"><span class="nav-ico">◈</span><span>Central Principal</span></button>
+        <button class="nav-item" id="openServionNavBtn" data-creator-only="1" hidden type="button" style="border:1px solid rgba(56,189,248,0.38);background:linear-gradient(135deg,rgba(14,165,233,0.16),rgba(167,139,250,0.14));"><span class="nav-ico">⬟</span><span>NEXUS SERVION</span></button>
+        <button class="nav-item" data-nav="chat" type="button"><span class="nav-ico">◫</span><span>Chat</span></button>
+        <button class="nav-item" data-nav="mine-pc" type="button"><span class="nav-ico">⌘</span><span>Mine PC</span></button>
+        <button class="nav-item" data-nav="profile" type="button"><span class="nav-ico">☻</span><span>Perfil</span></button>
+        <button class="nav-item" data-nav="leaderboard" type="button"><span class="nav-ico">★</span><span>Classificação</span></button>
+        <button class="nav-item" data-nav="olho" type="button"><span class="nav-ico">◎</span><span>Visão</span><i class="state-dot" id="olhoNavDot"></i></button>
+        <button class="nav-item" data-nav="projects" type="button"><span class="nav-ico">⬡</span><span>Projetos</span></button>
+        <button class="nav-item" data-nav="arvion" data-creator-only="1" hidden type="button"><span class="nav-ico">⌘</span><span>ARVION Dev</span></button>
+        <button class="nav-item" id="creatorAppPhotoSideBtn" data-creator-only="1" hidden type="button"><span class="nav-ico">🎨</span><span>Foto do App</span></button>
+        <button class="nav-item" id="creatorOtaSideBtn" data-creator-only="1" hidden type="button"><span class="nav-ico">🚀</span><span>Atualizar App (OTA)</span></button>
+        <button class="nav-item" id="sidebarBetaAdminBtn" data-creator-only="1" hidden type="button"><span class="nav-ico">🛡</span><span>Central Beta &amp; Contas</span><span class="notif-count" id="sidebarPendingBadge" hidden>0</span></button>
+        <button class="nav-item" data-nav="music" type="button"><span class="nav-ico">♫</span><span>Música · SC</span></button>
+        <button class="nav-item" data-nav="flock" type="button"><span class="nav-ico">🕊</span><span>FLOCK &amp; Loja</span></button>
+        <button class="nav-item" data-nav="klyra" type="button"><span class="nav-ico">✦</span><span>KlyraTalk</span></button>
+        <div class="nav-group-label">SISTEMAS &amp; MAIS</div>
+        <button class="nav-item" data-nav="infinall" type="button"><span class="nav-ico">∞</span><span>Infinall IA</span></button>
+        <button class="nav-item" data-nav="integrations" type="button"><span class="nav-ico">⊞</span><span>Integrações</span></button>
+        <button class="nav-item" data-nav="solar" type="button"><span class="nav-ico">☼</span><span>Sistema Solar 3D</span></button>
+        <button class="nav-item" data-nav="maps" type="button"><span class="nav-ico">⌖</span><span>Google Maps</span></button>
+        <button class="nav-item" data-nav="earth-live" type="button"><span class="nav-ico">◉</span><span>Terra ao Vivo</span></button>
+        <button class="nav-item" data-nav="screen" type="button"><span class="nav-ico">▣</span><span>Visão de Tela</span><i class="state-dot" id="screenDot"></i></button>
+        <button class="nav-item" data-nav="neural" data-creator-only="1" hidden type="button"><span class="nav-ico">❖</span><span>Rede Neural</span></button>
+        <button class="nav-item" data-nav="memory" type="button"><span class="nav-ico">◇</span><span>Memória</span></button>
+        <button class="nav-item" data-nav="missions" type="button"><span class="nav-ico">✓</span><span>Missões</span></button>
+        <button class="nav-item" data-nav="references" type="button"><span class="nav-ico">▤</span><span>Referências</span></button>
+        <button class="nav-item" data-nav="skills" type="button"><span class="nav-ico">✦</span><span>Skills (18+5)</span></button>
+        <button class="nav-item" data-nav="system" data-creator-only="1" hidden type="button"><span class="nav-ico">⚙</span><span>System Manager</span></button>
+        <button class="nav-item" data-nav="settings" type="button"><span class="nav-ico">☰</span><span>Configurações</span></button>
+        <button class="nav-item" data-nav="about" type="button"><span class="nav-ico">ⓘ</span><span>Sobre</span></button>
+        <button class="nav-item" id="sidebarAppRulesBtn" type="button"><span class="nav-ico">⚑</span><span>Regras</span></button>
+        <button class="nav-item" id="pwaInstallSideBtn" data-app-only="1" hidden type="button"><span class="nav-ico">📱</span><span>Central do App &amp; Wi-Fi</span></button>
+      </nav>
+
+      <div class="side-label">CONVERSAS <span id="conversationCount">0</span></div>
+      <label class="history-search"><span>⌕</span><input id="historySearch" type="search" placeholder="Buscar conversas" aria-label="Buscar conversas"></label>
+      <div class="conversation-list" id="conversationList"></div>
+
+      <!-- NEXUS Bottom Rail Card (NEXUS SCORE + Vision Motto) -->
+      <section class="nexus-score-box" id="hudScoreBox" aria-label="Nexus Score real">
+        <div class="score-head">
+          <span>NEXUS SCORE</span>
+          <strong class="tabular-nums" id="scoreRatioText">Indisponível</strong>
+        </div>
+        <p class="score-motto">Conectando você ao futuro.</p>
+        <div class="score-metrics tabular-nums">
+          <div><span>Missões</span><b id="scoreMissions">0</b></div>
+          <div><span>Checks</span><b id="scoreChecks">0</b></div>
+          <div><span>Erros</span><b id="scoreErrors">0</b></div>
+          <div><span>Sessão</span><b id="scoreUptime">00:00</b></div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="main">
+      <!-- Case A Google Maps Quota Banner (hidden by default) -->
+      <div id="gmpQuotaBanner" class="gmp-quota-banner" role="alert" hidden>
+        <div class="gmp-quota-text">
+          <strong>Uso da API do Google Maps Platform:</strong> A cota diária de demonstração desta chave foi excedida. <a href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors" target="_blank" rel="noopener noreferrer">Saiba mais</a>
+        </div>
+        <button id="gmpQuotaDismiss" class="icon-btn-sm" type="button" aria-label="Fechar aviso de cota">×</button>
+      </div>
+
+      <!-- Non-blocking Standalone Network & Backend Recovery Banner -->
+      <div id="nexusNetBanner" class="nexus-net-banner" role="status" aria-live="polite" hidden>
+        <div class="nexus-net-info">
+          <strong id="nexusNetTitle">Modo Local Ativo</strong>
+          <small id="nexusNetDetail">Sem conexão com o servidor remoto.</small>
+        </div>
+        <div class="nexus-net-controls">
+          <input id="nexusNetServerInput" type="url" placeholder="https://seu-servidor-nexus" aria-label="URL do servidor remoto">
+          <div style="display:flex;gap:4px;margin-top:4px;flex-wrap:wrap;">
+            <button class="secondary-btn btn-xs" id="netPresetProdBtn" type="button">Celular Auto (:3000)</button>
+            <button class="secondary-btn btn-xs" id="netPresetWifiBtn" type="button">Wi-Fi Local (:3000)</button>
+            <button class="secondary-btn btn-xs" id="netPresetEmulBtn" type="button">Emulador</button>
+          </div>
+          <button id="nexusNetSaveBtn" class="primary-btn btn-xs" type="button">Conectar</button>
+          <button id="nexusNetRetryBtn" class="secondary-btn btn-xs" type="button">Tentar</button>
+        </div>
+      </div>
+
+
+      <header class="topbar">
+        <div class="top-left">
+          <button class="icon-btn mobile-drawer-btn" id="mobileMenuBtn" type="button" aria-label="Abrir menu principal" aria-controls="sidebar" aria-expanded="false">☰</button>
+          <div class="top-title">
+            <span class="status-led" id="globalLed"></span>
+            <span id="topViewTitle">CENTRAL PRINCIPAL</span>
+          </div>
+          <div class="profile-select-wrap">
+            <select id="workspaceProfileSelect" aria-label="Perfil de Workspace">
+              <option value="central">Perfil: Central</option>
+              <option value="roblox">Perfil: Roblox</option>
+              <option value="programacao">Perfil: Programação</option>
+              <option value="estudos">Perfil: Estudos</option>
+              <option value="projetos">Perfil: Projetos</option>
+            </select>
+          </div>
+          <div class="interface-switcher" id="interfaceSwitcher" role="group" aria-label="Alternar Interface">
+            <button class="iface-btn active" data-interface-mode="nexus" type="button" title="Interface Principal NEXUS">◈ NEXUS</button>
+            <button class="iface-btn" data-interface-mode="flock" type="button" title="Abrir Interface FLOCK &amp; Loja">🕊 FLOCK</button>
+          </div>
+        </div>
+
+        <button class="cmd-trigger cmd-center-search" id="cmdMatrixTop" type="button" title="Pesquisar no Nexus (Ctrl + K ou /)">
+          <span class="cmd-ico">⌕</span>
+          <span class="cmd-text">Pesquisar no Nexus...</span>
+          <kbd>Ctrl + K</kbd>
+        </button>
+
+        <div class="top-actions">
+          <button class="secondary-btn btn-xs creator-quota-alert-btn" id="creatorQuotaAlertBtn" data-creator-only="1" hidden type="button" title="Monitor de Cotas ao Vivo por IA (Exclusivo Criador)">⚡ Cotas: OK</button>
+          <button class="secondary-btn btn-xs creator-photo-top-btn" id="creatorAppPhotoTopBtn" data-creator-only="1" hidden type="button" title="Alterar Foto e Formato do App (Exclusivo Criador)">🎨 Foto</button>
+          <button class="secondary-btn btn-xs ota-top-btn" id="creatorOtaTopBtn" data-creator-only="1" hidden type="button" title="Enviar Atualização OTA para Apps Instalados (Exclusivo Criador)">🚀 Atualizar App</button>
+          <button class="install-app-btn" id="pwaInstallBtn" data-app-only="1" hidden type="button" title="Wi-Fi Seguro, IAs do Celular, Blender Mobile &amp; App">📱 Central do App</button>
+          <button class="hud-latency tabular-nums" id="mahoragaTopBtn" type="button" title="Ping ao vivo (1s): Edge São Paulo/BR e Servidor separados · Clique para abrir MAHORAGA">
+            <span id="hudLatencyBadge" class="hud-latency-dual">
+              <span class="lat-node is-primary" id="hudEdgeSpChip">SP Edge: --</span>
+              <span class="lat-sep" aria-hidden="true">|</span>
+              <span class="lat-node" id="hudServerUsChip">Server: --</span>
+            </span>
+            <span class="mahoraga-tag">MAHORAGA</span>
+          </button>
+          <span class="ai-status" id="aiStatus">Verificando…</span>
+          <button class="icon-btn app-rules-notice-btn" id="appRulesNoticeBtn" type="button" title="Diretrizes &amp; Avisos do Aplicativo (!)" aria-label="Avisos do Aplicativo" style="font-weight:900;color:#7dd3fc;border-color:rgba(125,211,252,0.4);font-size:15px;min-width:36px;display:inline-flex;align-items:center;justify-content:center;">!</button>
+          <button class="icon-btn" id="voiceGlobalToggle" type="button" title="Voz Clonada Feminina da IA" aria-pressed="true" aria-label="Alternar voz clonada da IA">🔊</button>
+          <button class="icon-btn" id="signalsTopBtn" type="button" title="Signal Center" aria-label="Signal Center">🔔<span class="notif-count" id="notifCount" hidden>0</span></button>
+          <button class="icon-btn" id="settingsTop2" type="button" title="Configurações" aria-label="Configurações">⚙</button>
+          <div id="topbarAccountMount" class="topbar-account-mount"></div>
+        </div>
+      </header>
+
+      <!-- Exclusive Creator Live Quota Side Alert Monitor -->
+      <aside class="creator-quota-side-monitor" id="creatorQuotaSideMonitor" data-creator-only="1" hidden aria-label="Monitor de Cotas de IA em Tempo Real">
+        <div class="cq-head">
+          <div>
+            <strong>⚖ Cotas &amp; Consumo ao Vivo</strong>
+            <small id="cqMonthMeta" class="tabular-nums">Carregando ciclo mensal…</small>
+          </div>
+          <button class="icon-btn-sm" id="closeCreatorQuotaMonitorBtn" type="button" aria-label="Fechar monitor de cotas">×</button>
+        </div>
+        <div id="creatorQuotaMonitorBody" class="cq-body"></div>
+        <div class="cq-foot">
+          <button class="primary-btn btn-xs" id="cqRebalanceBtn" type="button">⚖ Equilibrar Cotas p/ Fim do Mês</button>
+          <button class="secondary-btn btn-xs" id="cqOpenVaultSettingsBtn" type="button">⚙ Cofre &amp; Limites</button>
+        </div>
+      </aside>
+
+      <!-- VIEW 1: CENTRAL PRINCIPAL (Reference Composition + Video 1 NEXUS GLOBAL) -->
+      <section class="view-pane active" id="view-central">
+        <div class="nexus-global-shell">
+          <header class="global-title-header">
+            <div class="global-title-mark" aria-hidden="true">▲</div>
+            <h1>NEXUS GLOBAL</h1>
+            <p class="global-subtitle">GLOBAL OPTICAL BACKBONE · Visualização de rede</p>
+          </header>
+
+          <div id="nexusValkyrieBannerContainer"></div>
+
+          <!-- Full-Stage 3D Globe + Framed Corner HUD (PC & Mobile unified) -->
+          <div class="central-global-stage" id="centralGlobalStage">
+            <div class="globe-wrap globe-global-wrap" id="globeWrap">
+              <canvas id="earthGlobe" data-testid="earth-globe" aria-label="Globo NEXUS GLOBAL interativo 3D com malha óptica"></canvas>
+
+              <!-- Video 1 style floating hub readout tooltip -->
+              <div class="globe-hub-tooltip" id="globeHubTooltip">
+                <div class="hub-tip-head">
+                  <strong id="hubTipName">São Paulo</strong>
+                  <span id="hubTipCode" class="tabular-nums">BR-GRU</span>
+                </div>
+                <div class="hub-tip-meta">
+                  <span id="hubTipRegion">América do Sul</span> · <span id="hubTipCap" class="tabular-nums">48 Tbps</span>
+                </div>
+              </div>
+
+              <!-- Video 1 Floating Cable/Outage Inspector Card -->
+              <aside class="globe-inspector-card" id="globeOutageCard" hidden>
+                <div class="insp-head">
+                  <div class="insp-route-tag">
+                    <span class="insp-corridor-dot" id="inspStatusDot"></span>
+                    <span id="inspRouteEndpoints" class="tabular-nums">EU-MRS → SG-SIN</span>
+                  </div>
+                  <button class="icon-btn-xs" id="closeInspectorBtn" type="button" aria-label="Fechar detalhes do cabo">×</button>
+                </div>
+                <div class="insp-map-preview" id="inspSvgWrap" aria-hidden="true"></div>
+                <div class="insp-title-row">
+                  <strong id="inspCableName">SeaMeWe-5</strong>
+                  <span class="real-pill" id="inspStatusPill">TEMPO REAL</span>
+                </div>
+                <div class="insp-metrics-grid tabular-nums">
+                  <div><small>EXTENSÃO</small><b id="inspKm">19,036 km</b></div>
+                  <div><small>CAPACIDADE</small><b id="inspTbps">93.2 Tbps</b></div>
+                  <div><small>IMPACTO</small><b id="inspMs">+37 ms</b></div>
+                </div>
+                <button class="insp-repair-btn" id="repairCableBtn" type="button">✦ Reparar Cabo</button>
+                <button class="insp-repair-btn" id="repairCableAiBtn" type="button" style="margin-top:6px; background:linear-gradient(135deg,#7c3aed,#2ac8ff);">✦ Reparar Cabo com IA (Automático)</button>
+              </aside>
+            </div>
+
+            <div class="stage-hud-grid">
+              <div class="telemetry-col telemetry-col-left">
+                <article class="telemetry-glass-card tcard-routes">
+                  <div class="tcard-head">
+                    <span class="tcard-dot green"></span>
+                    <span class="tcard-title">ROTAS ATIVAS</span>
+                    <span class="real-pill">AO VIVO</span>
+                  </div>
+                  <div class="tcard-metric-row">
+                    <strong class="tcard-val tabular-nums" id="cardRoutesVal">714</strong>
+                    <span class="tcard-delta tone-ok" id="cardRoutesDelta">+12%</span>
+                  </div>
+                  <div class="tcard-sub">714 Subsea · 1.286 Estações</div>
+                  <svg class="sparkline-svg" id="sparkRoutes" viewBox="0 0 120 34" preserveAspectRatio="none" aria-hidden="true"></svg>
+                </article>
+
+                <article class="telemetry-glass-card tcard-node">
+                  <div class="tcard-head">
+                    <span class="tcard-dot cyan"></span>
+                    <span class="tcard-title">NÓ DE REDE</span>
+                    <span class="real-pill">REAL</span>
+                  </div>
+                  <div class="tcard-metric-row">
+                    <strong class="tcard-val tcard-val-status" id="cardNodeState">Verificando…</strong>
+                  </div>
+                  <div class="tcard-sub" id="cardNodeSub">MAHORAGA Edge</div>
+                  <svg class="sparkline-svg" id="sparkNode" viewBox="0 0 120 34" preserveAspectRatio="none" aria-hidden="true"></svg>
+                </article>
+              </div>
+
+              <div class="stage-center-spacer">
+                <div class="stage-top-strip">
+                  <div class="route-ticker-pill fps-ticker-pill tabular-nums" id="topFpsBadge">
+                    <span class="tcard-dot green"></span>
+                    <span id="topFpsVal">165 FPS</span>
+                  </div>
+                  <div class="route-ticker-pill tabular-nums" id="stageRoutePill">
+                    <span class="route-dot"></span>
+                    <span id="stageRouteSummary">SÃO PAULO (BR-GRU) · MEDINDO RTT…</span>
+                  </div>
+                  <button type="button" class="enter-immersive-btn" id="enterImmersiveGlobeBtn" title="Entrar no Globo (Modo Vídeo HUD)">
+                    <span class="enter-globe-icon">🌐</span>
+                    <span>Entrar no Globo</span>
+                  </button>
+                  <div class="globe-zoom-controls" aria-label="Controles do globo">
+                    <button type="button" id="globeZoomInBtn" title="Aproximar globo" aria-label="Aproximar">+</button>
+                    <button type="button" id="globeZoomOutBtn" title="Afastar globo" aria-label="Afastar">−</button>
+                    <button type="button" id="globeResetBtn" title="Centralizar e girar" aria-label="Resetar visão">⟲</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="telemetry-col telemetry-col-right">
+                <article class="telemetry-glass-card tcard-traffic">
+                  <div class="tcard-head">
+                    <span class="tcard-dot blue"></span>
+                    <span class="tcard-title">TRÁFEGO GLOBAL</span>
+                    <span class="real-pill">AO VIVO</span>
+                  </div>
+                  <div class="tcard-metric-row">
+                    <strong class="tcard-val tabular-nums" id="cardTrafficVal">892.4 GB/s</strong>
+                    <span class="tcard-delta tone-ok">+18%</span>
+                  </div>
+                  <svg class="sparkline-svg" id="sparkTraffic" viewBox="0 0 120 34" preserveAspectRatio="none" aria-hidden="true"></svg>
+                </article>
+
+                <article class="telemetry-glass-card tcard-latency">
+                  <div class="tcard-head">
+                    <span class="tcard-dot cyan"></span>
+                    <span class="tcard-title">LATÊNCIA</span>
+                    <span class="real-pill">REAL</span>
+                  </div>
+                  <div class="tcard-metric-row">
+                    <strong class="tcard-val tabular-nums" id="cardLatencyVal">-- ms</strong>
+                    <span class="tcard-delta tone-muted" id="cardLatencySub">/api/ping</span>
+                  </div>
+                  <svg class="sparkline-svg" id="sparkLatency" viewBox="0 0 120 34" preserveAspectRatio="none" aria-hidden="true"></svg>
+                </article>
+              </div>
+            </div>
+
+            <!-- Real-Time Subsea Cable Monitoring & Routing Panel -->
+            <div class="outage-sim-panel">
+              <div class="outage-sim-head">
+                <span>MONITORAMENTO DE CABOS SUBMARINOS</span>
+                <span class="real-pill">TEMPO REAL</span>
+                <strong class="tabular-nums" id="outageBadgeText">NOMINAL · EM TEMPO REAL</strong>
+              </div>
+              <div class="outage-pills" id="outageScenarioList"></div>
+              <div class="outage-hops" id="outageHopsStrip"></div>
+            </div>
+
+            <!-- Immersive 3D Globe Mode (OrbitTrack Mission Control HUD rendered dynamically) -->
+            <div class="globe-immersive-ui ot-hud-root" id="globeImmersiveUi" hidden></div>
+          </div>
+
+          <!-- Central Bottom Dock + Preserved Agent & Status Widgets (NO Model/Effort selector here) -->
+          <div class="central-lower-grid">
+            <section class="holo-panel central-dock">
+              <div class="dock-head">
+                <div class="seg-tabs" role="tablist">
+                  <button class="seg-tab active" data-dock-tab="convs" type="button">Conversas</button>
+                  <button class="seg-tab" data-dock-tab="projs" type="button">Projetos</button>
+                  <button class="seg-tab" data-dock-tab="miss" type="button">Missões</button>
+                  <button class="seg-tab" data-dock-tab="recap" type="button">Session Recap</button>
+                </div>
+                <div class="dock-cta-group">
+                  <button class="primary-btn btn-xs" id="centralNewChat" type="button">＋ Nova Conversa</button>
+                  <button class="text-link" data-nav-jump="chat" type="button">Abrir Chat →</button>
+                </div>
+              </div>
+              <div class="dock-body" id="centralDockBody"></div>
+              <form class="quick-compose" id="centralQuickForm">
+                <input id="centralQuickInput" type="text" placeholder="Envie uma solicitação direta ao ORION CORE…" maxlength="2000">
+                <button class="primary-btn" type="submit">Enviar</button>
+              </form>
+            </section>
+
+            <aside class="central-right">
+              <section class="holo-panel" id="hudStatusPanel" aria-label="Status do Sistema">
+                <div class="panel-head-row">
+                  <h3>Status do Sistema</h3>
+                  <button class="text-link" data-nav-jump="system" data-creator-only="1" hidden type="button">System Manager</button>
+                </div>
+                <div class="wave-bars" id="systemWaveBars" aria-hidden="true">
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                </div>
+                <div class="check-list compact">
+                  <div class="check-row"><span>Backend IA</span><strong id="rightAiState">Verificando…</strong></div>
+                  <div class="check-row"><span>Proteção</span><strong id="rightAuthState">Acesso Local</strong></div>
+                  <div class="check-row"><span>Memória</span><strong id="rightMemState">0 itens</strong></div>
+                  <div class="check-row"><span>Sessão Ativa</span><strong class="tabular-nums" id="rightUptime">00:00</strong></div>
+                </div>
+              </section>
+
+              <section class="holo-panel" id="hudAgentsPanel" aria-label="Agentes Ativos">
+                <div class="panel-head-row">
+                  <h3 id="hudAgentsTitle">Agentes Ativos (10)</h3>
+                  <button class="text-link" data-nav-jump="skills" type="button">Skills →</button>
+                </div>
+                <div class="agent-list" id="rightAgentList"></div>
+              </section>
+
+              <section class="holo-panel" aria-label="Atalhos Rápidos">
+                <div class="panel-head-row">
+                  <h3>Atalhos Rápidos</h3>
+                </div>
+                <div class="quick-tool-grid" id="rightQuickTools"></div>
+              </section>
+
+              <section class="holo-panel" aria-label="Últimas Atividades">
+                <div class="panel-head-row">
+                  <h3>Últimas Atividades</h3>
+                </div>
+                <div class="activity-feed compact" id="rightActivityFeed"></div>
+              </section>
+            </aside>
+          </div>
+
+          <!-- Reference Image Footer Status Strip -->
+          <footer class="central-footer-strip">
+            <div class="footer-left-status">
+              <span class="tcard-dot green" id="footerConnDot"></span>
+              <span id="footerConnLabel">Conexão Estável</span>
+              <span class="footer-signal-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            </div>
+            <div class="footer-right-telemetry tabular-nums">
+              <span id="hudClock">--:--</span>
+              <span id="footerDate">--/--/----</span>
+              <span class="footer-sep">|</span>
+              <strong id="globeFpsLabel">-- FPS</strong>
+              <svg class="sparkline-mini" id="sparkFps" viewBox="0 0 64 20" preserveAspectRatio="none" aria-hidden="true"></svg>
+            </div>
+          </footer>
+        </div>
+      </section>
+
+      <!-- VIEW 2: CHAT MULTIAGENTE (Video 2 6-Column Model & Effort Matrix EXCLUSIVELY inside Chat) -->
+      <section class="view-pane" id="view-chat" hidden>
+        <div class="chat-view chat-clean-shell" id="chatViewRoot">
+          <canvas id="chatAtmosphereCanvas" class="chat-atmosphere-canvas" aria-hidden="true"></canvas>
+          <header class="chat-heading chat-modern-header">
+            <div class="chat-heading-left">
+              <button class="icon-btn-sm chat-history-btn" id="openChatHistoryDrawer" type="button" aria-label="Abrir histórico de conversas">≡</button>
+              <div class="chat-title-group">
+                <h1 id="chatTitle">Nova conversa</h1>
+                <div class="chat-status-inline tabular-nums">
+                  <span class="chat-status-dot" aria-hidden="true"></span>
+                  <strong id="chatProcState">Pronto</strong>
+                  <span class="chat-voice-wave" id="chatVoiceWave" hidden aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+                  <span aria-hidden="true">·</span>
+                  <span id="chatMetaAgent">ORION CORE</span>
+                  <span id="chatTimer"></span>
+                </div>
+              </div>
+            </div>
+            <div class="chat-top-controls">
+              <button class="secondary-btn btn-xs" id="chatMcpBtn" type="button" aria-expanded="false" title="Conectores MCP (Claude, Grok, ChatGPT &amp; Fable)">MCP</button>
+              <button class="secondary-btn btn-xs" id="chatVoiceToggleBtn" type="button" aria-pressed="true" title="Ativar/Desativar Leitura em Voz das IAs">🔊 Voz IA ON</button>
+              <button class="secondary-btn btn-xs" id="chatVoiceStyleToggleBtn" type="button" aria-pressed="false" title="Alternar entre Voz Atual das IAs e Voz Clonada">🎙 Voz: Atual</button>
+              <button class="danger-btn btn-xs" id="chatVoiceStopBtn" type="button" hidden title="Parar leitura em voz">■ Parar</button>
+              <button class="primary-btn btn-xs" id="chatNewConvBtn" type="button">＋ Nova</button>
+              <button class="secondary-btn btn-xs" id="chatEvolveMaxBtn" type="button" title="Evoluir Inteligência para Máximo">✦ MAX</button>
+              <button class="secondary-btn btn-xs" data-nav-back="central" type="button">← Voltar</button>
+            </div>
+          </header>
+
+          <!-- Interactive MCP Connectors Strip (Claude, Grok, ChatGPT, Fable) -->
+          <div class="chat-mcp-drawer" id="chatMcpDrawer" hidden>
+            <div class="chat-mcp-head">
+              <strong>Conectores MCP · Claude, Grok, ChatGPT &amp; Fable</strong>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <button class="secondary-btn btn-xs" id="chatMcpShareClaudeBtn" type="button" style="min-height:40px;">📤 Enviar ao Claude App</button>
+                <button class="secondary-btn btn-xs" id="chatMcpCopyConfigBtn" type="button" style="min-height:40px;">⚙ Config MCP (PC/Web)</button>
+                <button class="icon-btn-sm" id="closeChatMcpDrawerBtn" type="button" aria-label="Fechar painel MCP">×</button>
+              </div>
+            </div>
+            <div id="chatMcpCards" class="chat-mcp-cards"></div>
+          </div>
+
+          <div class="messages" id="messages" aria-live="polite">
+            <div class="chat-empty chat-empty-claude" id="chatEmptyState">
+              <p class="chat-welcome-kicker">ORION CORE · MULTIAGENTE</p>
+              <h2 class="chat-welcome-title">Como posso acelerar sua missão hoje?</h2>
+              <p class="chat-welcome-sub">Planos visuais com abas e diagramas, diálogo direto estilo Grok, engenharia de código, música ou Roblox/3D sob demanda.</p>
+              <div class="quick-grid quick-grid-clean">
+                <button class="quick-card" data-prompt="Monte um plano completo com visão geral, etapas, mapa visual e checklist para lançar meu projeto web + app com alta performance." type="button">
+                  <span class="quick-card-tag">Plano Visual</span>
+                  <b>Roteiro Multi-Abas</b>
+                  <small>Etapas, diagrama SVG e checklist</small>
+                </button>
+                <button class="quick-card" data-prompt="Quero conversar no modo Grok: seja direto, espirituoso e entre na provocação com inteligência sem respostas engessadas." type="button">
+                  <span class="quick-card-tag">Estilo Grok</span>
+                  <b>Diálogo Sem Filtro Seco</b>
+                  <small>Humor afiado e réplica direta</small>
+                </button>
+                <button class="quick-card" data-prompt="Projete a arquitetura e o código completo de uma API Node.js + interface moderna segura, rápida e escalável." type="button">
+                  <span class="quick-card-tag">Engenharia</span>
+                  <b>Código &amp; Sistemas</b>
+                  <small>APIs, UI, automação e debug</small>
+                </button>
+                <button class="quick-card" data-prompt="Crie um sistema em Luau avançado para Roblox com tipagem estrita e validação server-side ou script procedural em Blender bpy." type="button">
+                  <span class="quick-card-tag">Game Dev · 3D</span>
+                  <b>Roblox &amp; Blender (bpy)</b>
+                  <small>Luau autoritativo sob demanda</small>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <footer class="composer-area">
+            <div id="shareBanner" class="share-banner" hidden>
+              <span class="record-dot"></span> Compartilhamento de tela ativo — capturas manuais.
+              <button id="stopShare" type="button">Parar agora</button>
+            </div>
+
+            <!-- Clean Modern AI Composer -->
+            <div class="clean-composer clean-composer-modern">
+              <div class="attachment-preview" id="attachmentPreview" hidden></div>
+
+              <!-- Video 2 Model & 6-Level Effort Matrix Popover (EXCLUSIVELY in Chat) -->
+              <div class="ai-power-popover effort-matrix-popover" id="aiPowerPopover" hidden>
+                <div class="popover-head video2-matrix-head">
+                  <div class="v2-head-col">
+                    <span class="effort-col-label">MODEL</span>
+                    <strong id="effortActiveModelName">OpenRouter Auto (:free)</strong>
+                  </div>
+                  <div class="v2-head-col v2-head-right">
+                    <span class="effort-col-label">EFFORT</span>
+                    <strong id="effortActiveName" class="effort-active-name">Padrão</strong>
+                  </div>
+                  <button class="icon-btn-sm" id="closePowerPopover" type="button" aria-label="Fechar seletor">×</button>
+                </div>
+
+                <div class="effort-style-switch" id="effortStyleSwitch" role="tablist" aria-label="Estilo de animação do seletor de esforço">
+                  <button class="effort-style-btn active" data-effort-style="matrix" type="button" role="tab" aria-selected="true">1. Matriz</button>
+                  <button class="effort-style-btn" data-effort-style="slider" type="button" role="tab" aria-selected="false">2. Barra Elástica</button>
+                  <button class="effort-style-btn" data-effort-style="dial" type="button" role="tab" aria-selected="false">3. Dial Radial</button>
+                </div>
+
+                <div class="v2-matrix-shell" id="effortMatrixShell">
+                  <div class="v2-effort-hdr-row" id="effortHeaderCols">
+                    <span class="v2-model-spacer"></span>
+                    <span>Padrão</span>
+                    <span>Baixo</span>
+                    <span>Médio</span>
+                    <span>Alto</span>
+                    <span>Extra alto</span>
+                    <span>Máximo</span>
+                  </div>
+                  <div class="v2-matrix-grid-wrap">
+                    <div id="effortDotGrid" class="v2-matrix-rows" role="grid" aria-label="Matriz de Modelo e Esforço"></div>
+                    <div id="effortOrbCursor" class="effort-orb-cursor" aria-hidden="true"></div>
+                  </div>
+                </div>
+
+                <div class="effort-slider-shell" id="effortSliderShell" hidden>
+                  <div class="effort-model-pills" id="effortSliderModels"></div>
+                  <div class="effort-slider-stage">
+                    <div class="effort-slider-track">
+                      <div class="effort-slider-fill" id="effortSliderFill" style="width:0%"></div>
+                      <div class="effort-slider-thumb" id="effortSliderThumb" style="left:0%"></div>
+                    </div>
+                    <input class="effort-slider-range" id="effortSliderRange" type="range" min="0" max="5" step="1" value="0" aria-label="Nível de esforço até o máximo">
+                    <div class="effort-slider-stops" id="effortSliderStops"></div>
+                  </div>
+                </div>
+
+                <div class="effort-dial-shell" id="effortDialShell" hidden>
+                  <div class="effort-model-pills" id="effortDialModels"></div>
+                  <div class="effort-dial-stage">
+                    <div class="effort-dial-gauge">
+                      <svg viewBox="0 0 180 180" class="effort-dial-svg" aria-hidden="true">
+                        <circle cx="90" cy="90" r="68" class="effort-dial-track"></circle>
+                        <circle cx="90" cy="90" r="68" class="effort-dial-arc" id="effortDialArc"></circle>
+                        <g id="effortDialNeedle" class="effort-dial-needle">
+                          <line x1="90" y1="90" x2="90" y2="30" stroke="currentColor" stroke-width="3" stroke-linecap="round"></line>
+                          <circle cx="90" cy="90" r="7" fill="currentColor"></circle>
+                        </g>
+                      </svg>
+                      <div class="effort-dial-center">
+                        <span class="effort-dial-kicker">ESFORÇO</span>
+                        <strong id="effortDialValue">Padrão</strong>
+                      </div>
+                    </div>
+                    <div class="effort-dial-steps" id="effortDialSteps"></div>
+                  </div>
+                </div>
+                <p id="aiPowerDesc" class="popover-note"></p>
+                <select id="aiPowerMode" class="sr-hidden-select" aria-label="Modelo de IA">
+                  <option value="openrouter/free" selected>OpenRouter · Auto Free (:free)</option>
+                  <option value="infinall::chatgpt">Infinall · ChatGPT (Bridge Grátis)</option>
+                  <option value="infinall::fable">Infinall · Fable Studio (Grátis)</option>
+                  <option value="infinall::auto">Infinall · Auto Router</option>
+                  <option value="nexus-neural-free">NEXUS Neural Free (Local)</option>
+                </select>
+              </div>
+
+              <!-- Input Row with self-growing textarea -->
+              <div class="composer-input-row">
+                <textarea id="messageInput" rows="1" maxlength="12000" placeholder="Pergunte qualquer coisa ou peça para personalizar seu perfil NEXUS…"></textarea>
+              </div>
+
+              <!-- Modern Actions Bar -->
+              <div class="composer-action-bar modern-action-bar">
+                <div class="composer-bar-left">
+                  <div class="attach-wrap">
+                    <button class="attach-btn plus-attach-btn" id="attachButton" type="button" aria-label="Menu de anexos" title="Anexar arquivo, Câmera, Visão ou Data Archive">＋</button>
+                    <div class="attach-menu modern-attach-menu" id="attachMenu" hidden>
+                      <button id="cameraAction" type="button">📷 Câmera / Tirar foto</button>
+                      <button id="imageAction" type="button">📁 Anexar arquivo / imagem</button>
+                      <button id="olhoMenuAction" type="button">◎ Visão / OLHO</button>
+                      <button id="archiveAction" type="button">📦 Data Archive</button>
+                      <button id="docAction" type="button">📄 Ler código / documento</button>
+                    </div>
+                    <input id="cameraInput" type="file" accept="image/*" capture="environment" hidden>
+                    <input id="imageInput" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
+                    <input id="videoInput" type="file" accept="video/mp4,video/webm,video/quicktime" hidden>
+                    <input id="docInput" type="file" accept=".txt,.md,.json,.lua,.luau,.js,.ts,.html,.css,.csv" hidden>
+                  </div>
+
+                  <select id="agentSelect" class="compact-select sr-hidden-select" aria-label="Selecionar Função Trabalhadora">
+                    <option value="auto">Agente: Auto</option>
+                    <option value="nexus-prime">NEXUS PRIME</option>
+                    <option value="orion-core">ORION CORE</option>
+                    <option value="roblox-expert">ROBLOX EXPERT</option>
+                    <option value="coder">CODER</option>
+                    <option value="debugger">DEBUGGER</option>
+                    <option value="architect">ARCHITECT</option>
+                    <option value="reviewer">REVIEWER</option>
+                    <option value="researcher">RESEARCHER</option>
+                    <option value="planner">PLANNER</option>
+                    <option value="arvion" data-creator-only="1" hidden>ARVION</option>
+                    <option value="music-curator">MUSIC AI</option>
+                  </select>
+
+                  <div class="agent-picker-wrap" id="agentPickerWrap">
+                    <button class="modern-agent-role-chip" id="agentPickerBtn" type="button" aria-expanded="false" title="Escolher função trabalhadora do NEXUS">
+                      <span class="agent-chip-dot" id="agentChipDot"></span>
+                      <span id="agentChipName">Função: Auto</span>
+                      <span class="chip-caret" aria-hidden="true">▾</span>
+                    </button>
+                    <div class="agent-picker-popover" id="agentPickerPopover" hidden role="listbox" aria-label="Funções Trabalhadoras do NEXUS">
+                      <div class="popover-head">
+                        <div class="v2-head-col">
+                          <span class="effort-col-label">FUNÇÃO TRABALHADORA</span>
+                          <strong id="agentPopoverActiveTitle">Roteamento Inteligente</strong>
+                        </div>
+                        <button class="icon-btn-sm" id="closeAgentPickerBtn" type="button" aria-label="Fechar funções">×</button>
+                      </div>
+                      <div class="agent-picker-list" id="agentPickerList"></div>
+                    </div>
+                  </div>
+
+                  <button class="modern-agent-model-chip" id="powerPopoverTrigger" type="button" title="Selecionar Modelo e Nível de Esforço">
+                    <span id="currentAgentChipLabel">NEXUS Free · Padrão</span>
+                    <span class="chip-caret" aria-hidden="true">▾</span>
+                  </button>
+
+                  <label class="check-inline" id="webSearchWrap" hidden>
+                    <input type="checkbox" id="webSearchToggle"> Web
+                  </label>
+                </div>
+
+                <div class="composer-bar-right">
+                  <button class="icon-btn-ghost" id="micInputBtn" type="button" title="Entrada por voz" aria-label="Falar">🎙</button>
+                  <button class="send-btn modern-send-btn" id="sendButton" type="button" aria-label="Enviar mensagem">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>
+                  </button>
+                  <button class="send-btn stop-btn modern-stop-btn" id="stopButton" type="button" aria-label="Interromper resposta" hidden>■</button>
+                </div>
+              </div>
+            </div>
+          </footer>
+        </div>
+      </section>
+
+      <!-- VIEW: MINE PC (Entry view that opens full-screen immersive cockpit) -->
+      <section class="view-pane" id="view-mine-pc" hidden></section>
+
+      <!-- VIEW: PERFIL (Discord-style account, banner crop, VEYRA, Verification, Creator Studio) -->
+      <section class="view-pane" id="view-profile" hidden></section>
+
+      <!-- VIEW: CLASSIFICAÇÃO (VEYRA Global & Regional Leaderboard) -->
+      <section class="view-pane" id="view-leaderboard" hidden></section>
+
+      <!-- VIEW 3: MEMÓRIA -->
+      <section class="view-pane" id="view-memory" hidden>
+        <div class="module-header">
+          <div>
+            <p class="eyebrow">MEMORY ENGINE · CONTROLE DO USUÁRIO</p>
+            <h1>Memória Persistente</h1>
+            <p class="module-sub">Organize preferências, projetos conhecidos, decisões de arquitetura e contexto técnico. Nada sensível é salvo automaticamente.</p>
+          </div>
+          <div class="module-actions">
+            <button class="secondary-btn" id="toggleMemoryEnabled" type="button">Memória: Ativa</button>
+            <button class="secondary-btn" data-nav-jump="central" type="button">Voltar à Central</button>
+          </div>
+        </div>
+        <div class="split-2">
+          <section class="holo-panel">
+            <h3>Adicionar ou Editar Memória</h3>
+            <label for="memoryCategory">Categoria</label>
+            <select id="memoryCategory">
+              <option>Preferências</option>
+              <option>Projetos</option>
+              <option>Contexto técnico</option>
+              <option>Decisões de arquitetura</option>
+              <option>Conhecimentos salvos</option>
+            </select>
+            <label for="memoryInput">Informação (máx. 500 caracteres)</label>
+            <textarea id="memoryInput" maxlength="500" rows="4" placeholder="Ex.: Meu jogo principal no Roblox usa R15 e combate server-authoritative."></textarea>
+            <div class="panel-actions">
+              <button class="primary-btn" id="addMemory" type="button">Salvar na Memória</button>
+              <button class="secondary-btn" id="syncMemoryServer" type="button">Sincronizar no Servidor</button>
+            </div>
+          </section>
+          <section class="holo-panel">
+            <div class="panel-head-row">
+              <h3>Registros (<span id="memCountLabel">0</span>)</h3>
+              <input id="memorySearch" type="search" placeholder="Pesquisar memórias…">
+            </div>
+            <div id="memoryList" class="memory-list"></div>
+          </section>
+        </div>
+        <div id="nexusEvolutionConsoleMount"></div>
+      </section>
+
+      <!-- VIEW 4: VISÃO (OLHO) -->
+      <section class="view-pane" id="view-olho" hidden>
+        <div class="module-header">
+          <div>
+            <p class="eyebrow">VISÃO COMPUTACIONAL MULTIMODAL</p>
+            <h1>Visão · OLHO</h1>
+            <p class="module-sub">Envie fotografias, capturas de tela ou extraia quadros de vídeo localmente para análise real pela IA.</p>
+          </div>
+          <div class="module-actions">
+            <button class="primary-btn" id="olhoHubToggle" type="button">Ativar OLHO</button>
+            <button class="secondary-btn" data-nav-jump="screen" type="button">Visão de Tela</button>
+            <button class="secondary-btn" data-nav-back="central" type="button">← Voltar</button>
+          </div>
+        </div>
+        <div class="split-2">
+          <section class="holo-panel">
+            <h3>Entrada Visual</h3>
+            <p class="panel-note" id="olhoHubNotice">Quando o OLHO estiver desativado, nenhuma análise visual será iniciada.</p>
+            <div class="inline-btns">
+              <button class="primary-btn" id="olhoPickImage" type="button">Enviar Imagens</button>
+              <button class="secondary-btn" id="olhoPickVideo" type="button">Extrair Quadros de Vídeo</button>
+            </div>
+            <label for="olhoPrompt">O que você quer que o OLHO analise?</label>
+            <textarea id="olhoPrompt" rows="4" placeholder="Ex.: Identifique erros neste print do Explorer / Output do Roblox Studio."></textarea>
+            <button class="primary-btn" id="olhoAnalyzeBtn" type="button">Analisar no Chat Multimodal</button>
+          </section>
+          <section class="holo-panel">
+            <h3>Fila de Anexos Prontos (<span id="olhoQueueCount">0</span>/4)</h3>
+            <div id="olhoQueuePreview" class="olho-queue-grid"></div>
+          </section>
+        </div>
+      </section>
+
+      <!-- VIEW 5: VISÃO DE TELA -->
+      <section class="view-pane" id="view-screen" hidden>
+        <div class="module-header">
+          <div>
+            <p class="eyebrow">CAPTURA CONTROLADA PELO USUÁRIO</p>
+            <h1>Visão de Tela</h1>
+            <p class="module-sub">Compartilhamento sob demanda via navegador. Nenhuma captura é feita ou enviada sem sua ação explícita.</p>
+          </div>
+          <div class="module-actions">
+            <button class="secondary-btn" data-nav-jump="central" type="button">Voltar à Central</button>
+          </div>
+        </div>
+        <div class="split-2">
+          <section class="holo-panel">
+            <h3>Diagnóstico de Compatibilidade</h3>
+            <div id="screenCompatReport" class="check-list"></div>
+            <div class="panel-actions">
+              <button class="primary-btn" id="screenStartBtn" type="button">Iniciar Compartilhamento</button>
+              <button class="secondary-btn" id="screenCaptureBtn" type="button">Capturar Quadro Manual</button>
+              <button class="danger-btn" id="screenStopBtn" type="button">Encerrar Captura</button>
+            </div>
+            <div class="warn-box" id="screenAndroidFallback">
+              <strong>Alternativa para Android / Navegadores sem getDisplayMedia:</strong>
+              Tire um print no aparelho e envie manualmente para o OLHO analisar:
+              <button class="secondary-btn" id="screenManualUploadBtn" type="button" style="margin-top:8px">Enviar Captura de Tela Manual</button>
+            </div>
+          </section>
+          <section class="holo-panel">
+            <h3>Prévia Local da Tela</h3>
+            <p class="panel-note" id="screenStateText">Compartilhamento inativo.</p>
+            <video id="screenPreviewVideo" class="screen-video" autoplay muted playsinline hidden></video>
+            <div class="panel-note" style="margin-top:12px">
+              <strong>Roadmap APK Próprio:</strong> O acompanhamento contínuo em tempo real no Android será desenvolvido em etapa futura na versão nativa APK, sem simulação nesta versão web.
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- VIEW 6: PROJETOS -->
+      <section class="view-pane" id="view-projects" hidden>
+        <div class="module-header">
+          <div>
+            <p class="eyebrow">GESTÃO &amp; DIGITAL TWIN</p>
+            <h1>Projetos</h1>
+            <p class="module-sub">Organize seus projetos Roblox e de software. O projeto ativo pode ser enviado como contexto opcional ao Chat.</p>
+          </div>
+          <div class="module-actions">
+            <button class="secondary-btn" id="openScannerFromProj" type="button">Project Scanner</button>
+            <button class="secondary-btn" id="openPulseFromProj" type="button">Project Pulse</button>
+            <button class="secondary-btn" data-nav-jump="missions" type="button">Missões</button>
+            <button class="secondary-btn" data-nav-back="central" type="button">← Voltar</button>
+          </div>
+        </div>
+        <div class="split-2">
+          <section class="holo-panel">
+            <h3>Novo Projeto</h3>
+            <label>Nome do Projeto <input id="projNameInput" placeholder="Ex.: Anime Combat Simulator"></label>
+            <label>Plataforma / Stack
+              <select id="projStackInput">
+                <option>Roblox Studio / Luau</option>
+                <option>Web / Node.js</option>
+                <option>Python / Automação</option>
+                <option>Estudos / Pesquisa</option>
+              </select>
+            </label>
+            <label>Notas Técnicas <textarea id="projNotesInput" rows="4" placeholder="Mecânicas principais, arquitetura, dependências…"></textarea></label>
+            <button class="primary-btn" id="addProjectBtn" type="button">Criar Projeto</button>
+          </section>
+          <section class="holo-panel">
+            <h3>Projetos Cadastrados (<span id="projCountLabel">0</span>)</h3>
+            <div id="projectsList" class="list-stack"></div>
+          </section>
+        </div>
+      </section>
+
+      <!-- VIEW 7: MISSÕES -->
+      <section class="view-pane" id="view-missions" hidden>
+        <div class="module-header">
+          <div>
+            <p class="eyebrow">MISSION MODE · DECOMPOSIÇÃO DE TAREFAS</p>
+            <h1>Missões</h1>
+            <p class="module-sub">Divida tarefas complexas em etapas claras, atribua agentes responsáveis e acompanhe progresso real.</p>
+          </div>
+          <div class="module-actions">
+            <button class="secondary-btn" data-nav-jump="central" type="button">Voltar à Central</button>
+          </div>
+        </div>
+        <div class="split-2">
+          <section class="holo-panel">
+            <h3>Nova Missão</h3>
+            <label>Objetivo da Missão <input id="missTitleInput" placeholder="Ex.: Criar sistema de inventário seguro"></label>
+            <div class="form-grid">
+              <label>Agente Responsável
+                <select id="missAgentInput">
+                  <option value="roblox-expert">ROBLOX EXPERT</option>
+                  <option value="coder">CODER</option>
+                  <option value="architect">ARCHITECT</option>
+                  <option value="debugger">DEBUGGER</option>
+                  <option value="planner">PLANNER</option>
+                  <option value="reviewer">REVIEWER</option>
+                </select>
+              </label>
+              <label>Projeto Vinculado
+                <select id="missProjectInput"><option value="">Geral</option></select>
+              </label>
+            </div>
+            <label>Etapas (uma por linha)
+              <textarea id="missStepsInput" rows="5" placeholder="Definir estrutura no ReplicatedStorage&#10;Criar módulo servidor com validação&#10;Testar no Roblox Studio"></textarea>
+            </label>
+            <div class="panel-actions">
+              <button class="primary-btn" id="addMissionBtn" type="button">Criar Missão</button>
+              <button class="secondary-btn" id="planMissionAiBtn" type="button">Gerar Plano via PLANNER</button>
+            </div>
+          </section>
+          <section class="holo-panel">
+            <h3>Missões em Acompanhamento (<span id="missCountLabel">0</span>)</h3>
+            <div id="missionsList" class="list-stack"></div>
+          </section>
+        </div>
+      </section>
+
+      <!-- VIEW 8: SKILLS (27 FERRAMENTAS) -->
+      <section class="view-pane" id="view-skills" hidden></section>
+
+      <!-- VIEW 9: SYSTEM MANAGER -->
+      <section class="view-pane" id="view-system" hidden></section>
+
+      <!-- VIEW 10: TERRA AO VIVO & MAHORAGA -->
+      <section class="view-pane" id="view-earth-live" hidden></section>
+
+      <!-- VIEW 11: SISTEMA SOLAR 3D (Módulo independente preservado) -->
+      <section class="view-pane" id="view-solar" hidden></section>
+
+      <!-- VIEW 12: GOOGLE MAPS PLATFORM -->
+      <section class="view-pane" id="view-maps" hidden></section>
+
+      <!-- VIEW 13: REDE NEURAL & MATRIZ -->
+      <section class="view-pane" id="view-neural" hidden></section>
+
+      <!-- VIEW 14: BIBLIOTECA DE REFERÊNCIAS -->
+      <section class="view-pane" id="view-references" hidden></section>
+
+      <!-- VIEW: ARVION ENGENHARIA -->
+      <section class="view-pane" id="view-arvion" hidden></section>
+
+      <!-- VIEW: MÚSICA & SOUNDCLOUD -->
+      <section class="view-pane" id="view-music" hidden></section>
+
+      <!-- VIEW: FLOCK INTERFACE & LOJA -->
+      <section class="view-pane" id="view-flock" hidden></section>
+
+      <!-- VIEW: KLYRATALK (Polybuzz-inspired AI Character Chatbots) -->
+      <section class="view-pane" id="view-klyra" hidden></section>
+
+      <!-- VIEW 14A2: INFINALL IA STUDIO -->
+      <section class="view-pane" id="view-infinall" hidden></section>
+
+      <!-- VIEW 14B: INTEGRAÇÕES REAIS -->
+      <section class="view-pane" id="view-integrations" hidden>
+        <div class="module-header">
+          <div>
+            <p class="eyebrow">CONEXÕES &amp; APIS EXTERNAS</p>
+            <h1>Integrações</h1>
+            <p class="module-sub">Estado real de cada serviço externo conectado ao servidor. Serviços sem chave configurada mostram status honesto sem simulação.</p>
+          </div>
+          <div class="module-actions">
+            <button class="secondary-btn" id="refreshIntegrationsBtn" type="button">Atualizar Status</button>
+            <button class="secondary-btn" data-nav-back="central" type="button">← Voltar</button>
+          </div>
+        </div>
+        <div id="integrationsList" class="home-shortcuts-grid"></div>
+      </section>
+
+      <!-- VIEW 14C: NEXUS 3D STUDIO · BLENDER STUDIO -->
+      <section class="view-pane" id="view-blender-studio" hidden></section>
+
+      <!-- VIEW 15: CONFIGURAÇÕES (ORGANIZADAS EM ABAS) -->
+      <section class="view-pane" id="view-settings" hidden>
+        <div class="module-header">
+          <div>
+            <p class="eyebrow">CENTRAL DO SISTEMA · ORGANIZADA POR CATEGORIA</p>
+            <h1>Configurações</h1>
+            <p class="module-sub">Navegue pelas categorias abaixo para configurar HUD, gráficos 8K, visual do app, provedores de IA, Infinall e regras globais.</p>
+          </div>
+          <div class="module-actions">
+            <button class="secondary-btn" id="settingsQuickRulesBtn" data-creator-only="1" hidden type="button">📜 Editar Regras</button>
+            <button class="secondary-btn" id="settingsQuickAppPhotoBtn" data-creator-only="1" hidden type="button">🎨 Foto / Ícone APK</button>
+            <button class="secondary-btn" id="replayCinemaBtn" type="button">▶ Rever Abertura</button>
+            <button class="secondary-btn" data-nav-jump="central" type="button">Voltar à Central</button>
+          </div>
+        </div>
+
+        <div class="settings-shell">
+          <nav class="settings-tabs-bar" id="settingsTabsBar" role="tablist" aria-label="Categorias das Configurações">
+            <button class="settings-tab-btn active" data-settings-tab="geral" type="button" role="tab" aria-selected="true">Geral &amp; Voz</button>
+            <button class="settings-tab-btn" data-settings-tab="graficos" type="button" role="tab" aria-selected="false">Gráficos 8K &amp; 28 GB</button>
+            <button class="settings-tab-btn" data-settings-tab="marca" data-creator-only="1" hidden type="button" role="tab" aria-selected="false">Visual &amp; Símbolo</button>
+            <button class="settings-tab-btn" data-settings-tab="ias" type="button" role="tab" aria-selected="false">IAs, Cotas &amp; Infinall</button>
+            <button class="settings-tab-btn" data-settings-tab="regras" type="button" role="tab" aria-selected="false">Cronogramas &amp; Regras</button>
+            <button class="settings-tab-btn" data-settings-tab="auditoria" data-creator-only="1" hidden type="button" role="tab" aria-selected="false">Auditoria &amp; Backup</button>
+          </nav>
+
+          <!-- ABA 1: GERAL, HUD, CLIMA & VOZ -->
+          <div class="settings-tab-panel" data-settings-panel="geral">
+            <div class="split-2">
+              <section class="holo-panel" data-creator-only="1" hidden>
+                <h3>Acesso Privado &amp; Sessão (Admin)</h3>
+                <p class="panel-note">Chaves de API e tokens de integração ficam exclusivamente protegidos e criptografados no servidor.</p>
+                <label for="accessCode">Código de Acesso (<code>NEXUS_ACCESS_CODE</code>)</label>
+                <input id="accessCode" type="password" autocomplete="off" placeholder="Digite o código configurado no servidor">
+                <div class="panel-actions">
+                  <button class="primary-btn" id="saveAccess" type="button">Autenticar Sessão</button>
+                  <button class="secondary-btn" id="forgetAccess" type="button">Encerrar Sessão</button>
+                </div>
+                <p class="access-status" id="accessStatus"></p>
+                <p class="app-status" id="appStatus">Verificando servidor…</p>
+              </section>
+
+              <section class="holo-panel">
+                <h3>HUD Personalizável, Densidade &amp; Clima do Chat</h3>
+                <div class="check-stack">
+                  <label><input type="checkbox" id="cfgCinemaMode" checked> Abertura Cinematográfica ao Iniciar</label>
+                  <label><input type="checkbox" id="cfgHudClock" checked> Exibir Relógio no Rodapé</label>
+                  <label><input type="checkbox" id="cfgHudAgents" checked> Exibir Painel de Agentes na Central</label>
+                  <label><input type="checkbox" id="cfgHudScore" checked> Exibir NEXUS Score na Barra Lateral</label>
+                  <label><input type="checkbox" id="cfgQuickDock" checked> Exibir Quick Dock Flutuante</label>
+                </div>
+
+                <div class="form-grid" style="margin-top:12px">
+                  <label>Qualidade Visual (3D / Canvas)
+                    <select id="cfgVisualQuality">
+                      <option value="AUTO">AUTO</option>
+                      <option value="LOW">LOW (Economia)</option>
+                      <option value="MEDIUM">MEDIUM</option>
+                      <option value="HIGH">HIGH</option>
+                      <option value="ULTRA">ULTRA</option>
+                    </select>
+                  </label>
+                  <label>Densidade da Interface
+                    <select id="cfgDensity">
+                      <option value="padrao">Padrão</option>
+                      <option value="compacto">Compacto</option>
+                      <option value="confortavel">Confortável</option>
+                    </select>
+                  </label>
+                  <label>Ambiente do Chat
+                    <select id="cfgChatEnvMode">
+                      <option value="atmosphere">Modo B · Atmosfera / Clima Real</option>
+                      <option value="orbit">Modo A · Órbita Sutil</option>
+                      <option value="off">Desativado (Fundo Limpo)</option>
+                    </select>
+                  </label>
+                  <label>Ping ao Vivo (1s · SP / US)
+                    <select id="cfgLatencyRegion">
+                      <option value="both">Ambos Separados (Edge BR/SP + Server US)</option>
+                      <option value="sp">Focar São Paulo / Edge BR (Sub-30ms Real)</option>
+                      <option value="us">Focar Servidor US / App</option>
+                    </select>
+                  </label>
+                  <label>Fluidez 120Hz &amp; VFX Interativo
+                    <select id="cfgUiMotionLevel">
+                      <option value="120hz-reactive" selected>120Hz Ultra Fluido + VFX Reativo</option>
+                      <option value="balanced">Equilibrado (60Hz · Economia)</option>
+                      <option value="minimal">Mínimo (Sem Ondas/Partículas)</option>
+                    </select>
+                  </label>
+                </div>
+
+                <label for="cfgWeatherCity">Cidade para Clima Real (Open-Meteo)</label>
+                <div class="quick-compose" style="margin-top:4px">
+                  <input id="cfgWeatherCity" type="text" placeholder="Ex.: Rio de Janeiro, São Paulo, Lisboa">
+                  <button class="secondary-btn" id="cfgWeatherApplyBtn" type="button">Atualizar Clima</button>
+                  <button class="secondary-btn" id="cfgWeatherGeoBtn" type="button">Usar GPS</button>
+                </div>
+                <p class="panel-note" id="cfgWeatherStatus">Clima em espera. Nenhuma localização é consultada sem sua escolha.</p>
+
+                <hr>
+                <div class="panel-actions">
+                  <button class="secondary-btn" id="openProfilePhotoShortcutBtn" type="button">🖼 Foto de Perfil</button>
+                  <button class="secondary-btn" id="cfgResetDefaults" type="button">Restaurar Padrões</button>
+                  <button class="secondary-btn" id="openBackupFromSettings" type="button">Backup Protocol</button>
+                  <button class="danger-btn" id="clearHistory" type="button">Apagar Todo Histórico</button>
+                </div>
+              </section>
+            </div>
+
+            <section class="holo-panel">
+              <div class="panel-head-row">
+                <div>
+                  <h3>Voz Feminina Clonada Multi-Amostra (Zero Voz Padrão Google)</h3>
+                  <p class="panel-note">Envie 1 ou mais vídeos/áudios (até 8 clips) para clonagem real via ElevenLabs IVC, Fish Audio ou XTTS-v2, com fallback neural transparente em Gemini 3.8 Flash TTS / Edge PT-BR.</p>
+                </div>
+                <span class="badge-chip tone-cyan" id="cfgVoiceBadge">Status da Voz</span>
+              </div>
+              <div class="split-2">
+                <div>
+                  <div class="check-stack" style="margin-bottom:10px">
+                    <label><input type="checkbox" id="cfgVoiceEnabled" checked> Ativar leitura automática da IA em todas as respostas</label>
+                  </div>
+                  <div class="voice-style-mode-box" style="margin-bottom:12px;">
+                    <span class="voice-style-mode-label">Estilo de Voz da IA (Mantenha a Atual ou use a Clonada)</span>
+                    <div class="voice-style-mode-pills" role="group" aria-label="Modo de Voz da IA">
+                      <button class="secondary-btn btn-xs active" id="cfgVoiceStyleCurrentBtn" type="button">✨ Voz Atual (Padrão)</button>
+                      <button class="secondary-btn btn-xs" id="cfgVoiceStyleClonedBtn" type="button">🎙 Voz Clonada</button>
+                    </div>
+                  </div>
+                  <label for="cfgVoiceEngine">Motor de Clonagem / Síntese no Servidor
+                    <select id="cfgVoiceEngine">
+                      <option value="auto" selected>Automático (ElevenLabs / Fish Audio / XTTS-v2 → Fallback Neural)</option>
+                      <option value="elevenlabs">ElevenLabs (Clone Real Multi-Amostra)</option>
+                      <option value="fishaudio">Fish Audio (s3-pro Zero-Shot)</option>
+                      <option value="huggingface-xtts">XTTS-v2 / Chatterbox (Gratuito)</option>
+                      <option value="gemini-tts">Gemini 3.8 Flash TTS (Fallback Neural PT-BR)</option>
+                      <option value="local">Offline Dispositivo (Sem Servidor)</option>
+                    </select>
+                  </label>
+                  <label for="cfgVoicePreset">Estilo Vocal Feminino
+                    <select id="cfgVoicePreset">
+                      <option value="reze_suave">Reze Suave &amp; Natural (Padrão)</option>
+                      <option value="clara_conversa">Conversacional Clara (pt-BR)</option>
+                      <option value="narracao_calma">Leitura Pausada (pt-BR)</option>
+                    </select>
+                  </label>
+                  <label for="cfgVoiceSelect">Reserva Local (Somente vozes não-Google)
+                    <select id="cfgVoiceSelect">
+                      <option value="">Automático (Priorizar Voz Clonada / Natural)</option>
+                    </select>
+                  </label>
+                  <div id="cfgVoiceSamplesList" class="voice-samples-list" aria-live="polite"></div>
+                  <div class="voice-ref-audio-box">
+                    <small class="voice-ref-audio-label">Amostra Vocal Combinada Ativa (24kHz):</small>
+                    <audio id="cfgVoiceRefAudioEl" controls preload="none" src="/api/voice?action=reference_audio" style="width:100%;height:34px;"></audio>
+                  </div>
+                  <p class="panel-note" id="cfgVoiceStatus">Verificando estado dos motores de clonagem e amostras no servidor…</p>
+                </div>
+                <div>
+                  <div class="voice-sliders-grid">
+                    <label><span class="voice-slider-head">Cadência / Velocidade <b id="cfgVoiceRateVal">0.92x</b></span>
+                      <input id="cfgVoiceRate" type="range" min="0.72" max="1.25" step="0.02" value="0.92">
+                    </label>
+                    <label><span class="voice-slider-head">Suavidade / Tom <b id="cfgVoicePitchVal">1.06</b></span>
+                      <input id="cfgVoicePitch" type="range" min="0.82" max="1.25" step="0.02" value="1.06">
+                    </label>
+                    <label><span class="voice-slider-head">Volume <b id="cfgVoiceVolVal">96%</b></span>
+                      <input id="cfgVoiceVolume" type="range" min="0.1" max="1" step="0.05" value="0.96">
+                    </label>
+                  </div>
+                  <div class="panel-actions" style="margin-top:10px;flex-wrap:wrap;">
+                    <button class="primary-btn btn-xs" id="cfgVoiceTestBtn" type="button" style="min-height:44px;">▶ Testar Voz Agora</button>
+                    <button class="secondary-btn btn-xs" id="cfgVoiceStopBtn" type="button" style="min-height:44px;">■ Parar Fala</button>
+                    <button class="secondary-btn btn-xs" id="cfgVoiceCloneSyncBtn" data-creator-only="1" hidden type="button" style="min-height:44px;">🎙 Sincronizar Clone no Servidor</button>
+                    <label class="secondary-btn btn-xs file-btn voice-upload-btn" data-creator-only="1" hidden>🎬 Adicionar Vídeos/Áudios à Voz (Multi-amostra)<input id="cfgVoiceSampleInput" type="file" accept="video/mp4,video/webm,video/quicktime,audio/*" multiple hidden></label>
+                    <button class="secondary-btn btn-xs" id="cfgVoiceClearSamplesBtn" data-creator-only="1" hidden type="button" style="min-height:44px;">🧹 Limpar Amostras</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+            <section class="holo-panel" id="settingsCloudSyncMount"></section>
+          </div>
+
+          <!-- ABA 2: GRÁFICOS 8K & LIMITE MÁXIMO 28 GB -->
+          <div class="settings-tab-panel" data-settings-panel="graficos" hidden>
+            <section class="holo-panel" id="cfgGraphicsSection">
+              <div class="panel-head-row">
+                <div>
+                  <h3>Modo de Interface &amp; Motor Gráfico Estilo Forza (Até 277 FPS)</h3>
+                  <p class="panel-note">Escolha entre a interface NEXUS e a interface FLOCK, e calibre gráficos estilo Forza + otimização Galaxy M55 5G.</p>
+                </div>
+                <div class="interface-switcher" role="group" aria-label="Interface Ativa">
+                  <button class="iface-btn" data-interface-mode="nexus" type="button">◈ NEXUS</button>
+                  <button class="iface-btn" data-interface-mode="flock" type="button">🕊 FLOCK</button>
+                </div>
+              </div>
+
+              <div class="split-2">
+                <div>
+                  <label for="cfgForzaPreset">Preset Gráfico (Estilo Forza Horizon)
+                    <select id="cfgForzaPreset">
+                      <option value="auto">Auto (Adaptativo · M55 5G &amp; PC)</option>
+                      <option value="muito-baixo">Muito Baixo</option>
+                      <option value="baixo">Baixo</option>
+                      <option value="medio">Médio</option>
+                      <option value="alto">Alto</option>
+                      <option value="ultra">Ultra</option>
+                      <option value="extremo" selected>Extremo Máximo (8K)</option>
+                    </select>
+                  </label>
+                  <p class="panel-note" id="cfgForzaPresetDesc" style="margin-top:6px">Fidelidade 8K máxima com limite máximo de tamanho de arquivo/app/ativos 3D de até 28 GB.</p>
+
+                  <div class="fps-control-block" style="margin-top:12px">
+                    <div class="voice-slider-head">
+                      <span>Limite de Taxa de Quadros (FPS)</span>
+                      <strong id="cfgMaxFpsVal" class="tabular-nums">165 FPS</strong>
+                    </div>
+                    <input id="cfgMaxFpsSlider" type="range" min="24" max="277" step="1" value="165">
+                    <div class="fps-chips-row" id="cfgFpsChips">
+                      <button class="chip-btn" data-fps-pick="30" type="button">30</button>
+                      <button class="chip-btn" data-fps-pick="60" type="button">60</button>
+                      <button class="chip-btn" data-fps-pick="90" type="button">90</button>
+                      <button class="chip-btn" data-fps-pick="120" type="button">120</button>
+                      <button class="chip-btn" data-fps-pick="144" type="button">144</button>
+                      <button class="chip-btn" data-fps-pick="165" type="button">165</button>
+                      <button class="chip-btn" data-fps-pick="240" type="button">240</button>
+                      <button class="chip-btn" data-fps-pick="277" type="button">277 MAX</button>
+                    </div>
+                  </div>
+
+                  <div class="check-stack" style="margin-top:12px">
+                    <label><input type="checkbox" id="cfgM55Boost" checked> <strong>Otimização Smart Galaxy M55 5G (120Hz)</strong> — Reduz overdraw mantendo todos os gráficos 3D</label>
+                    <label><input type="checkbox" id="cfgGfxCustomMode"> Personalização Avançada Forza (Ajustes Manuais)</label>
+                  </div>
+                </div>
+
+                <div>
+                  <div class="form-grid">
+                    <label>Escala de Resolução (DPR: <b id="cfgGfxDprVal">2.75x</b>)
+                      <input id="cfgGfxDpr" type="range" min="0.75" max="2.75" step="0.05" value="2.75">
+                    </label>
+                    <label>Tamanho das Texturas 3D
+                      <select id="cfgGfxTexSize">
+                        <option value="512">512px (Ultra Leve)</option>
+                        <option value="1024">1024px (Balanceado)</option>
+                        <option value="2048">2048px (2K Nítido)</option>
+                        <option value="4096">4096px (4K Ultra)</option>
+                        <option value="8192" selected>8192px (8K Extremo Máximo)</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <div class="form-grid" style="margin-top:8px">
+                    <label>Sombras &amp; Glow
+                      <select id="cfgGfxGlow">
+                        <option value="off">Desligado</option>
+                        <option value="low">Baixo</option>
+                        <option value="medium">Médio</option>
+                        <option value="high">Alto</option>
+                        <option value="ultra" selected>Ultra</option>
+                      </select>
+                    </label>
+                    <label>Desfoque de Vidro (Backdrop Blur)
+                      <select id="cfgGfxBlur">
+                        <option value="off">Desligado (Zero Stall M55)</option>
+                        <option value="low">Leve (Fluido 120Hz)</option>
+                        <option value="medium">Médio</option>
+                        <option value="high" selected>Alto (Glass Completo)</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <div style="margin-top:8px">
+                    <label><span class="voice-slider-head">Densidade de Partículas <b id="cfgGfxParticlesVal">140%</b></span>
+                      <input id="cfgGfxParticles" type="range" min="0.2" max="1.5" step="0.05" value="1.4">
+                    </label>
+                  </div>
+
+                  <div class="check-stack" style="margin-top:8px">
+                    <label><input type="checkbox" id="cfgGfxAtmosphere" checked> Camada Atmosférica 3D &amp; Nuvens</label>
+                    <label><input type="checkbox" id="cfgGfxAntialias" checked> Antialiasing WebGL</label>
+                  </div>
+                </div>
+              </div>
+
+              <div class="hd-cache-box" id="gfxHdCacheBox">
+                <div class="panel-head-row">
+                  <div>
+                    <strong>Armazenamento Máximo de Arquivo / App / Ativos 3D (Limite 28 GB)</strong>
+                    <p class="panel-note" id="gfxHdCacheSummary">Verificando uso de armazenamento local de arquivos e ativos 3D (máximo 28 GB)…</p>
+                  </div>
+                  <div class="inline-btns">
+                    <button class="secondary-btn btn-xs" id="gfxHdCacheWarmBtn" type="button">⚡ Aquecer Cache 8K</button>
+                    <button class="secondary-btn btn-xs" id="gfxHdCacheClearBtn" type="button">🧹 Limpar Cache 3D</button>
+                  </div>
+                </div>
+                <div class="hd-cache-track" aria-hidden="true">
+                  <div class="hd-cache-fill" id="gfxHdCacheFill" style="width:0%"></div>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <!-- ABA 3: VISUAL & SÍMBOLO "N" (EXCLUSIVO CRIADOR) -->
+          <div class="settings-tab-panel" data-settings-panel="marca" data-creator-only="1" hidden>
+            <section class="holo-panel creator-identity-studio" data-creator-only="1" hidden>
+              <div class="panel-head-row">
+                <div>
+                  <h3>✨ Identidade Exclusiva do App &amp; Avatar do Chat (Só Criador)</h3>
+                  <p class="panel-note">Apenas você (<strong>fellipealvesdossantosreidelas@gmail.com</strong>) altera o nome oficial do app, o ícone da tela inicial e a imagem do badge <strong>ORIO</strong> nas mensagens do chat.</p>
+                </div>
+                <span class="badge-chip tone-cyan">Só Criador</span>
+              </div>
+              <div class="split-2" style="margin-top:12px;">
+                <div>
+                  <label for="cfgAppDisplayNameInput">Nome Oficial do App (Sidebar, Título &amp; Atalho)</label>
+                  <div class="quick-compose" style="margin-top:4px;">
+                    <input id="cfgAppDisplayNameInput" type="text" maxlength="36" placeholder="NEXUS AXIOM" value="NEXUS AXIOM">
+                    <button class="primary-btn btn-xs" id="cfgAppDisplayNameSaveBtn" type="button">Salvar Nome</button>
+                  </div>
+                  <label for="cfgChatAvatarNameInput" style="margin-top:10px;display:block;">Rótulo do Assistente no Chat (quando sem foto)</label>
+                  <input id="cfgChatAvatarNameInput" type="text" maxlength="16" placeholder="ORIO" value="ORIO">
+                </div>
+                <div>
+                  <span style="display:block;font-size:12px;color:#cbd5e1;font-weight:600;margin-bottom:6px;">Imagem do Badge no Chat (ORIO)</span>
+                  <div class="chat-avatar-studio-row">
+                    <div class="chat-avatar-studio-preview" id="cfgChatAvatarPreviewWrap">
+                      <img id="cfgChatAvatarPreview" alt="Avatar ORIO no Chat" hidden>
+                      <span id="cfgChatAvatarFallbackBadge">ORIO</span>
+                    </div>
+                    <div class="inline-btns" style="flex-wrap:wrap;">
+                      <label class="primary-btn btn-xs file-btn" style="min-height:42px;display:inline-flex;align-items:center;cursor:pointer;">
+                        <span>🖼 Escolher Imagem do Chat…</span>
+                        <input id="cfgChatAvatarFileInput" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+                      </label>
+                      <button class="secondary-btn btn-xs" id="cfgChatAvatarResetBtn" type="button" style="min-height:42px;">↺ Usar Texto ORIO</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="ai-avatars-studio" id="cfgAiAvatarsStudio" style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(148,163,184,0.18);">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+                  <div>
+                    <strong style="font-size:13px;color:#e2e8f0;">Fotos Personalizadas das IAs no Chat</strong>
+                    <p class="panel-note" style="margin:2px 0 0;">Envie e recorte a foto de cada IA com sincronização automática na nuvem.</p>
+                  </div>
+                  <span class="badge-chip tone-cyan">Crop + Cloud Sync</span>
+                </div>
+                <div id="cfgAiAvatarsGrid" class="ai-avatars-grid"></div>
+              </div>
+            </section>
+
+            <section class="holo-panel">
+              <div class="panel-head-row">
+                <div>
+                  <h3>Foto da Abertura &amp; Símbolo Global "N"</h3>
+                  <p class="panel-note">Apenas a conta do Criador (<strong>fellipealvesdossantosreidelas@gmail.com</strong>) pode trocar a foto de abertura e substituir o ícone "N" em todo o aplicativo.</p>
+                </div>
+                <button class="primary-btn btn-xs" id="settingsOpenBrandModalBtn" type="button" style="min-height:44px;">Abrir Estúdio Global do "N"</button>
+              </div>
+              <div class="creator-photo-row" style="margin-top:10px">
+                <img id="cfgCreatorPreview" alt="Prévia foto do criador" hidden>
+                <div class="inline-btns">
+                  <label class="secondary-btn file-btn">Enviar Foto Abertura<input id="cfgCreatorPhotoInput" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>
+                  <button class="secondary-btn" id="cfgCreatorPhotoClear" type="button">Remover Foto</button>
+                </div>
+              </div>
+            </section>
+
+            <section class="holo-panel" data-creator-only="1" hidden>
+              <div class="panel-head-row">
+                <div>
+                  <h3>📱 Ícone do App na Tela Inicial (Android / One UI / PWA)</h3>
+                  <p class="panel-note">Altere o ícone que aparece na tela inicial do celular (PWA / Android One UI) e nos pacotes APK. Se você já instalou o atalho na tela inicial, pode ser necessário remover e adicionar o atalho novamente para o sistema atualizar o cache.</p>
+                </div>
+                <span class="badge-chip tone-cyan">Launcher · PWA · APK</span>
+              </div>
+              <div class="launcher-icon-studio">
+                <div class="oneui-icon-preview-tile">
+                  <div class="oneui-tile-box shape-squircle" id="cfgLauncherPreviewBox" style="background:#02050b;">
+                    <img id="cfgLauncherIconPreviewImg" src="/assets/icon-192.png" alt="Prévia do ícone na tela inicial">
+                  </div>
+                  <span class="oneui-tile-label">NEXUS AXIOM</span>
+                </div>
+                <div class="launcher-icon-controls">
+                  <div class="form-grid">
+                    <label for="cfgLauncherIconShape">Formato do Ícone
+                      <select id="cfgLauncherIconShape">
+                        <option value="squircle">Samsung / One UI (Squircle)</option>
+                        <option value="circle">Circular (Redondo)</option>
+                        <option value="rounded">Quadrado Arredondado</option>
+                        <option value="full">Imagem Inteira (Edge-to-Edge)</option>
+                      </select>
+                    </label>
+                    <label for="cfgLauncherIconBg">Cor de Fundo do Ícone
+                      <input id="cfgLauncherIconBg" type="color" value="#02050b">
+                    </label>
+                  </div>
+                  <label><span class="voice-slider-head">Margem / Respiro Interno <b id="cfgLauncherIconPaddingVal">8%</b></span>
+                    <input id="cfgLauncherIconPadding" type="range" min="0" max="30" step="1" value="8">
+                  </label>
+                  <div class="panel-actions" style="margin-top:8px;flex-wrap:wrap;">
+                    <label class="secondary-btn btn-xs file-btn" style="min-height:42px;display:inline-flex;align-items:center;cursor:pointer;">
+                      <span>📷 Escolher Foto para Ícone…</span>
+                      <input id="cfgLauncherIconInput" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+                    </label>
+                    <button class="primary-btn btn-xs" id="cfgLauncherIconSaveBtn" type="button" style="min-height:42px;">💾 Salvar Ícone da Tela Inicial</button>
+                    <button class="secondary-btn btn-xs" id="cfgPinHomeShortcutBtn" type="button" style="min-height:42px;">📌 Fixar Atalho com Nome &amp; Ícone</button>
+                    <button class="secondary-btn btn-xs" id="cfgLauncherIconResetBtn" type="button" style="min-height:42px;">↺ Restaurar Padrão</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="holo-panel" id="valkyrieSettingsSection" data-creator-only="1" hidden>
+              <div class="panel-head-row">
+                <div>
+                  <h3>Foto do App &amp; Identidade Visual · Exclusivo Criador</h3>
+                  <p class="panel-note">Troque a foto do app, formato, proporção, bordas e onde exibir apenas para a sua conta de Criador.</p>
+                </div>
+                <span class="badge-chip tone-cyan">Exclusivo Criador</span>
+              </div>
+              <div class="split-2">
+                <div>
+                  <div class="check-stack" style="margin-bottom:12px">
+                    <label><input type="checkbox" id="cfgValkyrieEnabled" checked> <strong>Exibir imagem do app Nexus (Ativado)</strong></label>
+                  </div>
+
+                  <div class="form-grid">
+                    <label for="cfgValkyriePlacement">Onde Exibir no Sistema
+                      <select id="cfgValkyriePlacement">
+                        <option value="banner">Banner Destaque na Central</option>
+                        <option value="wallpaper">Wallpaper de Fundo Holográfico</option>
+                        <option value="all">Completo (Banner + Wallpaper + Ícone)</option>
+                        <option value="apk-icon">Ícone do APK / Launcher + Perfil</option>
+                        <option value="icon-only">Apenas Ícone no Menu Lateral</option>
+                        <option value="hidden">Ocultar na Interface (Apenas Configurações)</option>
+                      </select>
+                    </label>
+
+                    <label for="cfgValkyrieFit">Enquadramento da Imagem
+                      <select id="cfgValkyrieFit">
+                        <option value="cover">Preencher Panorâmico (Cover)</option>
+                        <option value="contain">Enquadrar Inteiro (Contain)</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <div class="form-grid" style="margin-top:10px">
+                    <label for="cfgValkyrieGlow">Efeito de Borda Neon
+                      <select id="cfgValkyrieGlow">
+                        <option value="cyan-fire">Chamas Azuis &amp; Ciano Elétrico</option>
+                        <option value="purple-arise">Aura Púrpura Arise</option>
+                        <option value="subtle">Borda Tecnológica Sutil</option>
+                        <option value="none">Sem Efeito de Borda</option>
+                      </select>
+                    </label>
+
+                    <label><span class="voice-slider-head">Opacidade / Intensidade <b id="cfgValkyrieOpacityVal">90%</b></span>
+                      <input id="cfgValkyrieOpacity" type="range" min="0.2" max="1" step="0.05" value="0.9">
+                    </label>
+                  </div>
+
+                  <div class="panel-actions" style="margin-top:14px; flex-wrap:wrap;">
+                    <label class="secondary-btn file-btn" style="cursor:pointer;">
+                      <span>Trocar Imagem…</span>
+                      <input id="cfgValkyriePhotoInput" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+                    </label>
+                    <button class="secondary-btn" id="cfgValkyrieResetBtn" type="button">Restaurar Arte Padrão</button>
+                    <button class="primary-btn" id="cfgValkyrieOpenLightboxBtn" type="button">🔍 Ver em Tela Cheia</button>
+                  </div>
+                </div>
+
+                <div>
+                  <div class="valkyrie-settings-preview-wrap">
+                    <div class="valkyrie-preview-box glow-cyan-fire" id="cfgValkyriePreviewBox">
+                      <img id="cfgValkyriePreviewImg" src="/public/assets/aistudio/1796043974954_220913b8.jpg" alt="Valkyrie Arise Nexus Artwork" title="Clique para expandir em tela cheia">
+                      <div class="valkyrie-preview-overlay">
+                        <span class="preview-tag">VALKYRIE ARISE · 4K</span>
+                        <button class="icon-btn-xs" id="cfgValkyrieZoomBtn" type="button" title="Expandir">⤢</button>
+                      </div>
+                    </div>
+                    <p class="panel-note" style="margin-top:8px; text-align:center;">
+                      <span>OpenRouter</span> · <span>Infinall IA</span> · <span>Groq</span> · <span>Cerebras</span> · <span>DeepSeek</span>
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <hr style="border-color:var(--line-soft);margin:16px 0">
+              <div class="panel-head-row">
+                <div>
+                  <h3>Estúdio de Foto, Formato, Qualidade &amp; Borda Customizada</h3>
+                  <p class="panel-note">Edite formato, compressão, filtros, recorte e estilo de borda da foto do app, foto de entrada e capas.</p>
+                </div>
+                <button class="secondary-btn btn-xs" id="cfgPhotoResetBtn" type="button">Restaurar Estúdio</button>
+              </div>
+
+              <div class="split-2">
+                <div>
+                  <div class="form-grid">
+                    <label for="cfgPhotoFormat">Formato de Saída
+                      <select id="cfgPhotoFormat">
+                        <option value="image/webp">WebP (Leve + Máxima Nitidez)</option>
+                        <option value="image/jpeg">JPEG (Clássico)</option>
+                        <option value="image/png">PNG (Sem Perdas)</option>
+                      </select>
+                    </label>
+                    <label for="cfgPhotoAspect">Proporção / Moldura
+                      <select id="cfgPhotoAspect">
+                        <option value="square">Quadrado (1:1)</option>
+                        <option value="16:9">Panorâmico (16:9)</option>
+                        <option value="3:4">Retrato (3:4)</option>
+                        <option value="circle">Circular</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <div class="form-grid" style="margin-top:8px">
+                    <label for="cfgPhotoFit">Ajuste (Object-Fit)
+                      <select id="cfgPhotoFit">
+                        <option value="cover">Cover (Preencher)</option>
+                        <option value="contain">Contain (Inteiro)</option>
+                        <option value="fill">Fill (Esticar)</option>
+                      </select>
+                    </label>
+                    <label for="cfgPhotoBorderStyle">Estilo de Borda
+                      <select id="cfgPhotoBorderStyle">
+                        <option value="gradient-neon">Neon Gradiente Animado</option>
+                        <option value="holographic">Holográfica Prismática</option>
+                        <option value="cyber-pulse">Cyber Pulse</option>
+                        <option value="fire">Chamas Épicas</option>
+                        <option value="solid">Sólida Limpa</option>
+                        <option value="double">Dupla Clássica</option>
+                        <option value="dashed">Tracejada Tech</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <div class="voice-sliders-grid" style="margin-top:10px">
+                    <label><span class="voice-slider-head">Qualidade Exportação <b id="cfgPhotoQualityVal">88%</b></span>
+                      <input id="cfgPhotoQuality" type="range" min="40" max="100" step="1" value="88">
+                    </label>
+                    <label><span class="voice-slider-head">Zoom da Foto <b id="cfgPhotoZoomVal">100%</b></span>
+                      <input id="cfgPhotoZoom" type="range" min="60" max="260" step="2" value="100">
+                    </label>
+                    <label><span class="voice-slider-head">Rotação <b id="cfgPhotoRotVal">0°</b></span>
+                      <input id="cfgPhotoRot" type="range" min="-180" max="180" step="1" value="0">
+                    </label>
+                  </div>
+                </div>
+
+                <div>
+                  <div class="voice-sliders-grid">
+                    <label><span class="voice-slider-head">Posição X / Y <b id="cfgPhotoPanVal">50% / 50%</b></span>
+                      <div class="form-grid">
+                        <input id="cfgPhotoPanX" type="range" min="0" max="100" step="1" value="50" aria-label="Posição Horizontal">
+                        <input id="cfgPhotoPanY" type="range" min="0" max="100" step="1" value="50" aria-label="Posição Vertical">
+                      </div>
+                    </label>
+                    <label><span class="voice-slider-head">Brilho <b id="cfgPhotoBrightVal">100%</b> · Contraste <b id="cfgPhotoContrastVal">104%</b></span>
+                      <div class="form-grid">
+                        <input id="cfgPhotoBright" type="range" min="60" max="160" step="1" value="100" aria-label="Brilho">
+                        <input id="cfgPhotoContrast" type="range" min="60" max="180" step="1" value="104" aria-label="Contraste">
+                      </div>
+                    </label>
+                    <label><span class="voice-slider-head">Saturação <b id="cfgPhotoSatVal">108%</b> · Desfoque <b id="cfgPhotoBlurVal">0px</b></span>
+                      <div class="form-grid">
+                        <input id="cfgPhotoSat" type="range" min="40" max="200" step="1" value="108" aria-label="Saturação">
+                        <input id="cfgPhotoBlur" type="range" min="0" max="8" step="0.5" value="0" aria-label="Desfoque">
+                      </div>
+                    </label>
+                    <label><span class="voice-slider-head">Borda: Largura <b id="cfgPhotoBwVal">2px</b> · Raio <b id="cfgPhotoBrVal">14px</b></span>
+                      <div class="form-grid">
+                        <input id="cfgPhotoBorderWidth" type="range" min="0" max="8" step="1" value="2" aria-label="Largura da Borda">
+                        <input id="cfgPhotoBorderRadius" type="range" min="0" max="50" step="1" value="14" aria-label="Arredondamento">
+                      </div>
+                    </label>
+                    <div class="form-grid" style="align-items:center">
+                      <label>Cor da Borda
+                        <input id="cfgPhotoBorderColor" type="color" value="#2ac8ff">
+                      </label>
+                      <label><span class="voice-slider-head">Glow <b id="cfgPhotoGlowVal">65%</b> · Sombra <b id="cfgPhotoShadowVal">55%</b></span>
+                        <div class="form-grid">
+                          <input id="cfgPhotoGlow" type="range" min="0" max="100" step="1" value="65" aria-label="Intensidade do Glow">
+                          <input id="cfgPhotoShadow" type="range" min="0" max="100" step="1" value="55" aria-label="Profundidade da Sombra">
+                        </div>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <!-- ABA 4: IAS MUNDIAIS, COFRE & INFINALL -->
+          <div class="settings-tab-panel" data-settings-panel="ias" hidden>
+            <div class="infinall-quick-banner">
+              <div>
+                <strong style="font-size:15px;color:#f8fafc;">∞ Infinall IA (app.infinall.ai) Integrado</strong>
+                <p class="panel-note" style="margin:4px 0 0;">Acesse o estúdio web do Infinall dentro do NEXUS e conecte a URL da ponte ou token para rodar Brand Brain, Campanhas, Imagem, Vídeo e MCP sem conta Google.</p>
+              </div>
+              <button class="primary-btn btn-xs" id="settingsOpenInfinallBtn" type="button" style="min-height:44px;">Abrir Infinall IA Studio →</button>
+            </div>
+            <section class="holo-panel" id="settingsAiVaultMount" data-creator-only="1" hidden></section>
+            <section class="holo-panel" id="settingsMemberAiQuotaMount"></section>
+            <section class="holo-panel" id="settingsModelRouterMount"></section>
+          </div>
+
+          <!-- ABA 5: CRONOGRAMAS & REGRAS (+18 / NSFW) -->
+          <div class="settings-tab-panel" data-settings-panel="regras" hidden>
+            <section class="holo-panel" id="settingsScheduleMount" data-creator-only="1" hidden></section>
+            <section class="holo-panel" id="settingsAppRulesMount"></section>
+          </div>
+
+          <!-- ABA 6: AUDITORIA DE IPs & BACKUP DE PERFIS (ATALHO CENTRAL BETA) -->
+          <div class="settings-tab-panel" data-settings-panel="auditoria" data-creator-only="1" hidden>
+            <section class="holo-panel">
+              <div class="panel-head-row">
+                <div>
+                  <h3>🛡 Central de Auditoria de IPs &amp; Backup de Perfis</h3>
+                  <p class="panel-note">Inspecione logs de IP, localização, dispositivo, exporte relatório legal para autoridades ou gere um snapshot completo dos perfis para proteger contra perda de dados.</p>
+                </div>
+                <button class="primary-btn btn-xs" id="openBetaAuditFromSettingsBtn" type="button" style="min-height:44px;">Abrir na Central Beta →</button>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+                <button class="secondary-btn btn-xs" id="settingsAuditRefreshBtn" type="button" style="min-height:44px;">↻ Atualizar Auditoria &amp; Backups</button>
+                <button class="secondary-btn btn-xs" id="settingsRunAuditExportBtn" type="button" style="min-height:44px;">📄 Exportar Relatório Legal (JSON)</button>
+                <button class="primary-btn btn-xs" id="settingsRunBackupBtn" type="button" style="min-height:44px;">💾 Gerar Backup de Perfis Agora</button>
+              </div>
+              <div id="settingsAuditSummaryMount" style="margin-top:12px;"></div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 16: SOBRE -->
+      <section class="view-pane" id="view-about" hidden>
+        <div class="module-header">
+          <div>
+            <p class="eyebrow">ARQUITETURA &amp; TRANSPARÊNCIA</p>
+            <h1>Sobre o NERVIY-NERO</h1>
+            <p class="module-sub">Assistente pessoal modular evoluído para desenvolvimento Roblox Studio, Luau, 3D, mapas, backbone global e contas personalizadas.</p>
+          </div>
+          <div class="module-actions">
+            <button class="secondary-btn" data-nav-jump="central" type="button">Voltar à Central</button>
+          </div>
+        </div>
+        <div class="split-2">
+          <section class="holo-panel">
+            <h3>Capacidades Reais Implementadas</h3>
+            <ul class="changelog-list">
+              <li>Chat multiagente (ORION CORE + especialistas) via backend seguro com OpenRouter, Infinall IA, Groq, Cerebras e provedores compatíveis OpenAI, sem exigir conta Google.</li>
+              <li>Google Maps Platform real (Vector Map, <code>AdvancedMarkerElement</code>, <code>PlaceAutocompleteElement</code> e Geolocalização autorizada).</li>
+              <li>Sistema Solar 3D independente conectado à API pública <strong>NASA/JPL Horizons</strong> e Terra ao Vivo com tiles <strong>NASA GIBS</strong> e ping real <strong>MAHORAGA</strong>.</li>
+              <li>Contas com OAuth PKCE real (Google, GitHub, Discord), autenticação local, perfil estilo Discord, moeda virtual VEYRA e Classificação Global/Regional.</li>
+              <li>Modo visual imersivo Mine PC, OLHO multimodal, Visão de Tela (<code>getDisplayMedia</code>), Biblioteca de Referências e Studio &amp; Skills.</li>
+            </ul>
+          </section>
+          <section class="holo-panel">
+            <h3>Transparência de Dados</h3>
+            <ul class="changelog-list">
+              <li><strong>Rotas Ópticas &amp; Cabos Submarinos (Central Global):</strong> Telemetria contínua dos corredores ópticos e monitoramento em tempo real conectado ao endpoint real <code>/api/ping</code>.</li>
+              <li><strong>Mine PC:</strong> Experiência visual interna holográfica; não lê hardware nem executa aplicativos locais externos.</li>
+              <li><strong>VEYRA (V / VYR):</strong> Moeda virtual interna sem valor monetário real.</li>
+            </ul>
+          </section>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Quick Dock -->
+  <div class="quick-dock" id="quickDock" aria-label="Quick Dock de ferramentas">
+    <button class="dock-toggle" id="quickDockToggle" type="button" aria-expanded="false" title="Abrir/Fechar Quick Dock">❖ Dock</button>
+    <div class="dock-items" id="quickDockItems" hidden>
+      <button data-dock-nav="central" type="button" title="Central">◈ Central</button>
+      <button data-dock-nav="chat" type="button" title="Chat">◫ Chat</button>
+      <button data-dock-nav="klyra" type="button" title="KlyraTalk">✦ Klyra</button>
+      <button data-dock-nav="mine-pc" type="button" title="Mine PC">⌘ Mine PC</button>
+      <button data-dock-nav="solar" type="button" title="Sistema Solar">☼ Solar</button>
+      <button data-dock-nav="maps" type="button" title="Google Maps">⌖ Maps</button>
+      <button data-dock-skill="code-diff" type="button" title="Code Diff">⇄ Diff</button>
+      <button data-dock-nav="system" data-creator-only="1" hidden type="button" title="System Manager">⚙ Sys</button>
+    </div>
+  </div>
+
+  <!-- Command Matrix Palette Modal (Skill 01) -->
+  <div class="modal" id="commandMatrixModal" hidden>
+    <section class="modal-card modal-wide" role="dialog" aria-modal="true" aria-labelledby="cmdTitle">
+      <div class="modal-head">
+        <div>
+          <p class="eyebrow">01 · COMMAND MATRIX</p>
+          <h2 id="cmdTitle">Executar Comando</h2>
+        </div>
+        <button class="icon-btn" id="closeCmdModal" type="button" aria-label="Fechar">×</button>
+      </div>
+      <input id="cmdPaletteSearch" type="search" placeholder="Digite um módulo, skill ou ação… (Esc fecha)" aria-label="Pesquisar comando">
+      <div id="cmdPaletteList" class="cmd-list"></div>
+    </section>
+  </div>
+
+  <!-- Video Frame Selector Modal -->
+  <div class="modal" id="framesModal" hidden>
+    <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="framesTitle">
+      <div class="modal-head">
+        <div>
+          <p class="eyebrow">ANÁLISE LOCAL OLHO</p>
+          <h2 id="framesTitle">Quadros do vídeo</h2>
+        </div>
+        <button class="icon-btn" id="closeFrames" type="button" aria-label="Fechar">×</button>
+      </div>
+      <p class="modal-copy">O vídeo foi processado localmente no navegador. Escolha até 4 quadros para anexar; o vídeo inteiro não é enviado.</p>
+      <div id="frameChoices" class="frame-choices"></div>
+      <button class="primary-btn" id="confirmFrames" type="button">Anexar quadros selecionados</button>
+    </section>
+  </div>
+  <!-- Valkyrie Arise Fullscreen Lightbox Modal -->
+  <div class="modal" id="valkyrieLightboxModal" hidden>
+    <section class="modal-card modal-image-card" role="dialog" aria-modal="true" aria-labelledby="valkyrieModalTitle">
+      <div class="modal-head">
+        <div>
+          <p class="eyebrow">NEXUS COGNITIVE CORE · ARTWORK OFICIAL</p>
+          <h2 id="valkyrieModalTitle">Valkyrie Arise — Nexus Identity</h2>
+        </div>
+        <button class="icon-btn" id="closeValkyrieLightbox" type="button" aria-label="Fechar">×</button>
+      </div>
+      <div class="valkyrie-lightbox-body">
+        <img id="valkyrieLightboxImg" src="/public/assets/aistudio/1796043974954_220913b8.jpg" alt="Valkyrie Arise Full Resolution">
+      </div>
+      <div class="modal-actions" style="margin-top:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <span class="panel-note">Constelação Cognitiva: OpenRouter · Infinall IA · Groq · Cerebras · DeepSeek</span>
+        <div class="inline-btns">
+          <button class="secondary-btn btn-xs" id="valkyrieLightboxSettingsBtn" data-creator-only="1" hidden type="button">⚙ Trocar Foto / Formato</button>
+          <a class="secondary-btn btn-xs" id="valkyrieDownloadBtn" href="/public/assets/aistudio/1796043974954_220913b8.jpg" download="Nexus-Valkyrie-Arise.jpg">Baixar Arte HD</a>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Closed Beta Governance & Android APK Modal (Creator Exclusive) -->
+  <div class="modal" id="betaAdminModal" hidden>
+    <section class="modal-card modal-wide" role="dialog" aria-modal="true" aria-labelledby="betaAdminTitle">
+      <div class="modal-head">
+        <div>
+          <p class="eyebrow">NEXUS AXIOM · CENTRAL DO DESENVOLVEDOR</p>
+          <h2 id="betaAdminTitle">Governança Closed Beta &amp; Android APK</h2>
+        </div>
+        <button class="icon-btn" id="closeBetaAdminModal" type="button" aria-label="Fechar">×</button>
+      </div>
+      <div class="seg-tabs" role="tablist">
+        <button class="seg-tab active" data-beta-tab="pending" type="button">Pendentes (<span id="pendingTabCount">0</span>)</button>
+        <button class="seg-tab" data-beta-tab="accounts" type="button">Contas &amp; Cotas</button>
+        <button class="seg-tab" data-beta-tab="invites" type="button">Convites VIP</button>
+        <button class="seg-tab" data-beta-tab="android" type="button">Android APK</button>
+        <button class="seg-tab" data-beta-tab="audit" type="button">Auditoria &amp; Backup</button>
+      </div>
+      <div id="betaAdminBody" class="beta-admin-body"></div>
+    </section>
+  </div>
+
+  <!-- App Rules Informational Notice Modal (!) -->
+  <div class="modal" id="appRulesNoticeModal" role="dialog" aria-modal="true" aria-labelledby="rulesNoticeModalTitle" hidden>
+    <section class="modal-card modal-card-sm" style="max-width:660px;border-color:rgba(125,211,252,0.35);box-shadow:0 0 35px rgba(2,132,199,0.22);">
+      <div class="modal-head">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span style="display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:rgba(42,200,255,0.18);border:1px solid rgba(42,200,255,0.45);color:#7dd3fc;font-weight:900;font-size:14px;">!</span>
+          <div>
+            <h2 id="rulesNoticeModalTitle" style="margin:0;font-size:15px;color:#f8fafc;">Regras Gerais do NEXUS</h2>
+            <small style="color:#94a3b8;font-size:11px;">Válidas em todo o NEXUS, KlyraTalk e Community Flock</small>
+          </div>
+        </div>
+        <button class="icon-btn-sm" id="closeRulesNoticeModalBtn" type="button" aria-label="Fechar avisos">✕</button>
+      </div>
+      <div class="modal-body" id="rulesNoticeModalBody" style="max-height:66vh;overflow-y:auto;padding:12px 14px;display:flex;flex-direction:column;gap:10px;">
+        <!-- dynamically rendered -->
+      </div>
+      <div class="modal-foot" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px;border-top:1px solid rgba(148,163,184,0.16);">
+        <button class="secondary-btn btn-xs" id="rulesNoticeEditBtn" data-creator-only="1" hidden type="button" style="min-height:36px;">⚙ Editar Regras do App</button>
+        <button class="primary-btn btn-sm" id="dismissRulesNoticeModalBtn" type="button" style="min-height:36px;margin-left:auto;">Entendi</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Creator App Photo & Format Quick Studio Modal (Creator Exclusive) -->
+  <div class="modal" id="creatorPhotoModal" hidden>
+    <section class="modal-card modal-wide creator-photo-modal-card" role="dialog" aria-modal="true" aria-labelledby="creatorPhotoModalTitle">
+      <div class="modal-head">
+        <div>
+          <p class="eyebrow">EXCLUSIVO DO CRIADOR · PERSONALIZAÇÃO PRIVADA</p>
+          <h2 id="creatorPhotoModalTitle">Foto de Perfil, Ícone APK &amp; Formato</h2>
+        </div>
+        <button class="icon-btn" id="closeCreatorPhotoModalBtn" type="button" aria-label="Fechar estúdio de foto">×</button>
+      </div>
+      <div class="creator-photo-modal-grid">
+        <div class="cp-preview-col">
+          <div class="valkyrie-preview-box glow-cyan-fire" id="cpModalPreviewBox">
+            <img id="cpModalPreviewImg" src="/public/assets/aistudio/1796043974954_220913b8.jpg" alt="Prévia da Foto do App">
+          </div>
+          <div class="panel-actions cp-upload-actions">
+            <label class="primary-btn btn-sm file-btn">
+              <span>📷 Escolher Nova Foto…</span>
+              <input id="cpModalPhotoInput" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+            </label>
+            <button class="secondary-btn btn-sm" id="cpModalSyncAvatarBtn" type="button">✓ Usar como Foto de Perfil</button>
+            <button class="secondary-btn btn-sm" id="cpModalResetBtn" type="button">Restaurar Padrão</button>
+          </div>
+          <p class="panel-note">Visível e editável apenas para a sua conta de Criador; salvo e sincronizado automaticamente para todos os usuários.</p>
+        </div>
+
+        <div class="cp-controls-col">
+          <div class="form-grid">
+            <label for="cpModalAspect">Formato / Moldura
+              <select id="cpModalAspect">
+                <option value="square">Quadrado (1:1)</option>
+                <option value="16:9">Panorâmico (16:9)</option>
+                <option value="3:4">Retrato (3:4)</option>
+                <option value="circle">Circular (Redondo)</option>
+              </select>
+            </label>
+            <label for="cpModalFit">Enquadramento
+              <select id="cpModalFit">
+                <option value="cover">Preencher (Cover)</option>
+                <option value="contain">Mostrar Inteira (Contain)</option>
+                <option value="fill">Esticar (Fill)</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="form-grid">
+            <label for="cpModalPlacement">Onde Exibir no App
+              <select id="cpModalPlacement">
+                <option value="banner">Banner na Central</option>
+                <option value="wallpaper">Fundo do App (Wallpaper)</option>
+                <option value="all">Completo (Banner + Fundo + Ícone)</option>
+                <option value="apk-icon">Ícone do APK / Launcher</option>
+                <option value="icon-only">Apenas Ícone Lateral</option>
+                <option value="hidden">Ocultar da Tela</option>
+              </select>
+            </label>
+            <label for="cpModalExportFormat">Formato de Arquivo
+              <select id="cpModalExportFormat">
+                <option value="image/webp">WebP (Leve + Nitidez)</option>
+                <option value="image/png">PNG (Sem Perdas)</option>
+                <option value="image/jpeg">JPEG (Clássico)</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="form-grid">
+            <label for="cpModalBorderStyle">Estilo da Borda
+              <select id="cpModalBorderStyle">
+                <option value="gradient-neon">Neon Gradiente</option>
+                <option value="holographic">Holográfica</option>
+                <option value="cyber-pulse">Cyber Pulse</option>
+                <option value="fire">Chamas Épicas</option>
+                <option value="solid">Sólida Limpa</option>
+                <option value="double">Dupla</option>
+                <option value="dashed">Tracejada</option>
+              </select>
+            </label>
+            <label for="cpModalGlow">Aura / Glow do Card
+              <select id="cpModalGlow">
+                <option value="cyan-fire">Ciano Elétrico</option>
+                <option value="purple-arise">Púrpura Arise</option>
+                <option value="subtle">Sutil</option>
+                <option value="none">Sem Glow</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="voice-sliders-grid">
+            <label><span class="voice-slider-head">Zoom <b id="cpModalZoomVal">100%</b></span>
+              <input id="cpModalZoom" type="range" min="60" max="260" step="2" value="100">
+            </label>
+            <label><span class="voice-slider-head">Rotação <b id="cpModalRotVal">0°</b></span>
+              <input id="cpModalRot" type="range" min="-180" max="180" step="1" value="0">
+            </label>
+            <label><span class="voice-slider-head">Arredondamento <b id="cpModalRadiusVal">14px</b></span>
+              <input id="cpModalRadius" type="range" min="0" max="50" step="1" value="14">
+            </label>
+            <label><span class="voice-slider-head">Opacidade <b id="cpModalOpacityVal">90%</b></span>
+              <input id="cpModalOpacity" type="range" min="0.2" max="1" step="0.05" value="0.9">
+            </label>
+          </div>
+
+          <div class="panel-actions cp-save-actions">
+            <button class="primary-btn" id="cpModalSaveBtn" type="button">✓ Aplicar e Salvar</button>
+            <button class="secondary-btn" id="cpModalOpenSettingsBtn" type="button">Mais Ajustes (Filtros)</button>
+          </div>
+        </div>
+
+        <div class="cp-brand-studios-grid">
+          <div class="cp-studio-subcard">
+            <strong style="display:block;font-size:12.5px;color:#82e4ff;margin-bottom:6px;">★ Trocar Símbolo &ldquo;N&rdquo; Global no App Inteiro (Só Criador)</strong>
+            <p style="font-size:11.5px;color:#94a3b8;margin:0 0 8px;line-height:1.4;">Substitui simultaneamente todas as letras &ldquo;N&rdquo; (Boot, Sidebar, Login, Beta, Download e Splash Android). Usuários comuns recebem sua escolha somente em modo leitura.</p>
+            <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:8px;">
+              <button class="secondary-btn btn-xs" type="button" data-brand-preset="original" data-brand-url="" style="min-height:40px;">⚡ Original (N)</button>
+              <button class="secondary-btn btn-xs" type="button" data-brand-preset="natal" data-brand-url="/assets/emblem-natal.svg" style="min-height:40px;">🎄 Especial de Natal</button>
+              <button class="secondary-btn btn-xs" type="button" data-brand-preset="cyber-gold" data-brand-url="/assets/emblem-cyber-gold.svg" style="min-height:40px;">✨ Cyber Gold</button>
+              <button class="secondary-btn btn-xs" type="button" data-brand-preset="aurora" data-brand-url="/assets/emblem-aurora.svg" style="min-height:40px;">🌌 Aurora Neon</button>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+              <input id="cpModalBrandUrlInput" type="url" placeholder="Cole uma URL de imagem (https://...) ou envie abaixo" style="flex:1;min-width:160px;font-size:11.5px;padding:8px 10px;border-radius:8px;border:1px solid rgba(148,163,184,0.28);background:rgba(3,8,18,0.9);color:#f8fafc;">
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <label class="primary-btn btn-xs file-btn" style="flex:1;min-height:40px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;">
+                <span>🖼 Enviar Símbolo Global…</span>
+                <input id="cpModalBrandFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>
+              </label>
+              <button class="secondary-btn btn-xs" id="cpModalApplyBrandAllBtn" type="button" style="min-height:40px;">Aplicar URL em Todos</button>
+              <button class="secondary-btn btn-xs" id="cpModalResetBrandBtn" type="button" style="min-height:40px;">Restaurar N</button>
+            </div>
+          </div>
+
+          <div class="cp-studio-subcard">
+            <strong style="display:block;font-size:12.5px;color:#7dd3fc;margin-bottom:6px;">📱 Ícone do App na Tela Inicial (One UI / PWA / APK)</strong>
+            <div class="launcher-icon-studio launcher-icon-studio-compact">
+              <div class="oneui-icon-preview-tile">
+                <div class="oneui-tile-box shape-squircle" id="cpLauncherPreviewBox" style="background:#02050b;">
+                  <img id="cpLauncherIconPreviewImg" src="/assets/icon-192.png" alt="Prévia do ícone do app">
+                </div>
+                <span class="oneui-tile-label">NEXUS AXIOM</span>
+              </div>
+              <div class="launcher-icon-controls">
+                <div class="launcher-row-split">
+                  <label for="cpLauncherIconShape" style="flex:1;min-width:120px;">Formato
+                    <select id="cpLauncherIconShape" style="width:100%;">
+                      <option value="squircle">One UI (Squircle)</option>
+                      <option value="circle">Circular</option>
+                      <option value="rounded">Arredondado</option>
+                      <option value="full">Cheio</option>
+                    </select>
+                  </label>
+                  <label for="cpLauncherIconBg" style="width:68px;flex:0 0 68px;">Fundo
+                    <input id="cpLauncherIconBg" type="color" value="#02050b" style="width:100%;">
+                  </label>
+                </div>
+                <label><span class="voice-slider-head">Margem <b id="cpLauncherIconPaddingVal">8%</b></span>
+                  <input id="cpLauncherIconPadding" type="range" min="0" max="30" step="1" value="8">
+                </label>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">
+                  <label class="secondary-btn btn-xs file-btn" style="flex:1 1 130px;min-height:40px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;">
+                    <span>📷 Escolher Ícone…</span>
+                    <input id="cpLauncherIconInput" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+                  </label>
+                  <button class="primary-btn btn-xs" id="cpLauncherIconSaveBtn" type="button" style="min-height:40px;">💾 Salvar Ícone</button>
+                  <button class="secondary-btn btn-xs" id="cpPinHomeShortcutBtn" type="button" style="min-height:40px;">📌 Fixar na Tela</button>
+                  <button class="secondary-btn btn-xs" id="cpLauncherIconResetBtn" type="button" style="min-height:40px;">↺ Padrão</button>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+                  <input id="cpAppDisplayNameInput" type="text" maxlength="36" placeholder="Nome oficial do App (ex: NEXUS AXIOM)" style="flex:1;min-width:150px;font-size:11.5px;padding:7px 9px;border-radius:8px;border:1px solid rgba(148,163,184,0.28);background:rgba(3,8,18,0.9);color:#f8fafc;">
+                  <button class="secondary-btn btn-xs" id="cpAppDisplayNameSaveBtn" type="button" style="min-height:38px;">✏ Renomear App</button>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+                  <label class="secondary-btn btn-xs file-btn" style="flex:1;min-height:38px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;">
+                    <span>🤖 Trocar Imagem ORIO no Chat…</span>
+                    <input id="cpChatAvatarFileInput" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+                  </label>
+                  <button class="secondary-btn btn-xs" id="cpChatAvatarResetBtn" type="button" style="min-height:38px;">↺ Texto ORIO</button>
+                </div>
+              </div>
+            </div>
+            <p class="panel-note" style="margin:8px 0 0;font-size:11px;">No Android One UI, você pode fixar um atalho atualizado na tela inicial com o ícone e nome escolhidos acima.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- OTA Update Prompt Modal -->
+  <div class="modal modal-critical" id="otaUpdateModal" hidden>
+    <section class="modal-card modal-card-sm" role="dialog" aria-modal="true" aria-labelledby="otaModalTitle" style="border-color: rgba(245, 158, 11, 0.55); box-shadow: 0 0 35px rgba(245, 158, 11, 0.25);">
+      <div class="modal-head">
+        <div>
+          <p class="eyebrow" style="color: #f59e0b;">ATUALIZAÇÃO DO NEXUS AXIOM</p>
+          <h2 id="otaModalTitle">Nova Versão Disponível</h2>
+        </div>
+        <button class="icon-btn-sm" id="otaDismissBtn" type="button" aria-label="Fechar aviso de atualização">×</button>
+      </div>
+      <div style="margin: 12px 0;">
+        <p id="otaModalMessage" style="font-size: 14px; line-height: 1.5; color: #e2e8f0; margin-bottom: 8px;">
+          Uma nova versão do NEXUS AXIOM está disponível.
+        </p>
+        <p style="font-size: 12px; color: #94a3b8;">
+          Versão: <strong id="otaModalVersion" style="color:#fde68a;">1.0.9</strong>
+        </p>
+      </div>
+      <div class="modal-actions" style="display:flex; flex-direction:column; gap:8px;">
+        <button class="primary-btn full-btn" id="otaDownloadBtn" type="button" style="background: linear-gradient(135deg, #f59e0b, #d97706); border-color: #f59e0b; color: #1e1b4b; font-weight: 800;">
+          ⬇ Baixar APK Atualizado
+        </button>
+        <button class="secondary-btn full-btn" id="otaReloadBtn" type="button">
+          🔄 Recarregar Agora
+        </button>
+        <button class="secondary-btn full-btn" id="otaContinueBtn" type="button">
+          Continuar Agora
+        </button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Secure Wi-Fi Local (LAN) Pairing Gate Modal -->
+  <div class="modal-backdrop modal-critical" id="lanPairGateModal" hidden>
+    <section class="modal-card modal-card-sm" role="dialog" aria-modal="true" aria-labelledby="lanPairModalTitle">
+      <div class="modal-head">
+        <div>
+          <p class="eyebrow" style="color:#38bdf8;">SERVIDOR WI-FI LOCAL · PROTEGIDO</p>
+          <h2 id="lanPairModalTitle">Parear Dispositivo no Wi-Fi</h2>
+        </div>
+        <button class="icon-btn-sm" id="closeLanPairModalBtn" type="button" aria-label="Fechar pareamento Wi-Fi">×</button>
+      </div>
+      <div class="install-modal-body">
+        <p id="lanPairPromptText" style="font-size:13px;color:#cbd5e1;line-height:1.5;margin:0 0 12px;">
+          Este servidor está rodando na sua rede Wi-Fi local. Digite o PIN de 6 dígitos exibido no NEXUS do computador para autorizar este aparelho com segurança.
+        </p>
+        <form id="lanPairForm" style="display:flex;flex-direction:column;gap:10px;">
+          <label for="lanPairPinInput" style="font-size:12px;color:#94a3b8;font-weight:600;">PIN de Pareamento Wi-Fi</label>
+          <input id="lanPairPinInput" type="text" inputmode="numeric" maxlength="10" autocomplete="one-time-code" placeholder="Ex: 482917" required style="font-size:18px;letter-spacing:0.2em;text-align:center;font-weight:800;padding:10px;border-radius:10px;background:rgba(15,23,42,0.85);border:1px solid rgba(56,189,248,0.45);color:#7dd3fc;">
+          <p id="lanPairErrorText" style="font-size:12px;color:#fda4af;margin:0;min-height:16px;"></p>
+          <button class="primary-btn full-btn" id="lanPairSubmitBtn" type="submit">🔓 Parear &amp; Liberar Acesso</button>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <!-- Install App / Wi-Fi Local / Mobile AI & Blender Hub Modal (App Mode) -->
+  <div class="modal-backdrop modal-critical" id="installAppModal" hidden>
+    <section class="modal-card modal-card-sm install-hub-card" role="dialog" aria-modal="true" aria-labelledby="installModalTitle">
+      <div class="modal-head">
+        <div>
+          <p class="eyebrow" style="color:#38bdf8;">NEXUS AXIOM · CENTRAL DO APLICATIVO</p>
+          <h2 id="installModalTitle">Wi-Fi Seguro, IAs &amp; Blender Mobile</h2>
+        </div>
+        <button class="icon-btn-sm" id="closeInstallModalBtn" type="button" aria-label="Fechar janela do aplicativo">×</button>
+      </div>
+
+      <div class="install-tabs" role="tablist" aria-label="Opções do aplicativo">
+        <button class="install-tab-btn active" data-install-tab="wifi" type="button" role="tab" aria-selected="true">📶 Wi-Fi Seguro</button>
+        <button class="install-tab-btn" data-install-tab="ais" type="button" role="tab" aria-selected="false">🤖 IAs do Celular</button>
+        <button class="install-tab-btn" data-install-tab="blender" type="button" role="tab" aria-selected="false">🎨 Blender Mobile</button>
+        <button class="install-tab-btn" data-install-tab="install" type="button" role="tab" aria-selected="false">📱 App &amp; APK</button>
+        <button class="install-tab-btn" id="installModalOtaTabBtn" data-install-tab="ota" data-creator-only="1" hidden type="button" role="tab" aria-selected="false">🚀 OTA</button>
+      </div>
+
+      <div class="install-modal-body">
+        <!-- TAB 1: INSTALL APP / PWA / MEDIAFIRE APK -->
+        <div id="installTabPaneInstall" class="install-tab-pane" hidden>
+          <div class="install-option-box">
+            <strong>📱 Instalar como Aplicativo Normal (estilo Claude / ChatGPT)</strong>
+            <p id="installPwaHint" style="font-size:12.5px;color:#cbd5e1;margin:6px 0 10px;">
+              Instala o NEXUS AXIOM direto na tela inicial em tela cheia, sem barra de navegador e mantendo sessão e armazenamento próprios.
+            </p>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <button class="primary-btn full-btn" id="installModalPwaBtn" type="button">
+                ⚡ Instalar como Aplicativo Agora
+              </button>
+              <a class="secondary-btn full-btn" id="installOpenDirectLink" href="/" target="_blank" rel="noopener noreferrer" hidden style="text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center;gap:6px;">
+                🌐 Abrir Fora do Preview para Instalar no Chrome
+              </a>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="secondary-btn btn-xs" id="installCopyAppLinkBtn" type="button" style="flex:1;">📋 Copiar Link Oficial de Acesso</button>
+                <button class="secondary-btn btn-xs" id="installShareAppBtn" type="button" style="flex:1;">📤 Enviar p/ Celular</button>
+              </div>
+            </div>
+            <div id="installIosSteps" class="install-guide-box" hidden style="margin-top:8px;padding:10px;border-radius:8px;background:rgba(42,200,255,0.1);border:1px solid rgba(42,200,255,0.3);font-size:12px;color:#e0f2fe;">
+              <strong>No iPhone / iPad (Safari):</strong><br>
+              1. Toque em <strong>Compartilhar (⬆)</strong>.<br>
+              2. Toque em <strong>Adicionar à Tela de Início</strong>.
+            </div>
+            <div id="installManualSteps" class="install-guide-box" hidden style="margin-top:8px;padding:10px;border-radius:8px;background:rgba(42,200,255,0.1);border:1px solid rgba(42,200,255,0.3);font-size:12px;color:#e0f2fe;">
+              <strong>No Chrome Android / Edge:</strong><br>
+              1. Toque em <strong>Abrir Fora do Preview</strong> ou copie o link acima.<br>
+              2. No navegador, toque em <strong>(⋮) → Instalar aplicativo</strong> (ou <em>Adicionar à tela inicial</em>).
+            </div>
+          </div>
+
+          <div class="install-option-box" style="margin-top:12px;">
+            <strong>APK Android — Verificação de Versão Atualizada</strong>
+            <p id="installApkBuildNotice" style="font-size:11.5px;color:#6ee7b7;margin:4px 0 10px;line-height:1.45;">Verificando versão mais recente e hash do build web NERVIY-NERO…</p>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <a class="primary-btn full-btn" id="installModalMediafireBtn" href="#" target="_blank" rel="noopener noreferrer" hidden style="text-align:center;text-decoration:none;">
+                Baixar APK via MediaFire (Oficial)
+              </a>
+              <a class="primary-btn full-btn" id="installModalApkBtn" href="/download/nexus" style="display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;font-weight:700;white-space:normal;text-align:center;line-height:1.35;padding:10px 12px;">
+                Abrir Central de Download Atualizada
+              </a>
+              <button class="secondary-btn btn-xs" id="copyExclusiveDownloadUrlBtn" type="button" style="width:100%;margin-top:4px;">
+                Copiar Link Exclusivo de Download (/download/nexus)
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: SECURE WI-FI LOCAL SERVER (ALL USERS ON THEIR OWN WI-FI) -->
+        <div id="installTabPaneWifi" class="install-tab-pane">
+          <div id="lanCreatorAdminBox" class="install-option-box" hidden style="margin-bottom:12px;border-color:rgba(52,211,153,0.4);background:rgba(6,28,36,0.75);">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong id="lanHostTitleText">🛡 Servidor Seguro no Seu Wi-Fi</strong>
+              <span id="lanStatusBadge" class="badge-chip tone-ok" style="font-size:10.5px;">Verificando…</span>
+            </div>
+            <p id="lanEnvExplanation" style="font-size:11.5px;color:#cbd5e1;margin:6px 0 10px;line-height:1.45;">
+              Cada celular roda isolado na própria rede Wi-Fi e com limite máximo de tamanho de arquivo/app de até <strong>28 GB</strong>. Quem cria conta no próprio APK usa o próprio aparelho e o próprio Wi-Fi — nunca consome o celular ou a rede de outra pessoa.
+            </p>
+            <div class="lan-pin-panel">
+              <div>
+                <small style="display:block;font-size:10px;letter-spacing:0.08em;color:#94a3b8;">PIN DE PAREAMENTO WI-FI</small>
+                <strong id="lanPairingCodeText" class="tabular-nums" style="font-size:20px;color:#6ee7b7;letter-spacing:0.18em;">------</strong>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button class="secondary-btn btn-xs" id="lanCopyPinBtn" type="button" style="min-height:44px;">Copiar PIN</button>
+                <button class="secondary-btn btn-xs" id="lanRotatePinBtn" type="button" style="min-height:44px;">🔄 Novo PIN</button>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+              <button class="secondary-btn btn-xs" id="lanWifiToggleBtn" type="button" style="flex:1;min-height:44px;">Wi-Fi Local: Ativo</button>
+              <button class="secondary-btn btn-xs" id="lanRequirePinToggleBtn" type="button" style="flex:1;min-height:44px;">Exigir PIN: Sim</button>
+              <button class="secondary-btn btn-xs" id="lanStrictToggleBtn" type="button" style="flex:1;min-height:44px;" title="Bloqueia sites externos e evita vazamento de dados na rede Wi-Fi">Isolamento Estrito: Sim</button>
+            </div>
+            <div id="lanUrlsList" class="lan-urls-list" style="margin-top:10px;"></div>
+          </div>
+
+          <div class="install-option-box">
+            <strong>🔗 Conectar Este Aparelho a um Servidor Wi-Fi Local ou Nuvem</strong>
+            <p style="font-size:11.5px;color:#94a3b8;margin:4px 0 8px;">
+              Conecte automaticamente ao servidor deste celular em 1 toque, ou informe o IP de outro dispositivo na sua rede Wi-Fi / URL na nuvem com o PIN numérico de 6 dígitos:
+            </p>
+            <div style="margin:6px 0 10px;">
+              <button type="button" class="primary-btn full-btn" id="installModalSelfConnectBtn" style="min-height:44px;font-weight:700;">
+                📱 Conectar no Servidor Deste Celular (1 Toque)
+              </button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px;margin-top:6px;">
+              <input id="officialServerUrlInput" name="nexus_custom_server_endpoint" type="url" value="" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" placeholder="http://192.168.x.x:3000 ou https://seu-nexus.vercel.app" style="width:100%;min-height:44px;font-size:12px;padding:9px 10px;border-radius:8px;background:rgba(15,23,42,0.8);border:1px solid rgba(148,163,184,0.25);color:#7dd3fc;">
+              <input id="officialServerLanPinInput" name="nexus_lan_pairing_pin_6d" type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-form-type="other" readonly onfocus="this.removeAttribute('readonly')" onpointerdown="this.removeAttribute('readonly')" placeholder="PIN numérico Wi-Fi (6 dígitos · ex: 420489)" style="width:100%;min-height:44px;font-size:12px;padding:8px 10px;border-radius:8px;background:rgba(15,23,42,0.8);border:1px solid rgba(148,163,184,0.25);color:#6ee7b7;letter-spacing:0.12em;">
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="primary-btn btn-xs" id="installModalSaveUrlBtn" style="flex:1;min-height:44px;">Testar &amp; Conectar</button>
+                <button type="button" class="secondary-btn btn-xs" id="installModalCopyUrlBtn" style="min-height:44px;">Copiar URL</button>
+                <button type="button" class="ghost-btn btn-xs" id="installModalResetUrlBtn" style="min-height:44px;">Padrão</button>
+              </div>
+            </div>
+            <p id="installServerStatus" style="font-size:11.5px;margin:8px 0 0;color:#94a3b8;min-height:16px;"></p>
+          </div>
+        </div>
+
+        <!-- TAB 3: PHONE AI APPS BRIDGE -->
+        <div id="installTabPaneAis" class="install-tab-pane" hidden>
+          <div class="install-option-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong>🤖 Conectar IAs Instaladas no Celular</strong>
+              <button class="primary-btn btn-xs" id="connectAllPhoneAisBtn" type="button" style="min-height:44px;">⚡ Conectar Todas as IAs</button>
+            </div>
+            <p style="font-size:11.5px;color:#cbd5e1;margin:6px 0 10px;line-height:1.45;">
+              Use o envio real de contexto para o app do Claude no Android e o servidor MCP oficial para PC/Web, ou selecione uma IA instalada abaixo.
+            </p>
+
+            <div class="nexus-bridge-subpanel" id="claudeMcpBridgePanel" style="margin-top:0;margin-bottom:12px;padding-top:10px;">
+              <div class="nexus-bridge-subhead">
+                <strong>🟠 Ponte Claude · Mobile (Android) + MCP Oficial (PC/Web)</strong>
+                <span id="claudeMcpMetaLine" class="nexus-bridge-meta-line">Endpoint: /mcp · JSON-RPC 2.0</span>
+              </div>
+              <div class="nexus-bridge-actions-grid">
+                <button class="primary-btn btn-xs" id="sendContextClaudeAppBtn" type="button" style="min-height:44px;">📤 Enviar Contexto ao Claude (Android)</button>
+                <button class="secondary-btn btn-xs" id="testMcpServerBtn" type="button" style="min-height:44px;">⚡ Testar Servidor MCP</button>
+                <button class="secondary-btn btn-xs" id="copyClaudeMcpDesktopBtn" type="button" style="min-height:44px;">📋 Copiar Config MCP (PC / Desktop)</button>
+                <button class="ghost-btn btn-xs" id="copyClaudeMcpRemoteUrlBtn" type="button" style="min-height:44px;">🔗 Copiar URL &amp; Bearer (Web/Mobile)</button>
+              </div>
+              <p id="claudeMcpStatusLine" class="nexus-bridge-status-text">Pronto para testar o servidor MCP real (/api/mcp) ou enviar contexto ao Claude Android.</p>
+              <pre id="claudeMcpOutputBox" class="nexus-bridge-codebox" hidden></pre>
+            </div>
+
+            <div id="phoneAiAppsGrid" class="phone-bridge-list"></div>
+          </div>
+        </div>
+
+        <!-- TAB 4: ANY BLENDER MOBILE CONNECTOR -->
+        <div id="installTabPaneBlender" class="install-tab-pane" hidden>
+          <div class="install-option-box" style="border-color:rgba(56,189,248,0.4);">
+            <strong>🎨 Blender Mobile (ARM64 Oficial) · Ponte Local &amp; Arquivos</strong>
+            <p style="font-size:11.5px;color:#cbd5e1;margin:6px 0 8px;line-height:1.45;">
+              O Blender Android não inicia o servidor local sozinho ao abrir. Siga os 3 passos rápidos abaixo (funciona em janela dividida ao lado do Blender):
+            </p>
+            <ol class="blender-step-checklist">
+              <li><b>1.</b> Baixe ou copie o comando rápido abaixo e abra a aba <b>Scripting</b> no Blender.</li>
+              <li><b>2.</b> Cole/abra o script e toque em <b>Run Script (▶)</b> para abrir a porta <code>127.0.0.1:8765</code>.</li>
+              <li><b>3.</b> Volte para esta tela — o NEXUS testa automaticamente ao focar no app.</li>
+            </ol>
+            <div id="phoneBlenderScanList" class="phone-bridge-list" style="margin-bottom:10px;"></div>
+            <div class="nexus-bridge-actions-grid">
+              <button class="primary-btn btn-xs" id="hubConnectBlenderBtn" type="button" style="min-height:44px;">🔌 Abrir Blender &amp; Reconectar</button>
+              <button class="secondary-btn btn-xs" id="hubProbeBlenderLocalBtn" type="button" style="min-height:44px;">📡 Testar Ponte (127.0.0.1)</button>
+              <button class="secondary-btn btn-xs" id="hubCopyBlenderQuickStartBtn" type="button" style="min-height:44px;">📋 Copiar Ativação Rápida (Python)</button>
+              <button class="secondary-btn btn-xs" id="hubSendBpyToBlenderBtn" type="button" style="min-height:44px;">📜 Enviar Script (.py) ao Blender</button>
+              <button class="secondary-btn btn-xs" id="hubDownloadBlenderAddonBtn" type="button" style="min-height:44px;">⬇ Baixar Add-on Pré-Pareado (.py)</button>
+              <button class="ghost-btn btn-xs" id="hubRescanBlenderBtn" type="button" style="min-height:44px;">🔍 Re-escanear Apps</button>
+            </div>
+            <div id="phoneBlenderPortDiag" class="blender-port-diag" aria-live="polite"></div>
+            <p id="phoneBlenderBridgeStatus" class="nexus-bridge-status-text">Aguardando verificação da porta local 127.0.0.1 (8765/8766/9876/5300).</p>
+          </div>
+        </div>
+
+        <!-- TAB 5: CREATOR OTA PUSH UPDATES -->
+        <div id="installTabPaneOta" class="install-tab-pane" data-creator-only="1" hidden>
+          <div class="install-option-box" style="border-color:rgba(245,158,11,0.45);background:rgba(30,20,8,0.65);">
+            <strong style="color:#fde68a;">🚀 Enviar Atualização para Todos os Apps</strong>
+            <p style="font-size:12px;color:#cbd5e1;margin:6px 0 12px;line-height:1.45;">
+              Publique uma atualização instantânea direto do Preview. Todos os APKs Android e aplicativos instalados conectados receberão o aviso na hora para atualizar.
+            </p>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <label style="font-size:11.5px;color:#cbd5e1;">
+                Versão da Atualização
+                <input id="installOtaVersionInput" type="text" value="1.0.9" maxlength="32" style="width:100%;margin-top:4px;font-size:12.5px;padding:8px 10px;border-radius:8px;background:rgba(15,23,42,0.85);border:1px solid rgba(245,158,11,0.35);color:#fde68a;">
+              </label>
+              <label style="font-size:11.5px;color:#cbd5e1;">
+                Nota do que foi atualizado
+                <textarea id="installOtaMessageInput" rows="2" maxlength="260" placeholder="Ex: Wi-Fi local seguro, mapas ativos e melhorias de performance." style="width:100%;margin-top:4px;font-size:12.5px;padding:8px 10px;border-radius:8px;background:rgba(15,23,42,0.85);border:1px solid rgba(245,158,11,0.35);color:#f8fafc;resize:vertical;">⚡ Nova atualização do NEXUS AXIOM disponível com Wi-Fi seguro e APIs otimizadas!</textarea>
+              </label>
+              <label style="font-size:11.5px;color:#cbd5e1;">
+                Destino da Atualização
+                <select id="installOtaChannelSelect" style="width:100%;margin-top:4px;font-size:12.5px;padding:8px 10px;border-radius:8px;background:rgba(15,23,42,0.85);border:1px solid rgba(245,158,11,0.35);color:#f8fafc;">
+                  <option value="all">Todos os Apps (APK + PWA / Navegador)</option>
+                  <option value="apk">Somente APK Android</option>
+                  <option value="pwa">Somente App Web Instalado (PWA)</option>
+                </select>
+              </label>
+              <button class="primary-btn full-btn" id="installModalTriggerOtaBtn" type="button" style="margin-top:4px;background:linear-gradient(135deg,#f59e0b,#d97706);border-color:#f59e0b;color:#1e1b4b;font-weight:800;">
+                🚀 Enviar Atualização Agora
+              </button>
+            </div>
+            <div id="installOtaStatusBox" style="margin-top:10px;padding:8px 10px;border-radius:8px;background:rgba(15,23,42,0.7);border:1px solid rgba(148,163,184,0.2);font-size:11.5px;color:#cbd5e1;">
+              Verificando última atualização publicada…
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Explicit Device Permission Modal for Phone AI Apps & Blender -->
+  <div class="modal-backdrop modal-critical" id="devicePermissionModal" hidden>
+    <section class="modal-card modal-card-sm" role="dialog" aria-modal="true" aria-labelledby="permModalTitle">
+      <div class="modal-head">
+        <div>
+          <p class="eyebrow" style="color:#38bdf8;">AUTORIZAÇÃO DO DISPOSITIVO · NEXUS</p>
+          <h2 id="permModalTitle">Permitir Conexão com Aplicativo</h2>
+          <p id="permModalSubtitle" style="font-size:11.5px;color:#94a3b8;margin:3px 0 0;"></p>
+        </div>
+        <button class="icon-btn-sm" id="closePermModalBtn" type="button" aria-label="Fechar aba de permissão">×</button>
+      </div>
+      <div class="install-modal-body" style="margin-top:10px;">
+        <div id="permWarningBox" class="perm-warning-box"></div>
+        <div id="permScopesList" class="perm-scopes-list"></div>
+        <p id="permBridgeResultText" style="font-size:11.5px;color:#6ee7b7;margin:8px 0 0;min-height:16px;"></p>
+      </div>
+      <div class="modal-actions" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
+        <button class="secondary-btn" id="permCancelBtn" type="button" style="flex:1;">Cancelar</button>
+        <button class="primary-btn" id="permAcceptBtn" type="button" style="flex:2;">✔ Aceitar e Abrir</button>
+        <a class="secondary-btn full-btn" id="permExternalFallbackLink" href="#" target="_blank" rel="noopener noreferrer" hidden style="text-align:center;text-decoration:none;margin-top:4px;">↗ Abrir Aplicativo Externo</a>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="/lib/orionCore.js" defer></script>
+  <script src="/lib/stateObserver.js" defer></script>
+  <script src="/lib/nexusTelemetry.js" defer></script>
+  <script src="/lib/voiceCore.js" defer></script>
+  <script src="/lib/graphicsCore.js" defer></script>
+  <script src="/lib/hdGraphicsCache.js" defer></script>
+  <script src="/lib/appRulesCore.js" defer></script>
+  <script src="/lib/blenderStudioCore.js" defer></script>
+  <script src="/lib/deviceBridgeCore.js" defer></script>
+  <script src="/lib/gameHubCore.js" defer></script>
+  <script src="/vendor/topojson-client/topojson-client.min.js" defer></script>
+  <script src="/modules/earthGlobe.js" defer></script>
+  <script src="/modules/minePc.js" defer></script>
+  <script src="/modules/accountsUi.js" defer></script>
+  <script src="/modules/appRulesEditorUi.js" defer></script>
+  <script src="/modules/featureSchedulerUi.js" defer></script>
+  <script src="/modules/aiStudioAdmin.js" defer></script>
+  <script src="/modules/infinallStudio.js" defer></script>
+  <script src="/modules/systemManager.js" defer></script>
+  <script src="/modules/skills.js" defer></script>
+  <script src="/modules/mapsView.js" defer></script>
+  <script src="/modules/solarSystem.js" defer></script>
+  <script src="/modules/mahoraga.js" defer></script>
+  <script src="/modules/nexusExtras.js" defer></script>
+  <script src="/modules/arvionPanel.js" defer></script>
+  <script src="/modules/musicHub.js" defer></script>
+  <script src="/modules/flockUi.js" defer></script>
+  <script src="/modules/klyraTalk.js" defer></script>
+  <script src="/modules/nexusChatCards.js" defer></script>
+  <script src="/modules/nexusEvolutionUi.js" defer></script>
+  <script src="/lib/orbitTrackCore.js" defer></script>
+  <script src="/lib/satelliteCatalogCore.js" defer></script>
+  <script src="/lib/spacecraftPhysicsCore.js" defer></script>
+  <script src="/lib/lunarSasukeCore.js" defer></script>
+  <script src="/lib/gokuSurfaceCore.js" defer></script>
+  <script src="/modules/spaceAudio.js" defer></script>
+  <script src="/modules/hyperspaceWarp.js" defer></script>
+  <script src="/modules/orbitTrackHud.js" defer></script>
+  <script src="/modules/lunarSasukeMode.js" defer></script>
+  <script src="/modules/gokuSurfaceMode.js" defer></script>
+  <script src="/modules/spacecraftMode.js" defer></script>
+  <script src="/modules/mediaCropper.js" defer></script>
+  <script src="/modules/bugAgentQa.js" defer></script>
+  <script src="/modules/nexusServionUi.js" defer></script>
+  <script type="module" src="/modules/blenderStudio.js"></script>
+  <script type="module" src="/modules/firebaseSync.js"></script>
+  <script src="/app.js" defer></script>
+</body>
+</html>

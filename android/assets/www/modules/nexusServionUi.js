@@ -1,0 +1,1184 @@
+/**
+ * NERVIY-NERO — NEXUS SERVION (Chat Exclusivo do Criador + Gaveta Lateral Direita Compacta)
+ * - Strictly full-screen dedicated chat (outer app shell hidden via body.nerviy-focus-active)
+ * - Send text prompts, long videos (8–39+ min) and tutorial images DIRECTLY inside the chat composer
+ * - Inline Claude Code-style collapsible live thought stream + sequential video rewind trace
+ * - Collapsible compact RIGHT-SIDE drawer toggled by the "Painel" button:
+ *     * Mini liquid-glass Intelligence panel starting strictly at 0 / GEN 0 / 0.0%
+ *     * Animated drifting cellular/particle background canvas + VFX burst on real verified learning
+ *     * Integrated Human QA & Security Bug Agent console (rename, sweep, send fix prompt to chat)
+ * - NO in-app GitHub rules banner (warning lives solely inside the GitHub repository files)
+ * - Authenticated requests via window.NexusApiFetch / window.NexusAuthHeaders
+ */
+(function (root) {
+  const LS_KEY = 'nerviy_servion_local_v1';
+  const DRAWER_PREF_KEY = 'nerviy_servion_drawer_open';
+
+  const SKILL_ORDER = ['falar', 'homework', 'codigo', 'leitura', 'planejamento', 'ideias'];
+  const SKILL_COLORS = {
+    falar: { label: 'FALAR', color: '#38bdf8', glow: 'rgba(56,189,248,0.55)', dark: '#0c4a6e', icon: '💬' },
+    homework: { label: 'Trabalhos', color: '#a78bfa', glow: 'rgba(167,139,250,0.55)', dark: '#4c1d95', icon: '✎' },
+    codigo: { label: 'CÓDIGO', color: '#34d399', glow: 'rgba(52,211,153,0.55)', dark: '#064e3b', icon: '</>' },
+    leitura: { label: 'LEITURA', color: '#fb923c', glow: 'rgba(251,146,60,0.55)', dark: '#7c2d12', icon: '▤' },
+    planejamento: { label: 'PLANOS', color: '#facc15', glow: 'rgba(250,204,21,0.55)', dark: '#713f12', icon: '≡' },
+    ideias: { label: 'IDEIAS', color: '#f472b6', glow: 'rgba(244,114,182,0.55)', dark: '#831843', icon: '◉' },
+  };
+
+  function makeZeroProfile() {
+    const skills = {};
+    for (const k of SKILL_ORDER) {
+      skills[k] = { key: k, label: SKILL_COLORS[k].label, color: SKILL_COLORS[k].color, value: 0, delta: 0, pendingDelta: 0 };
+    }
+    return {
+      intelligencePoints: 0,
+      previousPoints: 0,
+      generation: 0,
+      percent: 0,
+      nextEvalTarget: 100,
+      nextMilestoneName: 'Aprendiz Inicial',
+      nextMilestoneInitials: 'AP',
+      skills,
+      historyCurve: [{ points: 0, label: 'Início', ts: 0 }],
+      paused: false,
+      totalLessonsVerified: 0,
+      totalVideosCompleted: 0,
+      totalRewindsPerformed: 0,
+    };
+  }
+
+  const ui = {
+    open: false,
+    drawerOpen: false,
+    profile: makeZeroProfile(),
+    lessons: [],
+    videoSessions: [],
+    plans: [],
+    chatMessages: [],
+    saveStatus: 'Auto-salvo',
+    rafId: null,
+    particles: [],
+    cells: [],
+    sloshEnergy: {},
+    boundEsc: null,
+    boundBugUpdate: null,
+    sending: false,
+  };
+
+  function getAuthHeaders() {
+    try {
+      return typeof root.NexusAuthHeaders === 'function' ? (root.NexusAuthHeaders() || {}) : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function authedFetch(path, options = {}) {
+    if (typeof root.NexusApiFetch === 'function') {
+      return root.NexusApiFetch(path, options);
+    }
+    return fetch(path, {
+      credentials: 'include',
+      ...options,
+      headers: {
+        ...(options.headers || {}),
+        ...getAuthHeaders(),
+      },
+    });
+  }
+
+  function esc(v) {
+    return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function fmtTime(sec) {
+    const s = Math.max(0, Math.floor(Number(sec) || 0));
+    return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  }
+
+  function loadLocalCache() {
+    try {
+      ui.drawerOpen = localStorage.getItem(DRAWER_PREF_KEY) === '1';
+      const raw = localStorage.getItem(LS_KEY);
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      if (d?.profile) ui.profile = { ...makeZeroProfile(), ...d.profile };
+      if (Array.isArray(d?.lessons)) ui.lessons = d.lessons.slice(0, 60);
+      if (Array.isArray(d?.videoSessions)) ui.videoSessions = d.videoSessions.slice(0, 20);
+      if (Array.isArray(d?.plans)) ui.plans = d.plans.slice(0, 30);
+      if (Array.isArray(d?.chatMessages)) ui.chatMessages = d.chatMessages.slice(-60);
+    } catch {}
+  }
+
+  function saveLocalCache() {
+    try {
+      localStorage.setItem(DRAWER_PREF_KEY, ui.drawerOpen ? '1' : '0');
+      localStorage.setItem(LS_KEY, JSON.stringify({
+        profile: ui.profile,
+        lessons: ui.lessons.slice(0, 60),
+        videoSessions: ui.videoSessions.slice(0, 20),
+        plans: ui.plans.slice(0, 30),
+        chatMessages: ui.chatMessages.slice(-60),
+        savedAt: Date.now(),
+      }));
+      ui.saveStatus = `Auto-salvo · ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+      const el = document.getElementById('nsSaveBadge');
+      if (el) el.textContent = ui.saveStatus;
+      root.dispatchEvent(new CustomEvent('nerviy:servion-updated', { detail: getSnapshot() }));
+    } catch {}
+  }
+
+  function getSnapshot() {
+    return {
+      profile: ui.profile,
+      lessons: ui.lessons.slice(0, 30),
+      plans: ui.plans.slice(0, 20),
+      updatedAt: Date.now(),
+    };
+  }
+
+  function injectStyles() {
+    if (document.getElementById('nexusServionStyles')) return;
+    const style = document.createElement('style');
+    style.id = 'nexusServionStyles';
+    style.textContent = `
+      body.nerviy-focus-active .sidebar,
+      body.nerviy-focus-active .topbar,
+      body.nerviy-focus-active .mobile-bottom-nav,
+      body.nerviy-focus-active .quick-dock { display: none !important; }
+      body.nerviy-focus-active .app-shell { grid-template-columns: 1fr !important; }
+      body.nerviy-focus-active .main { padding: 0 !important; width: 100% !important; max-width: none !important; }
+
+      .ns-overlay {
+        position: fixed; inset: 0; z-index: 950;
+        background: radial-gradient(circle at 18% 12%, #0e1e38 0%, #070d1a 52%, #04070f 100%);
+        color: #f1f5f9;
+        display: flex; flex-direction: column;
+        overflow: hidden;
+        font-family: "Plus Jakarta Sans", "Outfit", system-ui, -apple-system, sans-serif;
+      }
+      .ns-bg-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; opacity: 0.88; }
+
+      .ns-topbar {
+        position: relative; z-index: 4;
+        display: flex; align-items: center; justify-content: space-between; gap: 10px;
+        height: 58px; padding: 0 16px;
+        background: rgba(8, 13, 25, 0.88);
+        border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+        backdrop-filter: blur(18px);
+      }
+      .ns-brand-wrap { display: flex; align-items: center; gap: 10px; min-width: 0; }
+      .ns-brand-dot {
+        width: 10px; height: 10px; border-radius: 999px;
+        background: #38bdf8; box-shadow: 0 0 14px rgba(56, 189, 248, 0.9);
+      }
+      .ns-brand { font-weight: 800; font-size: 15px; letter-spacing: 0.04em; color: #f8fafc; white-space: nowrap; }
+      .ns-brand-sub { font-size: 11px; color: #7dd3fc; opacity: 0.85; white-space: nowrap; }
+      .ns-top-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+      .ns-action-btn {
+        background: rgba(15, 23, 42, 0.82); color: #e2e8f0;
+        border: 1px solid rgba(148, 163, 184, 0.28);
+        padding: 8px 13px; border-radius: 9px; font-weight: 700; font-size: 12.5px;
+        cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px;
+        transition: background 150ms, border-color 150ms, transform 120ms;
+      }
+      .ns-action-btn:hover { background: rgba(30, 41, 59, 0.92); border-color: #60a5fa; }
+      .ns-action-btn.active { background: rgba(56, 189, 248, 0.22); border-color: #38bdf8; color: #fff; box-shadow: 0 0 18px rgba(56,189,248,0.22); }
+      .ns-action-btn.close:hover { background: rgba(239, 68, 68, 0.24); border-color: #f87171; }
+      .ns-bug-count {
+        background: rgba(239, 68, 68, 0.88); color: #fff;
+        font-size: 10.5px; font-weight: 800; padding: 1px 6px; border-radius: 999px;
+      }
+      .ns-bug-count.clean { background: rgba(34, 197, 94, 0.28); color: #86efac; }
+
+      /* Split Workspace: Chat + Collapsible Compact Right Drawer */
+      .ns-workspace {
+        position: relative; z-index: 2; flex: 1; display: flex; min-height: 0; overflow: hidden;
+      }
+      .ns-chat-col {
+        flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0;
+      }
+      .ns-chat-stream {
+        flex: 1; overflow-y: auto; padding: 20px 18px 24px;
+        display: flex; flex-direction: column; gap: 14px;
+        max-width: 900px; width: 100%; margin: 0 auto; box-sizing: border-box;
+      }
+      .ns-welcome {
+        margin: auto; text-align: center; max-width: 520px; padding: 28px 20px;
+        background: rgba(11, 18, 34, 0.68); border: 1px solid rgba(148, 163, 184, 0.16);
+        border-radius: 18px; backdrop-filter: blur(12px);
+      }
+      .ns-welcome h2 { font-size: 24px; font-weight: 900; margin: 0 0 8px; letter-spacing: -0.02em; }
+      .ns-welcome p { font-size: 13.5px; color: #94a3b8; line-height: 1.55; margin: 0 0 16px; }
+      .ns-quick-chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+      .ns-chip-btn {
+        background: rgba(30, 41, 59, 0.72); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.22);
+        border-radius: 999px; padding: 7px 13px; font-size: 12px; font-weight: 600; cursor: pointer;
+      }
+      .ns-chip-btn:hover { border-color: #38bdf8; color: #fff; }
+
+      .ns-msg { display: flex; flex-direction: column; gap: 4px; max-width: 88%; }
+      .ns-msg.user { align-self: flex-end; }
+      .ns-msg.assistant { align-self: flex-start; max-width: 92%; }
+      .ns-bubble {
+        padding: 12px 15px; border-radius: 14px; font-size: 13.8px; line-height: 1.56;
+        white-space: pre-wrap; word-break: break-word;
+      }
+      .ns-msg.user .ns-bubble {
+        background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff;
+        border-bottom-right-radius: 4px; box-shadow: 0 6px 20px rgba(37, 99, 235, 0.28);
+      }
+      .ns-msg.assistant .ns-bubble {
+        background: rgba(13, 21, 38, 0.86); color: #e2e8f0;
+        border: 1px solid rgba(148, 163, 184, 0.18); border-bottom-left-radius: 4px;
+        backdrop-filter: blur(12px);
+      }
+      .ns-meta-tag { font-size: 11px; color: #64748b; padding: 0 4px; }
+
+      /* Inline Claude Code-style Live Thought Box */
+      .ns-thought-box {
+        margin-bottom: 8px; border-radius: 10px;
+        background: rgba(6, 12, 24, 0.9); border: 1px solid rgba(56, 189, 248, 0.26);
+        overflow: hidden;
+      }
+      .ns-thought-summary {
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        padding: 7px 11px; font-size: 11.5px; font-weight: 700; color: #7dd3fc;
+        cursor: pointer; list-style: none;
+      }
+      .ns-thought-log {
+        padding: 0 11px 9px; font-size: 11.5px; color: #94a3b8;
+        font-family: "JetBrains Mono", ui-monospace, monospace; line-height: 1.5;
+      }
+      .ns-thought-line.rewind { color: #fbbf24; }
+      .ns-video-bar {
+        height: 6px; border-radius: 999px; background: rgba(30, 41, 59, 0.9);
+        overflow: hidden; margin: 6px 11px 8px;
+      }
+      .ns-video-bar-fill {
+        height: 100%; background: linear-gradient(90deg, #38bdf8, #a78bfa, #34d399);
+        transition: width 260ms ease;
+      }
+
+      .ns-plan-card {
+        margin-top: 8px; padding: 11px 13px; border-radius: 10px;
+        background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(167, 139, 250, 0.3);
+      }
+      .ns-plan-card ul { margin: 6px 0; padding-left: 18px; font-size: 12.5px; color: #cbd5e1; }
+      .ns-plan-actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+
+      /* Chat Composer */
+      .ns-composer-shell {
+        padding: 12px 16px 16px;
+        background: rgba(6, 10, 20, 0.78);
+        border-top: 1px solid rgba(148, 163, 184, 0.14);
+        backdrop-filter: blur(16px);
+      }
+      .ns-composer {
+        max-width: 900px; margin: 0 auto;
+        display: flex; align-items: flex-end; gap: 8px;
+        background: rgba(15, 23, 42, 0.92);
+        border: 1px solid rgba(148, 163, 184, 0.28);
+        border-radius: 14px; padding: 8px 10px;
+      }
+      .ns-composer:focus-within { border-color: #38bdf8; box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.14); }
+      .ns-attach-btn {
+        background: rgba(30, 41, 59, 0.85); color: #cbd5e1;
+        border: 1px solid rgba(148, 163, 184, 0.24);
+        border-radius: 10px; padding: 9px 11px; font-size: 13px; font-weight: 700;
+        cursor: pointer; white-space: nowrap; flex-shrink: 0;
+      }
+      .ns-attach-btn:hover { border-color: #38bdf8; color: #fff; }
+      .ns-input {
+        flex: 1; min-width: 0; resize: none; border: none; outline: none; background: transparent;
+        color: #f8fafc; font-size: 14px; line-height: 1.45; max-height: 160px; padding: 7px 4px;
+        font-family: inherit;
+      }
+      .ns-send-btn {
+        background: linear-gradient(135deg, #0ea5e9, #2563eb); color: #fff;
+        border: none; border-radius: 10px; padding: 10px 16px; font-weight: 800; font-size: 13px;
+        cursor: pointer; flex-shrink: 0;
+      }
+      .ns-send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+      .ns-composer-hint {
+        max-width: 900px; margin: 6px auto 0; display: flex; justify-content: space-between;
+        font-size: 11px; color: #64748b; padding: 0 4px;
+      }
+
+      /* Collapsible Compact RIGHT-SIDE Drawer */
+      .ns-drawer {
+        width: 344px; max-width: 92vw; flex-shrink: 0;
+        background: rgba(8, 14, 28, 0.94);
+        border-left: 1px solid rgba(148, 163, 184, 0.18);
+        backdrop-filter: blur(22px);
+        display: flex; flex-direction: column; overflow-y: auto;
+        padding: 14px 14px 28px; gap: 12px;
+        transition: margin-right 220ms ease, opacity 220ms ease;
+      }
+      .ns-drawer.closed { display: none; }
+      .ns-dcard {
+        background: rgba(14, 23, 42, 0.84);
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        border-radius: 13px; padding: 12px;
+      }
+      .ns-dhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+      .ns-dkicker { font-size: 10px; letter-spacing: 0.08em; color: #94a3b8; font-weight: 700; text-transform: uppercase; }
+      .ns-dintel-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+      .ns-dintel-num { font-size: 32px; font-weight: 900; color: #fff; line-height: 1; font-variant-numeric: tabular-nums; text-shadow: 0 0 18px rgba(56,189,248,0.35); }
+      .ns-dpct { font-size: 18px; font-weight: 900; color: #facc15; font-variant-numeric: tabular-nums; }
+      .ns-dsub { font-size: 11px; color: #94a3b8; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+      .ns-mini-skills { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+      .ns-mskill { display: grid; grid-template-columns: 74px minmax(0, 1fr) 40px; gap: 8px; align-items: center; }
+      .ns-mskill-name { font-size: 11px; font-weight: 700; color: #cbd5e1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .ns-liquid-track {
+        position: relative; height: 14px; width: 100%; border-radius: 999px;
+        background: rgba(6, 10, 20, 0.96);
+        border: 1px solid rgba(148, 163, 184, 0.22);
+        overflow: hidden;
+      }
+      .ns-liquid-canvas { display: block; width: 100%; height: 100%; }
+      .ns-mskill-val { text-align: right; font-size: 11.5px; font-weight: 800; color: #f8fafc; font-variant-numeric: tabular-nums; }
+
+      .ns-mini-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0; }
+      .ns-mstat { background: rgba(6, 11, 22, 0.85); border: 1px solid rgba(148,163,184,0.14); border-radius: 8px; padding: 6px 4px; text-align: center; }
+      .ns-mstat b { display: block; font-size: 14px; color: #fff; font-variant-numeric: tabular-nums; }
+      .ns-mstat span { font-size: 9.5px; color: #94a3b8; }
+
+      .ns-bug-list { display: flex; flex-direction: column; gap: 7px; max-height: 310px; overflow-y: auto; margin-top: 8px; }
+      .ns-bug-item {
+        background: rgba(7, 12, 24, 0.92); border: 1px solid rgba(148, 163, 184, 0.16);
+        border-radius: 10px; padding: 9px;
+      }
+      .ns-bug-item.critical { border-color: rgba(239, 68, 68, 0.55); }
+      .ns-bug-item.high { border-color: rgba(249, 115, 22, 0.45); }
+      .ns-bug-item.resolved { opacity: 0.55; }
+      .ns-bug-title { font-size: 12px; font-weight: 800; color: #f1f5f9; margin-bottom: 3px; }
+      .ns-bug-ev { font-size: 10.5px; color: #94a3b8; line-height: 1.4; margin-bottom: 6px; word-break: break-word; }
+      .ns-bug-tags { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 6px; }
+      .ns-tag { font-size: 9.5px; font-weight: 800; padding: 2px 6px; border-radius: 999px; background: rgba(51,65,85,0.75); color: #e2e8f0; text-transform: uppercase; }
+      .ns-tag.sec { background: rgba(220,38,38,0.32); color: #fca5a5; }
+      .ns-tag.api { background: rgba(234,88,12,0.3); color: #fdba74; }
+      .ns-tag.ok { background: rgba(22,163,74,0.3); color: #86efac; }
+      .ns-mini-btn {
+        background: rgba(30, 41, 59, 0.9); color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.24);
+        border-radius: 7px; padding: 5px 9px; font-size: 11px; font-weight: 700; cursor: pointer;
+      }
+      .ns-mini-btn.primary { background: #2563eb; border-color: #60a5fa; color: #fff; }
+      .ns-mini-btn.green { background: #16a34a; border-color: #4ade80; color: #fff; }
+      .ns-mini-input {
+        flex: 1; min-width: 0; background: rgba(6,10,20,0.9); color: #f8fafc;
+        border: 1px solid rgba(148,163,184,0.24); border-radius: 7px; padding: 6px 8px; font-size: 11.5px;
+      }
+      @media (max-width: 780px) {
+        .ns-drawer { position: fixed; top: 58px; right: 0; bottom: 0; z-index: 6; box-shadow: -12px 0 40px rgba(0,0,0,0.65); }
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  // ---- Living Cellular / Neural Particle Background + Celebratory Bursts ----
+  function seedAmbient() {
+    ui.cells = Array.from({ length: 16 }, () => ({
+      x: Math.random(), y: Math.random(),
+      r: 26 + Math.random() * 68,
+      vx: (Math.random() - 0.5) * 0.00018,
+      vy: (Math.random() - 0.5) * 0.00016,
+      hue: [200, 222, 260, 165][Math.floor(Math.random() * 4)],
+      phase: Math.random() * Math.PI * 2,
+    }));
+    ui.particles = Array.from({ length: 40 }, () => ({
+      x: Math.random(), y: Math.random(),
+      vx: (Math.random() - 0.5) * 0.0005,
+      vy: (Math.random() - 0.5) * 0.00045,
+      size: 1.2 + Math.random() * 2.2,
+      life: 1,
+      burst: false,
+      color: ['#38bdf8', '#a78bfa', '#34d399', '#facc15'][Math.floor(Math.random() * 4)],
+    }));
+  }
+
+  function burstLearningVfx() {
+    for (let i = 0; i < 42; i += 1) {
+      const ang = (Math.PI * 2 * i) / 42 + Math.random() * 0.25;
+      const spd = 0.002 + Math.random() * 0.0055;
+      ui.particles.push({
+        x: 0.72, y: 0.24,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        size: 2.2 + Math.random() * 3.0,
+        life: 1,
+        burst: true,
+        color: ['#38bdf8', '#facc15', '#34d399', '#f472b6'][i % 4],
+      });
+    }
+    for (const k of SKILL_ORDER) ui.sloshEnergy[k] = 1.4;
+  }
+
+  function drawBgCanvas(canvas, t) {
+    if (!canvas) return;
+    const dpr = Math.min(2, root.devicePixelRatio || 1);
+    const w = canvas.clientWidth || root.innerWidth;
+    const h = canvas.clientHeight || root.innerHeight;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    for (const c of ui.cells) {
+      c.x = (c.x + c.vx + 1) % 1;
+      c.y = (c.y + c.vy + 1) % 1;
+      const px = c.x * w;
+      const py = c.y * h;
+      const pulse = c.r * (0.92 + Math.sin(t * 0.0012 + c.phase) * 0.09);
+      const grad = ctx.createRadialGradient(px, py, 0, px, py, pulse);
+      grad.addColorStop(0, `hsla(${c.hue}, 82%, 62%, 0.11)`);
+      grad.addColorStop(1, `hsla(${c.hue}, 82%, 40%, 0)`);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(px, py, pulse, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    for (let i = ui.particles.length - 1; i >= 0; i -= 1) {
+      const p = ui.particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      if (p.burst) {
+        p.life -= 0.016;
+        if (p.life <= 0) { ui.particles.splice(i, 1); continue; }
+      } else {
+        if (p.x < 0) p.x = 1;
+        if (p.x > 1) p.x = 0;
+        if (p.y < 0) p.y = 1;
+        if (p.y > 1) p.y = 0;
+      }
+      ctx.globalAlpha = p.burst ? p.life : 0.48;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x * w, p.y * h, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawLiquidBar(canvas, skillKey, valuePct, t) {
+    if (!canvas) return;
+    const meta = SKILL_COLORS[skillKey] || SKILL_COLORS.falar;
+    const dpr = Math.min(2, root.devicePixelRatio || 1);
+    const w = canvas.clientWidth || 160;
+    const h = canvas.clientHeight || 14;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const pct = Math.max(0, Math.min(100, Number(valuePct) || 0));
+    const fillW = (w * pct) / 100;
+    const energy = ui.sloshEnergy[skillKey] || 0;
+    if (energy > 0.01) ui.sloshEnergy[skillKey] = energy * 0.96;
+
+    if (fillW <= 0.5) {
+      // subtle breathing specular hairline even when strictly 0
+      const pulse = 0.08 + 0.06 * Math.sin(t * 0.002 + SKILL_ORDER.indexOf(skillKey));
+      ctx.fillStyle = `rgba(148,163,184,${pulse})`;
+      ctx.fillRect(0, 0, w, 1);
+      return;
+    }
+
+    const grad = ctx.createLinearGradient(0, 0, fillW, h);
+    grad.addColorStop(0, meta.dark);
+    grad.addColorStop(0.55, meta.color);
+    grad.addColorStop(1, '#ffffff');
+    ctx.fillStyle = grad;
+
+    ctx.beginPath();
+    ctx.moveTo(0, h);
+    ctx.lineTo(0, 0);
+    const amp = 1.6 + energy * 3.0;
+    for (let x = 0; x <= fillW; x += 4) {
+      const wave = Math.sin(x * 0.09 - t * 0.005 + SKILL_ORDER.indexOf(skillKey)) * amp * 0.45;
+      ctx.lineTo(x, Math.max(0, 2.2 + wave));
+    }
+    ctx.lineTo(fillW, h);
+    ctx.closePath();
+    ctx.fill();
+
+    // specular glass highlight + tiny rising bubbles
+    ctx.fillStyle = 'rgba(255,255,255,0.38)';
+    ctx.fillRect(0, 1, Math.max(0, fillW - 3), 2);
+    for (let b = 0; b < 3; b += 1) {
+      const bx = ((t * 0.025 + b * 43 + SKILL_ORDER.indexOf(skillKey) * 19) % Math.max(8, fillW - 4)) + 2;
+      const by = h - (((t * 0.015 + b * 7) % (h - 2)) + 1);
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.beginPath();
+      ctx.arc(bx, by, 1.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function startAnimationLoop() {
+    if (ui.rafId) return;
+    const tick = (t) => {
+      if (!ui.open) { ui.rafId = null; return; }
+      drawBgCanvas(document.getElementById('nsBgCanvas'), t);
+      if (ui.drawerOpen) {
+        for (const k of SKILL_ORDER) {
+          const cv = document.getElementById(`nsLiquid_${k}`);
+          if (cv) drawLiquidBar(cv, k, ui.profile.skills?.[k]?.value || 0, t);
+        }
+      }
+      ui.rafId = requestAnimationFrame(tick);
+    };
+    ui.rafId = requestAnimationFrame(tick);
+  }
+
+  function buildMiniCurveSvg() {
+    const curve = Array.isArray(ui.profile.historyCurve) && ui.profile.historyCurve.length
+      ? ui.profile.historyCurve
+      : [{ points: 0 }];
+    const pts = curve.length === 1 ? [curve[0], curve[0]] : curve;
+    const maxP = Math.max(10, ...pts.map((p) => Number(p.points) || 0));
+    const coords = pts.map((p, i) => {
+      const x = (i / (pts.length - 1)) * 280;
+      const y = 38 - ((Number(p.points) || 0) / maxP) * 32;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    });
+    return `<svg viewBox="0 0 280 42" style="width:100%;height:42px;display:block;margin-top:6px;">
+      <polyline fill="none" stroke="rgba(56,189,248,0.85)" stroke-width="2" points="${coords.join(' ')}" />
+    </svg>`;
+  }
+
+  function renderDrawerHtml() {
+    const ba = root.NerviyBugAgent?.getState?.() || {
+      agentName: 'Agente de Bugs',
+      reports: [],
+      lastSweepSummary: { totalChecked: 0, securityCount: 0, apiCount: 0, uiCount: 0, voiceCount: 0, openCount: 0 },
+    };
+    const sum = ba.lastSweepSummary || {};
+    const reports = Array.isArray(ba.reports) ? ba.reports : [];
+    const openReports = reports.filter((r) => r.status !== 'resolved');
+
+    return `
+      <aside class="ns-drawer ${ui.drawerOpen ? '' : 'closed'}" id="nsDrawer" aria-label="Mini painel NEXUS SERVION">
+        <div class="ns-dcard">
+          <div class="ns-dhead">
+            <span class="ns-dkicker">INTELIGÊNCIA · GEN ${Number(ui.profile.generation) || 0}</span>
+            <button class="ns-mini-btn" id="nsPauseBtn" type="button">${ui.profile.paused ? '▶ Retomar' : '⏸ Pausar'}</button>
+          </div>
+          <div class="ns-dintel-row">
+            <div class="ns-dintel-num">${Number(ui.profile.intelligencePoints) || 0}</div>
+            <div class="ns-dpct">${(Number(ui.profile.percent) || 0).toFixed(1)}%</div>
+          </div>
+          <div class="ns-dsub">Meta: ${esc(ui.profile.nextMilestoneName || 'Aprendiz Inicial')} (${ui.profile.nextEvalTarget || 100} pts) · ${ui.profile.totalLessonsVerified || 0} lições</div>
+          ${buildMiniCurveSvg()}
+          <div class="ns-mini-skills">
+            ${SKILL_ORDER.map((k) => {
+              const sk = ui.profile.skills?.[k] || { value: 0 };
+              return `<div class="ns-mskill">
+                <div class="ns-mskill-name">${esc(SKILL_COLORS[k].label)}</div>
+                <div class="ns-liquid-track"><canvas class="ns-liquid-canvas" id="nsLiquid_${k}"></canvas></div>
+                <div class="ns-mskill-val">${(Number(sk.value) || 0).toFixed(1)}</div>
+              </div>`;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="ns-dcard">
+          <div class="ns-dhead">
+            <span class="ns-dkicker">AGENTE QA &amp; SEGURANÇA (${openReports.length})</span>
+            <button class="ns-mini-btn primary" id="nsDrawerSweepBtn" type="button">${ba.sweeping ? 'Varrendo…' : 'Varrer'}</button>
+          </div>
+          <div style="display:flex;gap:6px;margin-bottom:6px;">
+            <input class="ns-mini-input" id="nsBugNameInput" type="text" value="${esc(ba.agentName)}" maxlength="48" placeholder="Nome do agente">
+            <button class="ns-mini-btn" id="nsSaveBugNameBtn" type="button">Salvar</button>
+          </div>
+          <div class="ns-mini-stats">
+            <div class="ns-mstat"><b>${sum.securityCount || 0}</b><span>Segur.</span></div>
+            <div class="ns-mstat"><b>${sum.apiCount || 0}</b><span>API</span></div>
+            <div class="ns-mstat"><b>${sum.voiceCount || 0}</b><span>Voz</span></div>
+            <div class="ns-mstat"><b>${sum.uiCount || 0}</b><span>UI</span></div>
+          </div>
+          <div class="ns-bug-list">
+            ${reports.length === 0
+              ? `<div style="font-size:11.5px;color:#64748b;padding:8px 0;">Nenhum bug detectado ainda. Clique em <b>Varrer</b> para auditar APIs, segurança, voz e interface.</div>`
+              : reports.slice(0, 30).map((r) => {
+                  const tagCls = r.status === 'resolved' ? 'ok' : (r.category === 'security' ? 'sec' : (r.category === 'api_error' || r.category === 'console' ? 'api' : ''));
+                  return `<div class="ns-bug-item ${esc(r.severity)} ${r.status === 'resolved' ? 'resolved' : ''}">
+                    <div class="ns-bug-title">${esc(r.title)}</div>
+                    <div class="ns-bug-tags">
+                      <span class="ns-tag ${tagCls}">${esc(r.category)}</span>
+                      <span class="ns-tag">${esc(r.status)}</span>
+                      <span class="ns-tag">×${r.occurrences || 1}</span>
+                    </div>
+                    <div class="ns-bug-ev">${esc(r.evidence || r.description)}</div>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                      <button class="ns-mini-btn primary" type="button" data-bug-fix="${esc(r.id)}">Corrigir no Chat</button>
+                      <button class="ns-mini-btn ${r.status === 'resolved' ? '' : 'green'}" type="button" data-bug-toggle="${esc(r.id)}" data-next-status="${r.status === 'resolved' ? 'open' : 'resolved'}">${r.status === 'resolved' ? 'Reabrir' : 'Resolvido'}</button>
+                    </div>
+                  </div>`;
+                }).join('')}
+          </div>
+        </div>
+
+        <div class="ns-dcard">
+          <div class="ns-dhead">
+            <span class="ns-dkicker">LIÇÕES VERIFICADAS</span>
+            <span style="font-size:10px;color:#64748b;" id="nsSaveBadge">${esc(ui.saveStatus)}</span>
+          </div>
+          ${ui.lessons.length === 0
+            ? `<div style="font-size:11.5px;color:#64748b;">Nenhuma lição registrada ainda. Envie um vídeo ou foto no chat para começar.</div>`
+            : ui.lessons.slice(0, 6).map((l) => `<div style="font-size:11.5px;padding:6px 0;border-bottom:1px solid rgba(148,163,184,0.1);">
+                <b style="color:#e2e8f0;">${esc(l.title)}</b>
+                <span style="color:#4ade80;float:right;font-weight:700;">+${l.pointsAdded || 0}</span>
+              </div>`).join('')}
+        </div>
+      </aside>
+    `;
+  }
+
+  function renderMessagesHtml() {
+    if (ui.chatMessages.length === 0) {
+      return `<div class="ns-welcome">
+        <h2>Chat Exclusivo · NEXUS SERVION</h2>
+        <p>Envie prompts de autoconstrução, <b>vídeos tutoriais (8–39+ min)</b> ou prints direto aqui embaixo. Abra o botão <b>Painel</b> no topo direito quando quiser ver o medidor líquido e o Agente de Bugs.</p>
+        <div class="ns-quick-chips">
+          <button class="ns-chip-btn" type="button" data-ns-quick="Faça uma auditoria completa dos bugs abertos e proponha correções em ordem de risco.">Auditar bugs abertos</button>
+          <button class="ns-chip-btn" type="button" data-ns-quick="Quero planejar uma nova funcionalidade segura para o NERVIY-NERO.">Planejar melhoria</button>
+          <button class="ns-chip-btn" type="button" id="nsWelcomeSweep">Rodar varredura agora</button>
+        </div>
+      </div>`;
+    }
+    return ui.chatMessages.map((m) => {
+      const thoughtHtml = Array.isArray(m.thoughtSteps) && m.thoughtSteps.length
+        ? `<details class="ns-thought-box" ${m.openTrace ? 'open' : ''}>
+            <summary class="ns-thought-summary">
+              <span>${esc(m.traceTitle || 'Pensamento em tempo real')}</span>
+              <span>${m.progressPct !== undefined ? `${m.progressPct}%` : ''}</span>
+            </summary>
+            ${m.progressPct !== undefined ? `<div class="ns-video-bar"><div class="ns-video-bar-fill" style="width:${Math.max(2, Math.min(100, m.progressPct))}%"></div></div>` : ''}
+            <div class="ns-thought-log">
+              ${m.thoughtSteps.map((s) => `<div class="ns-thought-line ${/retroced|voltando|revisando/i.test(s) ? 'rewind' : ''}">• ${esc(s)}</div>`).join('')}
+            </div>
+          </details>`
+        : '';
+
+      const planHtml = m.plan
+        ? `<div class="ns-plan-card">
+            <div style="font-size:12px;font-weight:800;color:#c4b5fd;">Plano proposto · ${esc(m.plan.status || 'aguardando')}</div>
+            ${Array.isArray(m.plan.steps) ? `<ul>${m.plan.steps.map((st) => `<li>${esc(st)}</li>`).join('')}</ul>` : ''}
+            ${Array.isArray(m.plan.suggestions) && m.plan.suggestions.length ? `<div style="font-size:11.5px;color:#93c5fd;margin-top:4px;">Sugestões: ${m.plan.suggestions.map(esc).join(' · ')}</div>` : ''}
+            ${m.plan.status === 'pending' || !m.plan.status ? `<div class="ns-plan-actions">
+              <button class="ns-mini-btn green" type="button" data-plan-act="approved" data-plan-id="${esc(m.plan.id)}">Aprovar Plano</button>
+              <button class="ns-mini-btn" type="button" data-plan-act="adjust" data-plan-id="${esc(m.plan.id)}">Pedir Ajustes</button>
+            </div>` : ''}
+          </div>`
+        : '';
+
+      return `<div class="ns-msg ${m.role === 'user' ? 'user' : 'assistant'}">
+        <div class="ns-bubble">${thoughtHtml}${esc(m.text)}${planHtml}</div>
+        ${m.meta ? `<div class="ns-meta-tag">${esc(m.meta)}</div>` : ''}
+      </div>`;
+    }).join('');
+  }
+
+  function render() {
+    const overlay = document.getElementById('nexusServionOverlay');
+    if (!overlay) return;
+    const prevChatInput = overlay.querySelector('#nsChatInput');
+    const prevDraft = prevChatInput ? prevChatInput.value : '';
+    const prevFocusedId = document.activeElement?.id || '';
+    const prevSelStart = typeof document.activeElement?.selectionStart === 'number' ? document.activeElement.selectionStart : null;
+    const ba = root.NerviyBugAgent?.getState?.();
+    const openBugs = (ba?.reports || []).filter((r) => r.status !== 'resolved').length;
+    const scrollEl = overlay.querySelector('#nsChatStream');
+    const wasNearBottom = !scrollEl || (scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight < 120);
+
+    overlay.innerHTML = `
+      <canvas class="ns-bg-canvas" id="nsBgCanvas"></canvas>
+      <header class="ns-topbar">
+        <div class="ns-brand-wrap">
+          <span class="ns-brand-dot"></span>
+          <span class="ns-brand">NEXUS SERVION</span>
+          <span class="ns-brand-sub">Exclusivo</span>
+        </div>
+        <div class="ns-top-actions">
+          <button class="ns-action-btn" id="nsTopSweepBtn" type="button">${ba?.sweeping ? 'Varrendo…' : 'Varrer Bugs'}</button>
+          <button class="ns-action-btn ${ui.drawerOpen ? 'active' : ''}" id="nsToggleDrawerBtn" type="button">
+            Painel
+            <span class="ns-bug-count ${openBugs === 0 ? 'clean' : ''}">${openBugs}</span>
+          </button>
+          <button class="ns-action-btn close" id="nsCloseBtn" type="button">Fechar</button>
+        </div>
+      </header>
+      <div class="ns-workspace">
+        <section class="ns-chat-col">
+          <div class="ns-chat-stream" id="nsChatStream">${renderMessagesHtml()}</div>
+          <div class="ns-composer-shell">
+            <form class="ns-composer" id="nsChatForm">
+              <input id="nsVideoFileInput" type="file" accept="video/*" hidden>
+              <input id="nsImageFileInput" type="file" accept="image/*" multiple hidden>
+              <button class="ns-attach-btn" id="nsPickVideoBtn" type="button" title="Enviar vídeo tutorial (8–39+ min)">+ Vídeo</button>
+              <button class="ns-attach-btn" id="nsPickImageBtn" type="button" title="Enviar foto/print">+ Foto</button>
+              <textarea class="ns-input" id="nsChatInput" rows="1" placeholder="Escreva para o NERVIY ou anexe um vídeo/foto de tutorial…"></textarea>
+              <button class="ns-send-btn" id="nsSendBtn" type="submit" ${ui.sending ? 'disabled' : ''}>${ui.sending ? '…' : 'Enviar'}</button>
+            </form>
+            <div class="ns-composer-hint">
+              <span>Vídeos longos são estudados por trechos com retrocesso automático</span>
+              <span>${esc(ui.saveStatus)}</span>
+            </div>
+          </div>
+        </section>
+        ${renderDrawerHtml()}
+      </div>
+    `;
+
+    bindEvents(overlay);
+    const nextInput = overlay.querySelector('#nsChatInput');
+    if (nextInput && prevDraft && !nextInput.value) nextInput.value = prevDraft;
+    if (prevFocusedId === 'nsChatInput' && nextInput) {
+      nextInput.focus();
+      if (prevSelStart !== null) {
+        try { nextInput.setSelectionRange(prevSelStart, prevSelStart); } catch {}
+      }
+    }
+    const nextScroll = overlay.querySelector('#nsChatStream');
+    if (nextScroll && wasNearBottom) nextScroll.scrollTop = nextScroll.scrollHeight;
+  }
+
+  // ---- Long-video sequential frame study directly inside chat stream ----
+  async function extractFrameDataUrl(videoEl, timeSec) {
+    return new Promise((resolve) => {
+      const onSeeked = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          const maxW = 512;
+          const vw = videoEl.videoWidth || 640;
+          const vh = videoEl.videoHeight || 360;
+          const scale = Math.min(1, maxW / vw);
+          canvas.width = Math.max(160, Math.round(vw * scale));
+          canvas.height = Math.max(90, Math.round(vh * scale));
+          canvas.getContext('2d').drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', 0.72));
+        } catch {
+          resolve('');
+        }
+      };
+      videoEl.addEventListener('seeked', onSeeked, { once: true });
+      videoEl.currentTime = Math.max(0, Math.min(videoEl.duration || 0, timeSec));
+    });
+  }
+
+  async function processLongVideo(file, userNote = '') {
+    const title = file.name.replace(/\.[^.]+$/, '').slice(0, 80) || 'Vídeo tutorial';
+    ui.chatMessages.push({ role: 'user', text: `[Vídeo anexado: ${file.name}]${userNote ? `\n${userNote}` : ''}` });
+    const liveMsg = {
+      role: 'assistant',
+      text: `Iniciando estudo completo de "${title}"… não vou pular nem responder antes de assistir cada trecho.`,
+      openTrace: true,
+      progressPct: 1,
+      traceTitle: 'Assistindo vídeo · preparando',
+      thoughtSteps: ['Carregando metadados e duração real do vídeo…'],
+    };
+    ui.chatMessages.push(liveMsg);
+    saveLocalCache();
+    render();
+
+    const objUrl = URL.createObjectURL(file);
+    const videoEl = document.createElement('video');
+    videoEl.muted = true;
+    videoEl.playsInline = true;
+    videoEl.preload = 'auto';
+    videoEl.src = objUrl;
+
+    try {
+      await new Promise((resolve, reject) => {
+        videoEl.onloadedmetadata = resolve;
+        videoEl.onerror = () => reject(new Error('Não foi possível ler este arquivo de vídeo neste navegador.'));
+      });
+      const durationSec = Math.max(1, videoEl.duration || 1);
+      const chunkLen = durationSec > 1200 ? 120 : (durationSec > 420 ? 90 : 45);
+      const totalChunks = Math.max(1, Math.min(28, Math.ceil(durationSec / chunkLen)));
+      const chunkNotes = [];
+      let rewindCount = 0;
+
+      liveMsg.thoughtSteps.push(`Duração real: ${fmtTime(durationSec)} · dividido em ${totalChunks} trecho(s) sequenciais.`);
+      render();
+
+      for (let i = 0; i < totalChunks; i += 1) {
+        const startSec = i * (durationSec / totalChunks);
+        const endSec = Math.min(durationSec, (i + 1) * (durationSec / totalChunks));
+        let attempt = 1;
+        let doneChunk = false;
+
+        while (!doneChunk && attempt <= 2) {
+          const sampleCount = attempt === 1 ? 3 : 5;
+          const frames = [];
+          for (let f = 0; f < sampleCount; f += 1) {
+            const ts = startSec + ((endSec - startSec) * (f + 0.5)) / sampleCount;
+            const dataUrl = await extractFrameDataUrl(videoEl, ts);
+            if (dataUrl) frames.push({ dataUrl, timestampSec: Math.round(ts) });
+          }
+
+          liveMsg.traceTitle = `Assistindo ${fmtTime(endSec)} / ${fmtTime(durationSec)} (trecho ${i + 1}/${totalChunks})`;
+          liveMsg.progressPct = Math.round(((i + (attempt > 1 ? 0.5 : 0.25)) / totalChunks) * 95);
+          render();
+
+          const res = await authedFetch('/api/servion', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'analyze_video_chunk',
+              title, note: userNote, startSec, endSec, durationSec, chunkIndex: i, totalChunks, attempt, frames,
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || `Falha no trecho ${i + 1}.`);
+
+          liveMsg.thoughtSteps.push(`[${fmtTime(startSec)}–${fmtTime(endSec)}] ${data.analysis?.thoughtLine || 'Trecho analisado.'}`);
+          if (data.analysis?.needsRewind && attempt < 2) {
+            rewindCount += 1;
+            liveMsg.thoughtSteps.push(`Retrocedendo para ${fmtTime(startSec)} para rever com mais quadros (não ficou claro ainda)…`);
+            attempt += 1;
+            render();
+          } else {
+            chunkNotes.push({ startSec, endSec, ...data.analysis });
+            doneChunk = true;
+          }
+        }
+      }
+
+      liveMsg.traceTitle = 'Consolidando aprendizado verificado…';
+      liveMsg.progressPct = 97;
+      render();
+
+      const finRes = await authedFetch('/api/servion', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'finalize_tutorial', title, source: 'tutorial_video', durationSec, rewindCount, chunkNotes, note: userNote,
+        }),
+      });
+      const fin = await finRes.json().catch(() => ({}));
+      if (!finRes.ok) throw new Error(fin.error || 'Falha ao consolidar estudo.');
+
+      liveMsg.progressPct = 100;
+      liveMsg.openTrace = false;
+      liveMsg.traceTitle = `Vídeo estudado (${fmtTime(durationSec)}${rewindCount ? ` · ${rewindCount} retrocesso(s)` : ''})`;
+      if (fin.profile) ui.profile = fin.profile;
+      if (fin.lesson) ui.lessons.unshift(fin.lesson);
+      if (fin.pointsAdded > 0) burstLearningVfx();
+      liveMsg.text = fin.summary
+        ? `${fin.session?.learned ? `✅ Aprendi de verdade (+${fin.pointsAdded || 0} pts)!` : '⚠ Estudo inconclusivo — nenhum ponto somado.'}\n\n${fin.summary}${fin.extraTip ? `\n\n💡 Além do vídeo: ${fin.extraTip}` : ''}`
+        : (fin.session?.learned ? `Estudo concluído (+${fin.pointsAdded || 0} pts).` : 'Não consegui confirmar aprendizado suficiente deste vídeo.');
+      liveMsg.meta = fin.pointsAdded > 0 ? `+${fin.pointsAdded} pts · inteligência atualizada` : 'Sem alteração nos pontos';
+      saveLocalCache();
+      render();
+    } catch (err) {
+      liveMsg.openTrace = true;
+      liveMsg.traceTitle = 'Erro ao estudar vídeo';
+      liveMsg.thoughtSteps.push(`Erro: ${err.message}`);
+      liveMsg.text = `Não consegui concluir o estudo do vídeo: ${err.message}`;
+      saveLocalCache();
+      render();
+    } finally {
+      URL.revokeObjectURL(objUrl);
+    }
+  }
+
+  async function processImages(files, userNote = '') {
+    const list = Array.from(files || []).slice(0, 5);
+    if (!list.length) return;
+    ui.chatMessages.push({ role: 'user', text: `[${list.length} imagem(ns) anexada(s)]${userNote ? `\n${userNote}` : ''}` });
+    const liveMsg = {
+      role: 'assistant',
+      text: 'Lendo visualmente suas imagens…',
+      openTrace: true,
+      progressPct: 30,
+      traceTitle: `Analisando ${list.length} imagem(ns)`,
+      thoughtSteps: ['Convertendo imagens para análise visual segura…'],
+    };
+    ui.chatMessages.push(liveMsg);
+    saveLocalCache();
+    render();
+    try {
+      const frames = [];
+      for (const file of list) {
+        const dataUrl = await new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.readAsDataURL(file);
+        });
+        if (dataUrl) frames.push({ dataUrl });
+      }
+      const r1 = await authedFetch('/api/servion', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'analyze_video_chunk', title: 'Tutorial em imagem', note: userNote, startSec: 0, endSec: 1, durationSec: 1, chunkIndex: 0, totalChunks: 1, attempt: 1, frames }),
+      });
+      const d1 = await r1.json().catch(() => ({}));
+      if (!r1.ok) throw new Error(d1.error || 'Falha na leitura visual.');
+      liveMsg.thoughtSteps.push(d1.analysis?.thoughtLine || 'Imagem lida.');
+      liveMsg.progressPct = 75;
+      render();
+
+      const r2 = await authedFetch('/api/servion', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'finalize_tutorial', title: 'Tutorial em imagem', source: 'tutorial_image', durationSec: 0, rewindCount: 0, chunkNotes: [{ startSec: 0, endSec: 1, ...d1.analysis }], note: userNote }),
+      });
+      const d2 = await r2.json().catch(() => ({}));
+      if (!r2.ok) throw new Error(d2.error || 'Falha ao consolidar.');
+      liveMsg.progressPct = 100;
+      liveMsg.openTrace = false;
+      liveMsg.traceTitle = 'Análise visual concluída';
+      if (d2.profile) ui.profile = d2.profile;
+      if (d2.lesson) ui.lessons.unshift(d2.lesson);
+      if (d2.pointsAdded > 0) burstLearningVfx();
+      liveMsg.text = `${d2.session?.learned ? `✅ Aprendi com as imagens (+${d2.pointsAdded || 0} pts).` : '⚠ Não houve aprendizado suficiente para somar pontos.'}${d2.summary ? `\n\n${d2.summary}` : ''}${d2.extraTip ? `\n\n💡 Dica extra: ${d2.extraTip}` : ''}`;
+      saveLocalCache();
+      render();
+    } catch (err) {
+      liveMsg.thoughtSteps.push(`Erro: ${err.message}`);
+      liveMsg.text = `Erro ao analisar imagem: ${err.message}`;
+      saveLocalCache();
+      render();
+    }
+  }
+
+  async function sendChatPrompt(rawPrompt) {
+    const prompt = String(rawPrompt || '').trim();
+    if (!prompt || ui.sending) return;
+    ui.sending = true;
+    ui.chatMessages.push({ role: 'user', text: prompt });
+    const liveMsg = {
+      role: 'assistant',
+      text: 'Analisando seu pedido…',
+      openTrace: true,
+      traceTitle: 'NERVIY pensando em tempo real',
+      thoughtSteps: [
+        'Consultando estado atual de bugs e lições verificadas.',
+        'Elaborando plano estruturado e sugestões…',
+      ],
+    };
+    ui.chatMessages.push(liveMsg);
+    saveLocalCache();
+    render();
+
+    try {
+      const res = await authedFetch('/api/servion', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'plan_chat', prompt }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Erro HTTP ${res.status}`);
+      liveMsg.thoughtSteps = data.plan?.thoughtSteps?.length ? data.plan.thoughtSteps : liveMsg.thoughtSteps;
+      liveMsg.traceTitle = 'Pensamento concluído';
+      liveMsg.openTrace = false;
+      liveMsg.text = data.plan?.reply || 'Plano pronto para sua revisão.';
+      liveMsg.plan = data.plan || null;
+      if (data.plan) ui.plans.unshift(data.plan);
+      saveLocalCache();
+    } catch (err) {
+      liveMsg.thoughtSteps.push(`Erro: ${err.message}`);
+      liveMsg.text = `Não consegui concluir agora: ${err.message}`;
+    } finally {
+      ui.sending = false;
+      render();
+    }
+  }
+
+  async function triggerSweep() {
+    if (!root.NerviyBugAgent) return;
+    const btnTop = document.getElementById('nsTopSweepBtn');
+    const btnDrw = document.getElementById('nsDrawerSweepBtn');
+    if (btnTop) btnTop.textContent = 'Varrendo…';
+    if (btnDrw) btnDrw.textContent = 'Varrendo…';
+    await root.NerviyBugAgent.runFullSweep();
+    ui.drawerOpen = true;
+    saveLocalCache();
+    render();
+  }
+
+  function bindEvents(rootEl) {
+    rootEl.querySelector('#nsCloseBtn')?.addEventListener('click', close);
+    rootEl.querySelector('#nsToggleDrawerBtn')?.addEventListener('click', () => {
+      ui.drawerOpen = !ui.drawerOpen;
+      saveLocalCache();
+      render();
+    });
+    rootEl.querySelector('#nsTopSweepBtn')?.addEventListener('click', triggerSweep);
+    rootEl.querySelector('#nsDrawerSweepBtn')?.addEventListener('click', triggerSweep);
+    rootEl.querySelector('#nsWelcomeSweep')?.addEventListener('click', triggerSweep);
+
+    rootEl.querySelectorAll('[data-ns-quick]').forEach((btn) => {
+      btn.addEventListener('click', () => sendChatPrompt(btn.getAttribute('data-ns-quick')));
+    });
+
+    rootEl.querySelector('#nsPauseBtn')?.addEventListener('click', () => {
+      ui.profile.paused = !ui.profile.paused;
+      root.NerviyBugAgent?.setPaused?.(ui.profile.paused);
+      saveLocalCache();
+      render();
+    });
+
+    rootEl.querySelector('#nsSaveBugNameBtn')?.addEventListener('click', () => {
+      const inp = rootEl.querySelector('#nsBugNameInput');
+      if (inp) root.NerviyBugAgent?.rename?.(inp.value);
+      render();
+    });
+
+    rootEl.querySelectorAll('[data-bug-toggle]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        root.NerviyBugAgent?.setReportStatus?.(btn.getAttribute('data-bug-toggle'), btn.getAttribute('data-next-status'));
+        render();
+      });
+    });
+
+    rootEl.querySelectorAll('[data-bug-fix]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const rep = root.NerviyBugAgent?.getState?.()?.reports?.find((r) => r.id === btn.getAttribute('data-bug-fix'));
+        if (!rep) return;
+        const input = document.getElementById('nsChatInput');
+        if (input) {
+          input.value = rep.fixPrompt;
+          input.focus();
+          if (root.innerWidth <= 780) { ui.drawerOpen = false; render(); const i2 = document.getElementById('nsChatInput'); if (i2) { i2.value = rep.fixPrompt; i2.focus(); } }
+        }
+      });
+    });
+
+    rootEl.querySelector('#nsPickVideoBtn')?.addEventListener('click', () => rootEl.querySelector('#nsVideoFileInput')?.click());
+    rootEl.querySelector('#nsPickImageBtn')?.addEventListener('click', () => rootEl.querySelector('#nsImageFileInput')?.click());
+
+    rootEl.querySelector('#nsVideoFileInput')?.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const note = String(rootEl.querySelector('#nsChatInput')?.value || '').trim();
+      if (rootEl.querySelector('#nsChatInput')) rootEl.querySelector('#nsChatInput').value = '';
+      processLongVideo(file, note);
+    });
+    rootEl.querySelector('#nsImageFileInput')?.addEventListener('change', (e) => {
+      const files = e.target.files;
+      if (!files?.length) return;
+      const note = String(rootEl.querySelector('#nsChatInput')?.value || '').trim();
+      if (rootEl.querySelector('#nsChatInput')) rootEl.querySelector('#nsChatInput').value = '';
+      processImages(files, note);
+    });
+
+    const inputEl = rootEl.querySelector('#nsChatInput');
+    if (inputEl) {
+      inputEl.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' && !ev.shiftKey) {
+          ev.preventDefault();
+          rootEl.querySelector('#nsChatForm')?.requestSubmit?.();
+        }
+      });
+      inputEl.addEventListener('input', () => {
+        inputEl.style.height = 'auto';
+        inputEl.style.height = `${Math.min(160, inputEl.scrollHeight)}px`;
+      });
+    }
+
+    rootEl.querySelector('#nsChatForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = String(inputEl?.value || '').trim();
+      if (!val) return;
+      inputEl.value = '';
+      sendChatPrompt(val);
+    });
+
+    rootEl.querySelectorAll('[data-plan-act]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const planId = btn.getAttribute('data-plan-id');
+        const decision = btn.getAttribute('data-plan-act');
+        const res = await authedFetch('/api/servion', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'plan_decision', planId, decision }),
+        });
+        if (res.ok) {
+          const msg = ui.chatMessages.find((m) => m.plan?.id === planId);
+          if (msg?.plan) msg.plan.status = decision;
+          saveLocalCache();
+          render();
+        }
+      });
+    });
+  }
+
+  async function refreshFromServer() {
+    try {
+      const res = await authedFetch('/api/servion?action=overview', { cache: 'no-store' });
+      if (res && res.ok) {
+        const ov = await res.json();
+        if (ov.profile) ui.profile = ov.profile;
+        if (Array.isArray(ov.recentLessons)) ui.lessons = ov.recentLessons;
+        if (Array.isArray(ov.recentVideoSessions)) ui.videoSessions = ov.recentVideoSessions;
+        if (Array.isArray(ov.plans)) ui.plans = ov.plans;
+        saveLocalCache();
+        if (ui.open) render();
+      }
+    } catch {}
+  }
+
+  function open() {
+    injectStyles();
+    loadLocalCache();
+    if (ui.cells.length === 0) seedAmbient();
+    ui.open = true;
+    document.body.classList.add('nerviy-focus-active');
+    let overlay = document.getElementById('nexusServionOverlay');
+    if (!overlay) {
+      overlay = document.createElement('div');
+      overlay.id = 'nexusServionOverlay';
+      overlay.className = 'ns-overlay';
+      overlay.setAttribute('role', 'dialog');
+      overlay.setAttribute('aria-modal', 'true');
+      overlay.setAttribute('aria-label', 'NEXUS SERVION');
+      document.body.appendChild(overlay);
+    }
+    overlay.hidden = false;
+    render();
+    startAnimationLoop();
+    refreshFromServer();
+
+    if (!ui.boundEsc) {
+      ui.boundEsc = (ev) => { if (ev.key === 'Escape' && ui.open) close(); };
+      document.addEventListener('keydown', ui.boundEsc);
+    }
+    if (!ui.boundBugUpdate) {
+      ui.boundBugUpdate = () => {
+        if (!ui.open) return;
+        if (document.activeElement?.id === 'nsBugNameInput') return;
+        render();
+      };
+      root.addEventListener('nerviy:bug-agent-update', ui.boundBugUpdate);
+    }
+  }
+
+  function close() {
+    ui.open = false;
+    if (ui.rafId) { cancelAnimationFrame(ui.rafId); ui.rafId = null; }
+    document.body.classList.remove('nerviy-focus-active');
+    const overlay = document.getElementById('nexusServionOverlay');
+    if (overlay) overlay.hidden = true;
+  }
+
+  root.NexusServionUi = {
+    open,
+    close,
+    refreshFromServer,
+    burstLearningVfx,
+    getProfile: () => ui.profile,
+    getSnapshot,
+  };
+}(typeof window !== 'undefined' ? window : globalThis));
