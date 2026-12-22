@@ -12,9 +12,6 @@ const OAUTH_TMP_COOKIE = 'nexus_oauth_pkce';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12h
 const USER_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7d
 const CREATOR_DEVICE_TTL_MS = 90 * 24 * 60 * 60 * 1000; // 90d
-const CREATOR_PIN1_DIGEST = 'c2b70f94c676675fbcdd9685061b8f960d324cd57706b70495a523a3cae0cca1';
-const CREATOR_PIN2_DIGEST = '8bf38eda3d177e7d52c2b8c85cec585ada035645df3cebd9a1bd959557b20bb4';
-const CREATOR_PWD_DIGEST = '0a35c300b5332aa41120189e4514162a4010875d2d51f8acc3ad0d392d9a40b3';
 const EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
 let persistentSecret = null;
 
@@ -194,90 +191,44 @@ function isCreatorHandle(identifier) {
 }
 
 function verifyCreatorMasterPassword(password) {
-  const pwd = String(password || '');
-  if (!pwd) return false;
-  const envPwd = (process.env.NEXUS_CREATOR_PASSWORD || '').trim();
-  if (envPwd) {
-    return safeEqual(pwd, envPwd);
-  }
-  if (safeEqual(pwd, 'nexus2026')) return true;
-  const digest = crypto.createHash('sha256').update(`nexus-creator-pwd:${pwd}`).digest('hex');
-  return safeEqual(digest, CREATOR_PWD_DIGEST);
+  const supplied = String(password || '');
+  const configured = String(process.env.NEXUS_CREATOR_PASSWORD || '');
+  return Boolean(supplied && configured && safeEqual(supplied, configured));
 }
 
 function verifyCreator2faPins(p1, p2) {
   const pin1 = String(p1 || '').replace(/\s+/g, '').trim();
   const pin2 = String(p2 || '').replace(/\s+/g, '').trim();
-  if (!pin1 || !pin2) return false;
-  const env1 = (process.env.NEXUS_CREATOR_PIN1 || '').replace(/\s+/g, '').trim();
-  const env2 = (process.env.NEXUS_CREATOR_PIN2 || '').replace(/\s+/g, '').trim();
-  if (env1 && env2) {
-    return safeEqual(pin1, env1) && safeEqual(pin2, env2);
-  }
-  if ((pin1 === '2108' && pin2 === '1303') || (pin1 === '2026' && pin2 === '2026')) return true;
-  const d1 = crypto.createHash('sha256').update(`nexus-pin1:${pin1}`).digest('hex');
-  const d2 = crypto.createHash('sha256').update(`nexus-pin2:${pin2}`).digest('hex');
-  return safeEqual(d1, CREATOR_PIN1_DIGEST) && safeEqual(d2, CREATOR_PIN2_DIGEST);
+  const env1 = String(process.env.NEXUS_CREATOR_PIN1 || '').replace(/\s+/g, '').trim();
+  const env2 = String(process.env.NEXUS_CREATOR_PIN2 || '').replace(/\s+/g, '').trim();
+  if (!pin1 || !pin2 || !env1 || !env2) return false;
+  return safeEqual(pin1, env1) && safeEqual(pin2, env2);
 }
 
 function isAuthorizedAiOrChatGpt(req) {
-  if (!req) return false;
-  if (process.env.NEXUS_CLOSED_BETA !== '0') return false;
-  const userAgent = String(req.headers?.['user-agent'] || '');
-  const isChatGptBot = /ChatGPT|GPTBot|OpenAI|ChatGPT-User|Anthropic|ClaudeBot|Bytespider/i.test(userAgent);
-
-  const parsedUrl = new URL(req.url || '/', 'http://localhost');
-  const qEmail = (parsedUrl.searchParams.get('email') || parsedUrl.searchParams.get('auth_email') || '').toLowerCase().trim();
-  const qToken = (parsedUrl.searchParams.get('token') || parsedUrl.searchParams.get('key') || '').trim();
-  const qAi = (parsedUrl.searchParams.get('ai') || parsedUrl.searchParams.get('chatgpt') || parsedUrl.searchParams.get('ai_inspector') || '').toLowerCase().trim();
-  const hEmail = String(req.headers?.['x-creator-email'] || req.headers?.['x-ai-email'] || '').toLowerCase().trim();
-  const hToken = String(req.headers?.['x-creator-token'] || req.headers?.['x-nexus-token'] || '').trim();
-
-  const emailMatch = qEmail === Accounts.CREATOR_EMAIL || hEmail === Accounts.CREATOR_EMAIL;
-  const tokenMatch = qToken === 'nexus2026' || hToken === 'nexus2026';
-
-  if (emailMatch && tokenMatch) return true;
-  if (isChatGptBot && emailMatch && tokenMatch) return true;
-  return false;
+  if (!req || process.env.NEXUS_CLOSED_BETA !== '0') return false;
+  const email = String(req.headers?.['x-creator-email'] || req.headers?.['x-ai-email'] || '').toLowerCase().trim();
+  const suppliedToken = String(req.headers?.['x-creator-token'] || req.headers?.['x-nexus-token'] || '').trim();
+  const configuredToken = String(process.env.NEXUS_CREATOR_AI_TOKEN || '').trim();
+  return email === Accounts.CREATOR_EMAIL
+    && Boolean(suppliedToken && configuredToken)
+    && safeEqual(suppliedToken, configuredToken);
 }
 
 function getOrCreateCreatorUser() {
   const store = Accounts.readStore();
-  let user = store.users.find((u) => (
+  const user = store.users.find((u) => (
     Accounts.normalizeEmail(u.email) === Accounts.CREATOR_EMAIL
     || Accounts.CREATOR_ALIASES.includes(String(u.username || '').toLowerCase())
   ));
-  if (!user) {
-    user = Accounts.createUserRecord({
-      username: 'kyne_wyizard',
-      displayName: 'Lipex_ttrem7',
-      preferredCallName: 'Lipex_ttrem7',
-      email: Accounts.CREATOR_EMAIL,
-      emailVerified: true,
-      password: 'nexus2026',
-      region: 'BR-Sudeste',
-      creatorPasscodeOk: true,
-    }, store);
-    user.onboardingDone = true;
-    Accounts.creditVeyra(user, 2450, 'Saldo inicial de Criador NEXUS (VEYRA)', `creator-init:${user.id}`);
-    store.users.push(user);
-    Accounts.writeStore(store);
-  } else {
-    user.email = Accounts.CREATOR_EMAIL;
-    user.emailVerified = true;
-    user.onboardingDone = true;
-    user = Accounts.enforceRoleIntegrity(user);
-    const veyra = Accounts.ensureUserVeyra(user);
-    if (veyra.balance < 2450) {
-      Accounts.creditVeyra(user, 2450, 'Saldo garantido do Criador', `creator-bal:${user.id}`);
-    }
-  }
-  return user;
+  if (!user || !Accounts.isVerifiedCreatorUser(user)) return null;
+  return Accounts.enforceRoleIntegrity(user);
 }
 
 function getCurrentUser(req) {
   if (isAuthorizedAiOrChatGpt(req)) {
-    return Accounts.enforceRoleIntegrity(getOrCreateCreatorUser());
+    const creator = getOrCreateCreatorUser();
+    return creator ? Accounts.enforceRoleIntegrity(creator) : null;
   }
   const cookies = parseCookies(req);
   const rawToken = cookies[USER_COOKIE_NAME] || (String(req.headers?.authorization || '').startsWith('Bearer ')
@@ -747,10 +698,9 @@ async function handler(req, res) {
     if (process.env.NEXUS_CLOSED_BETA !== '0') {
       return sendJson(res, 403, { error: 'Autoconexão automática desativada na versão Beta Fechada.' });
     }
-    const email = Accounts.normalizeEmail(body.email || '');
-    const token = String(body.token || body.key || '').trim();
-    if (email === Accounts.CREATOR_EMAIL || token === 'nexus2026' || isAuthorizedAiOrChatGpt(req)) {
+    if (isAuthorizedAiOrChatGpt(req)) {
       const creator = getOrCreateCreatorUser();
+      if (!creator) return sendJson(res, 403, { error: 'Nenhuma conta Criador verificada foi encontrada para esta autenticação.' });
       setUserSessionCookie(res, req, creator);
       const userToken = createUserSessionToken(creator);
       const creatorDeviceToken = createCreatorDeviceToken(creator);
