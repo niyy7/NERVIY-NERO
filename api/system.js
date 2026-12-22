@@ -5,6 +5,8 @@ const crypto = require('node:crypto');
 const { execFile } = require('node:child_process');
 const Accounts = require('../lib/accountsCore');
 const ApiSecurity = require('../lib/apiSecurity');
+const DurableApi = require('../lib/durableApi');
+const DurableState = require('../lib/durableStateStore');
 const AppRuntimeCore = require('../lib/appRuntimeCore');
 const LanCore = require('../lib/lanServerCore');
 const AppRules = require('../lib/appRulesCore');
@@ -498,7 +500,7 @@ function checkLanPairRateLimit(peerIp) {
   return true;
 }
 
-module.exports = async function handler(req, res) {
+async function handler(req, res) {
   if (ApiSecurity.applyApiSecurityHeaders(req, res)) return;
   const url = new URL(req.url, 'http://localhost');
   const action = url.searchParams.get('action') || 'diagnostics';
@@ -694,6 +696,7 @@ module.exports = async function handler(req, res) {
       const { store: nextStore } = AppRules.upsertRule(store, body.rule || body);
       return sendJson(res, 200, { ok: true, ...nextStore });
     } catch (err) {
+      if (err instanceof DurableState.DurableStateError) throw err;
       return sendJson(res, 400, { error: err.message || 'Erro ao salvar regra global.' });
     }
   }
@@ -974,4 +977,13 @@ module.exports = async function handler(req, res) {
 
   res.setHeader('Allow', 'GET, POST');
   return sendJson(res, 405, { error: 'Método não permitido.' });
+}
+
+module.exports = (req, res) => {
+  if (req.method === 'OPTIONS') return handler(req, res);
+  const url = new URL(req.url || '/api/system', 'http://localhost');
+  const action = String(url.searchParams.get('action') || req.query?.action || '');
+  const namespaces = ['accounts'];
+  if (action === 'app_rules') namespaces.push('app_rules');
+  return DurableApi.runDurableHandler(req, res, namespaces, handler);
 };
