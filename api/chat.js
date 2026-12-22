@@ -1533,45 +1533,59 @@ async function handler(req, res) {
   const customAi = (vault.customAis || []).find((c) => c.id === requestedModel) || null;
   const resolvedReq = resolveModelProviderAndUpstream(requestedModel, vault);
 
-  const persistTokenUsage = (result) => {
+  const persistTokenUsage = async (result) => {
     if (!currentUser?.id || !result) return;
-    let changed = false;
-    if (result.tokensByProvider && typeof result.tokensByProvider === 'object') {
-      for (const [pid, tks] of Object.entries(result.tokensByProvider)) {
-        AiVault.recordProviderUsage(vault, currentUser.id, pid, tks);
+    await withDurableState(['ai_vault'], async () => {
+      const latestVault = AiVault.readVault();
+      let changed = false;
+      if (result.tokensByProvider && typeof result.tokensByProvider === 'object') {
+        for (const [pid, tks] of Object.entries(result.tokensByProvider)) {
+          AiVault.recordProviderUsage(latestVault, currentUser.id, pid, tks);
+          changed = true;
+        }
+        if (customAi?.id) {
+          AiVault.recordProviderUsage(latestVault, currentUser.id, `custom:${customAi.id}`, result.tokensUsed || 50);
+          changed = true;
+        }
+      } else if (result.provider && result.provider !== 'nexus-neural-sim') {
+        AiVault.recordProviderUsage(latestVault, currentUser.id, result.provider, result.tokensUsed || 50);
         changed = true;
       }
-      if (customAi?.id) {
-        AiVault.recordProviderUsage(vault, currentUser.id, `custom:${customAi.id}`, result.tokensUsed || 50);
-        changed = true;
-      }
-    } else if (result.provider && result.provider !== 'nexus-neural-sim') {
-      AiVault.recordProviderUsage(vault, currentUser.id, result.provider, result.tokensUsed || 50);
-      changed = true;
-    }
-    if (changed) AiVault.writeVault(vault);
+      if (changed) AiVault.writeVault(latestVault);
+    });
   };
 
   let activeTask = null;
   if (currentUser?.id && strategicIntent.shouldEmitPlan) {
-    const tasksStore = TaskEngine.readTasksStore();
-    const ctxPlan = ReasoningCore.generateContextPlan(lastUserText, strategicIntent);
-    const created = TaskEngine.createPersistentTask(tasksStore, {
-      userId: currentUser.id,
-      title: ctxPlan.title,
-      intentMode: strategicIntent.mode,
-      steps: ctxPlan.steps,
-      idempotencyKey: body?.idempotencyKey || '',
-      tokenBudget: Number(body?.tokenBudget) || 16000,
-      model: requestedModel,
+    activeTask = await withDurableState(['tasks'], async () => {
+      const tasksStore = TaskEngine.readTasksStore();
+      const ctxPlan = ReasoningCore.generateContextPlan(lastUserText, strategicIntent);
+      const created = TaskEngine.createPersistentTask(tasksStore, {
+        userId: currentUser.id,
+        title: ctxPlan.title,
+        intentMode: strategicIntent.mode,
+        steps: ctxPlan.steps,
+        idempotencyKey: body?.idempotencyKey || '',
+        tokenBudget: Number(body?.tokenBudget) || 16000,
+        model: requestedModel,
+      });
+      if (!created.deduplicated) {
+        TaskEngine.transitionTaskState(created.task, TaskEngine.TASK_STATES.RUNNING);
+        TaskEngine.recordStepCheckpoint(created.task, 0, 'completed', 'Contexto analisado');
+        TaskEngine.writeTasksStore(tasksStore);
+      }
+      return created.task;
     });
-    activeTask = created.task;
-    if (!created.deduplicated) {
-      TaskEngine.transitionTaskState(activeTask, TaskEngine.TASK_STATES.RUNNING);
-      TaskEngine.recordStepCheckpoint(activeTask, 0, 'completed', 'Contexto analisado');
-      TaskEngine.writeTasksStore(tasksStore);
-    }
   }
+
+  const updateStoredTask = async (taskId, mutate) => withDurableState(['tasks'], async () => {
+    const tasksStore = TaskEngine.readTasksStore();
+    const stored = tasksStore.find((task) => task.id === taskId);
+    if (!stored) return null;
+    const result = await mutate(stored);
+    TaskEngine.writeTasksStore(tasksStore);
+    return result === undefined ? TaskEngine.toPublicTask(stored) : result;
+  });
 
   if (wantsStream) {
     res.statusCode = 200;
@@ -1629,22 +1643,21 @@ async function handler(req, res) {
       if (!result.alreadyStreamed && streamedChunksCount === 0) {
         sendSseEvent(res, 'delta', { text: cleanReply });
       }
-      persistTokenUsage(result);
-      try {
-        MemoryEvolution.recordCollectiveInteraction(persistedEvoStore, {
+      await persistTokenUsage(result);
+      await withDurableState(['memory_evolution'], async () => {
+        const latestEvolution = MemoryEvolution.readEvolutionStore();
+        MemoryEvolution.recordCollectiveInteraction(latestEvolution, {
           prompt: lastUserText,
           takeaway: cleanReply,
           intentMode: strategicIntent.mode,
           model: result.model || requestedModel,
         });
-        MemoryEvolution.writeEvolutionStore(persistedEvoStore);
-      } catch {}
+        MemoryEvolution.writeEvolutionStore(latestEvolution);
+      });
 
       let finalPublicTask = null;
       if (activeTask) {
-        const tasksStore = TaskEngine.readTasksStore();
-        const stored = tasksStore.find((t) => t.id === activeTask.id);
-        if (stored) {
+        finalPublicTask = await updateStoredTask(activeTask.id, async (stored) => {
           for (let i = 0; i < stored.steps.length; i += 1) {
             if (stored.steps[i].status !== 'completed') {
               TaskEngine.recordStepCheckpoint(stored, i, 'completed', 'Etapa concluída');
@@ -1654,8 +1667,9 @@ async function handler(req, res) {
           if (stored.status === TaskEngine.TASK_STATES.RUNNING) {
             TaskEngine.transitionTaskState(stored, TaskEngine.TASK_STATES.COMPLETED);
           }
-          TaskEngine.writeTasksStore(tasksStore);
-          finalPublicTask = TaskEngine.toPublicTask(stored);
+          return TaskEngine.toPublicTask(stored);
+        });
+        if (finalPublicTask) {
           sendSseEvent(res, 'nexus_event', ReasoningCore.createNexusChatEvent('progress', {
             status: finalPublicTask.status,
             ...finalPublicTask.progress,
@@ -1667,6 +1681,7 @@ async function handler(req, res) {
             summary: `Concluído em ${Date.now() - startedAt} ms (${result.model}).`,
             tokensUsed: result.tokensUsed || 0,
           }, finalPublicTask.id));
+        }
         }
       }
 
@@ -1684,13 +1699,15 @@ async function handler(req, res) {
       });
       return res.end();
     } catch (error) {
+      if (error instanceof DurableState.DurableStateError) {
+        return DurableApi.sendPersistenceUnavailable(res);
+      }
       if (activeTask) {
-        const tasksStore = TaskEngine.readTasksStore();
-        const stored = tasksStore.find((t) => t.id === activeTask.id);
-        if (stored && !TaskEngine.TERMINAL_STATES.has(stored.status)) {
-          TaskEngine.transitionTaskState(stored, TaskEngine.TASK_STATES.FAILED, { error: error?.message || 'Erro de execução' });
-          TaskEngine.writeTasksStore(tasksStore);
-        }
+        await updateStoredTask(activeTask.id, async (stored) => {
+          if (!TaskEngine.TERMINAL_STATES.has(stored.status)) {
+            TaskEngine.transitionTaskState(stored, TaskEngine.TASK_STATES.FAILED, { error: error?.message || 'Erro de execução' });
+          }
+        });
       }
       const mapped = mapProviderError(error);
       sendSseEvent(res, 'error', mapped.body);
@@ -1707,29 +1724,29 @@ async function handler(req, res) {
     if (!cleanReply) {
       return sendJson(res, 502, { error: 'O serviço de IA não retornou texto.' });
     }
-    persistTokenUsage(result);
-    try {
-      MemoryEvolution.recordCollectiveInteraction(persistedEvoStore, {
+    await persistTokenUsage(result);
+    await withDurableState(['memory_evolution'], async () => {
+      const latestEvolution = MemoryEvolution.readEvolutionStore();
+      MemoryEvolution.recordCollectiveInteraction(latestEvolution, {
         prompt: lastUserText,
         takeaway: cleanReply,
         intentMode: strategicIntent.mode,
         model: result.model || requestedModel,
       });
-      MemoryEvolution.writeEvolutionStore(persistedEvoStore);
-    } catch {}
+      MemoryEvolution.writeEvolutionStore(latestEvolution);
+      });
 
     if (activeTask) {
-      const tasksStore = TaskEngine.readTasksStore();
-      const stored = tasksStore.find((t) => t.id === activeTask.id);
-      if (stored && !TaskEngine.TERMINAL_STATES.has(stored.status)) {
-        for (let i = 0; i < stored.steps.length; i += 1) {
-          TaskEngine.recordStepCheckpoint(stored, i, 'completed', 'Etapa concluída');
+      activeTask = await updateStoredTask(activeTask.id, async (stored) => {
+        if (!TaskEngine.TERMINAL_STATES.has(stored.status)) {
+          for (let i = 0; i < stored.steps.length; i += 1) {
+            TaskEngine.recordStepCheckpoint(stored, i, 'completed', 'Etapa concluída');
+          }
+          TaskEngine.addTaskTokens(stored, result.tokensUsed || 0);
+          TaskEngine.transitionTaskState(stored, TaskEngine.TASK_STATES.COMPLETED);
         }
-        TaskEngine.addTaskTokens(stored, result.tokensUsed || 0);
-        TaskEngine.transitionTaskState(stored, TaskEngine.TASK_STATES.COMPLETED);
-        TaskEngine.writeTasksStore(tasksStore);
-        activeTask = TaskEngine.toPublicTask(stored);
-      }
+        return TaskEngine.toPublicTask(stored);
+      });
     }
 
     return sendJson(res, 200, {
@@ -1745,6 +1762,7 @@ async function handler(req, res) {
       task: activeTask,
     });
   } catch (error) {
+    if (error instanceof DurableState.DurableStateError) return DurableApi.sendPersistenceUnavailable(res);
     const mapped = mapProviderError(error);
     return sendJson(res, mapped.status, mapped.body);
   }
