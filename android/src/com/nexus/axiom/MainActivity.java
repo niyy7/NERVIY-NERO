@@ -574,6 +574,10 @@ public class MainActivity extends Activity {
 
             @Override
             public boolean onShowFileChooser(WebView webView, ValueCallback<Uri[]> filePathCallback, FileChooserParams fileChooserParams) {
+                if (!isExactLocalAppUrl(webView != null ? webView.getUrl() : null)) {
+                    filePathCallback.onReceiveValue(null);
+                    return false;
+                }
                 if (MainActivity.this.filePathCallback != null) {
                     MainActivity.this.filePathCallback.onReceiveValue(null);
                 }
@@ -727,8 +731,10 @@ public class MainActivity extends Activity {
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == AUDIO_PERMISSION_REQUEST_CODE && pendingWebPermissionRequest != null) {
+            boolean stillTrustedOrigin = isExactLocalAppUrl(
+                    pendingWebPermissionRequest.getOrigin() != null ? pendingWebPermissionRequest.getOrigin().toString() : null);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                if (stillTrustedOrigin && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                     pendingWebPermissionRequest.grant(pendingWebPermissionRequest.getResources());
                 } else {
                     pendingWebPermissionRequest.deny();
@@ -789,7 +795,7 @@ public class MainActivity extends Activity {
                             }
                             if (webView != null && webView.canGoBack()) {
                                 String cur = webView.getUrl();
-                                if (cur != null && !cur.startsWith(LOCAL_APP_ORIGIN)) {
+                                if (cur != null && !isExactLocalAppUrl(cur)) {
                                     webView.goBack();
                                     return;
                                 }
