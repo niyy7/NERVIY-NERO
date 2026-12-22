@@ -175,7 +175,7 @@ function getBridgeStatus() {
     connected: false,
     state: 'OFFLINE',
     port: null,
-    label: 'Preview local · Blender offline',
+    label: 'Preview local · Bridge será verificada ao enviar',
   };
 }
 
