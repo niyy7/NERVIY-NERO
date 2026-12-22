@@ -385,4 +385,4 @@ async function handler(req, res) {
 }
 
 module.exports = (req, res) => DurableApi.runDurableHandler(req, res, ['accounts', 'music'], handler);
-module.exports.handleSoundCloudCallback = handleSoundCloudCallback;
+module.exports.handleSoundCloudCallback = (req, res) => DurableApi.runDurableHandler(req, res, ['music'], () => handleSoundCloudCallback(req, res));
