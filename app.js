@@ -1676,6 +1676,15 @@
     return '';
   }
 
+  function resolveServerAssetUrl(rawUrl) {
+    const value = String(rawUrl || '').trim();
+    if (/^https?:\/\//i.test(value)) return value;
+    const clean = value.startsWith('/') ? value : '/' + value;
+    if (clean.startsWith('//')) return '';
+    const base = getApiBaseUrl();
+    return base ? base + clean : clean;
+  }
+
   async function apiFetch(path, options = {}) {
     const base = getApiBaseUrl();
     const cleanPath = path.startsWith('/') ? path : '/' + path;
@@ -2954,9 +2963,10 @@
   }
 
   function triggerApkDownload(url = '/download/nexus', filename = 'nerviy-nero-latest.apk') {
+    const resolvedUrl = resolveServerAssetUrl(url) || '/download/nexus';
     try {
       const a = document.createElement('a');
-      a.href = url;
+      a.href = resolvedUrl;
       a.download = filename;
       a.rel = 'noopener noreferrer';
       a.style.display = 'none';
@@ -2967,7 +2977,7 @@
       }, 400);
       showToast('⬇ Download do APK iniciado! Confira as notificações ou a pasta Downloads para instalar.');
     } catch {
-      window.location.href = url;
+      window.location.href = resolvedUrl;
     }
   }
 
@@ -3395,7 +3405,7 @@
           } catch {}
         }
         if (!d) {
-          const res = await fetch('/api/system?action=lan_status', { headers: getAuthHeaders(), cache: 'no-store' });
+          const res = await apiFetch('/api/system?action=lan_status', { cache: 'no-store' });
           if (res.status === 401 || res.status === 403) {
             if (adminBox) adminBox.hidden = true;
             return;
@@ -3491,7 +3501,7 @@
         return;
       }
       try {
-        const res = await fetch('/api/system?action=app_links', { headers: getAuthHeaders(), cache: 'no-store' });
+        const res = await apiFetch('/api/system?action=app_links', { cache: 'no-store' });
         const d = await res.json().catch(() => null);
         if (d?.mediafireApkUrl) {
           mfBtn.href = d.mediafireApkUrl;
@@ -3537,7 +3547,7 @@
       const noticeEl = $('installApkBuildNotice');
       const apkBtn = $('installModalApkBtn');
       try {
-        const res = await fetch('/api/system?action=apk_status', { cache: 'no-store', headers: getAuthHeaders() });
+        const res = await apiFetch('/api/system?action=apk_status', { cache: 'no-store' });
         const data = await res.json().catch(() => null);
         cachedApkStatus = data && data.exists ? data : null;
       } catch {
@@ -3568,7 +3578,7 @@
       const box = $('installOtaStatusBox');
       if (!box) return;
       try {
-        const res = await fetch('/api/accounts?action=check_ota_update', { cache: 'no-store', headers: getAuthHeaders() });
+        const res = await apiFetch('/api/accounts?action=check_ota_update', { cache: 'no-store' });
         const d = await res.json().catch(() => ({}));
         const ota = d?.otaState;
         if (!ota || !ota.active) {
@@ -4293,7 +4303,7 @@
         e.preventDefault();
         await syncApkStatusNotice();
         if (!cachedApkStatus || !cachedApkStatus.exists || cachedApkStatus.apkBinaryStale || cachedApkStatus.bundleStale) {
-          window.location.href = '/download/nexus';
+          window.location.href = resolveServerAssetUrl('/download/nexus') || '/download/nexus';
           return;
         }
         triggerApkDownload(cachedApkStatus.downloadUrl || '/download/nexus', 'nerviy-nero-latest.apk');
@@ -4379,9 +4389,9 @@
           btn.textContent = 'Enviando atualização…';
         }
         try {
-          const res = await fetch('/api/accounts?action=trigger_ota_update', {
+          const res = await apiFetch('/api/accounts?action=trigger_ota_update', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ buildVersion, message, channel, timestamp: Date.now() }),
           });
           const data = await res.json().catch(() => ({}));
@@ -4693,7 +4703,7 @@
       $('otaDownloadBtn').onclick = async () => {
         let dlUrl = '/download/nexus';
         try {
-          const r = await fetch('/api/system?action=apk_status', { cache: 'no-store' });
+          const r = await apiFetch('/api/system?action=apk_status', { cache: 'no-store' });
           const d = await r.json().catch(() => null);
           if (d?.exists && !d.apkBinaryStale && !d.bundleStale && d.downloadUrl) {
             dlUrl = d.downloadUrl;
