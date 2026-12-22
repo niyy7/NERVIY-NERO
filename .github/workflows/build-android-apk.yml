@@ -81,8 +81,8 @@ jobs:
           const name = xml.match(/android:versionName="([^"]+)"/)?.[1];
           const code = xml.match(/android:versionCode="([0-9]+)"/)?.[1];
           if (!name || !code) throw new Error('Android version metadata not found.');
-          process.stdout.write('name=' + name + '\\n');
-          process.stdout.write('code=' + code + '\\n');
+          process.stdout.write('name=' + name + '\n');
+          process.stdout.write('code=' + code + '\n');
           NODE
 
       - name: Build & sign Android APK
