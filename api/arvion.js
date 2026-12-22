@@ -7,7 +7,7 @@ const ArvionCore = require('../lib/arvionCore');
 const AiVault = require('../lib/aiVaultCore');
 const ApiSecurity = require('../lib/apiSecurity');
 const BlenderStudioCore = require('../lib/blenderStudioCore');
-const { getCurrentUser, checkSameOrigin } = require('./auth');
+const { getCurrentUserAsync, checkSameOrigin } = require('./auth');
 
 const { GoogleGenAI, Type } = require('@google/genai');
 
@@ -600,7 +600,8 @@ async function syncFullReleaseToGitHub(store, options = {}) {
 
 module.exports = async function handler(req, res) {
   if (ApiSecurity.applyApiSecurityHeaders(req, res)) return;
-  const currentUser = getCurrentUser(req);
+  const currentUser = await getCurrentUserAsync(req, res);
+  if (currentUser === undefined) return;
   if (!currentUser) {
     return sendJson(res, 401, { error: 'Autenticação necessária para acessar o ARVION.' });
   }
