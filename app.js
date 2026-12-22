@@ -6388,7 +6388,7 @@
     if (state.sending) return;
     const rawText = overrideText !== null ? overrideText : $('messageInput').value;
     const text = String(rawText || '').trim();
-    const images = [...state.attachments];
+    const images = Array.isArray(overrideOpts.retryImages) ? overrideOpts.retryImages.slice() : [...state.attachments];
     const docs = [...state.docAttachments];
     if (!text && !images.length && !docs.length) return;
 
@@ -6446,13 +6446,20 @@
     let paidGateShown = false;
     try {
       const c = activeConversation();
-      const history = c.messages.slice(-20).map((m, idx, arr) => ({
-        role: m.role,
-        content: [
-          { type: 'input_text', text: m.text || (m.imageOmitted ? '[Anexo visual previamente enviado]' : '') },
-          ...(m.role === 'user' && idx === arr.length - 1 ? images.map((image_url) => ({ type: 'input_image', image_url })) : []),
-        ].filter((part) => part.text || part.image_url),
-      }));
+      const history = window.NexusChatRequestCore?.buildChatHistory
+        ? window.NexusChatRequestCore.buildChatHistory(c.messages, {
+            outgoingText: fullText,
+            images,
+            skipUserEcho: Boolean(overrideOpts.skipUserEcho),
+            limit: 20,
+          })
+        : c.messages.slice(-20).map((m, idx, arr) => ({
+            role: m.role,
+            content: [
+              { type: 'input_text', text: m.text || (m.imageOmitted ? '[Anexo visual previamente enviado]' : '') },
+              ...(m.role === 'user' && idx === arr.length - 1 ? images.map((image_url) => ({ type: 'input_image', image_url })) : []),
+            ].filter((part) => part.text || part.image_url),
+          }));
 
       const guestMode = isGuestSession();
       const activeProj = guestMode ? null : (state.projects.find((p) => p.id === state.activeProjectId) || null);
@@ -6589,10 +6596,10 @@
             onUseFree: () => {
               const fallbackModel = data.freeAlternatives?.[0]?.id || 'openrouter/free';
               if ($('aiPowerMode')) $('aiPowerMode').value = fallbackModel;
-              sendMessage(fullText, selectedAgent, { skipUserEcho: true, forceModel: fallbackModel });
+              sendMessage(fullText, selectedAgent, { skipUserEcho: true, forceModel: fallbackModel, retryImages: images });
             },
             onConfirmPaid: () => {
-              sendMessage(fullText, selectedAgent, { skipUserEcho: true, paidConfirmed: true, allowPaidFallback: true, forceModel: requestedModel });
+              sendMessage(fullText, selectedAgent, { skipUserEcho: true, paidConfirmed: true, allowPaidFallback: true, forceModel: requestedModel, retryImages: images });
             },
           });
           return;
