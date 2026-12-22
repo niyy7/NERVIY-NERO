@@ -924,22 +924,42 @@ function parseReqBody(req) {
   return { data: body || {} };
 }
 
+async function withDurableState(namespaces, callback) {
+  return DurableState.isDatabaseRequired()
+    ? DurableState.withStateTransaction(namespaces, callback)
+    : callback();
+}
+
 async function handler(req, res) {
   if (ApiSecurity.applyApiSecurityHeaders(req, res)) return;
   const url = new URL(req.url || '/api/chat', 'http://localhost');
   const queryAction = url.searchParams.get('action') || '';
-  const vault = AiVault.readVault();
-  const scheduleStore = FeatureSchedule.readScheduleStore();
-  const providers = getProviderStatus(vault);
   const accessCodeRequired = Boolean(getAccessCode());
   let currentUser = null;
+  let vault;
+  let scheduleStore;
+  let appRulesStore;
+  let persistedEvoStore;
   try {
-    currentUser = DurableState.isDatabaseRequired()
-      ? await DurableState.withStateTransaction(['accounts'], async () => getCurrentUser(req))
-      : getCurrentUser(req);
+    const snapshot = await withDurableState(
+      ['accounts', 'ai_vault', 'feature_schedule', 'app_rules', 'memory_evolution'],
+      async () => ({
+        currentUser: getCurrentUser(req),
+        vault: AiVault.readVault(),
+        scheduleStore: FeatureSchedule.readScheduleStore(),
+        appRulesStore: AppRules.readRulesStore(),
+        evolutionStore: MemoryEvolution.readEvolutionStore(),
+      })
+    );
+    currentUser = snapshot.currentUser;
+    vault = snapshot.vault;
+    scheduleStore = snapshot.scheduleStore;
+    appRulesStore = snapshot.appRulesStore;
+    persistedEvoStore = snapshot.evolutionStore;
   } catch {
     return DurableApi.sendPersistenceUnavailable(res);
   }
+  const providers = getProviderStatus(vault);
 
   if (req.method === 'GET') {
     if (queryAction === 'vault_status') {
@@ -1113,52 +1133,67 @@ async function handler(req, res) {
 
     try {
       if (postAction === 'vault_save_key') {
-        const nextVault = AiVault.setProviderSecret(body.providerId, body.apiKey);
+        const nextVault = await withDurableState(['ai_vault'], async () => AiVault.setProviderSecret(body.providerId, body.apiKey));
         return sendJson(res, 200, { ok: true, vault: AiVault.getCreatorVaultSummary(nextVault) });
       }
       if (postAction === 'vault_save_policy') {
-        AiVault.updateProviderPolicy(body.providerId, body.policy || body);
-        return sendJson(res, 200, { ok: true, vault: AiVault.getCreatorVaultSummary(AiVault.readVault()) });
+        const nextVault = await withDurableState(['ai_vault'], async () => {
+          AiVault.updateProviderPolicy(body.providerId, body.policy || body);
+          return AiVault.readVault();
+        });
+        return sendJson(res, 200, { ok: true, vault: AiVault.getCreatorVaultSummary(nextVault) });
       }
       if (postAction === 'vault_rebalance_quotas') {
-        const alert = AiVault.getLiveCreatorQuotaAlert(vault);
-        const targetId = String(body.providerId || '').trim();
-        for (const item of alert.items) {
-          if (targetId && item.id !== targetId) continue;
-          const nextUserCap = Number.isFinite(Number(body.userTokenLimit))
-            ? Math.max(500, Math.round(Number(body.userTokenLimit)))
-            : item.suggestedPerUserCap;
-          AiVault.updateProviderPolicy(item.id, {
-            userTokenInfinite: false,
-            userTokenLimit: nextUserCap,
-            ...(Number.isFinite(Number(body.globalMonthlyLimit))
-              ? { globalMonthlyInfinite: false, globalMonthlyLimit: Math.max(5000, Math.round(Number(body.globalMonthlyLimit))) }
-              : {}),
-          });
-        }
-        return sendJson(res, 200, { ok: true, vault: AiVault.getCreatorVaultSummary(AiVault.readVault()) });
+        const nextVault = await withDurableState(['ai_vault'], async () => {
+          const latestVault = AiVault.readVault();
+          const alert = AiVault.getLiveCreatorQuotaAlert(latestVault);
+          const targetId = String(body.providerId || '').trim();
+          for (const item of alert.items) {
+            if (targetId && item.id !== targetId) continue;
+            const nextUserCap = Number.isFinite(Number(body.userTokenLimit))
+              ? Math.max(500, Math.round(Number(body.userTokenLimit)))
+              : item.suggestedPerUserCap;
+            AiVault.updateProviderPolicy(item.id, {
+              userTokenInfinite: false,
+              userTokenLimit: nextUserCap,
+              ...(Number.isFinite(Number(body.globalMonthlyLimit))
+                ? { globalMonthlyInfinite: false, globalMonthlyLimit: Math.max(5000, Math.round(Number(body.globalMonthlyLimit))) }
+                : {}),
+            });
+          }
+          return AiVault.readVault();
+        });
+        return sendJson(res, 200, { ok: true, vault: AiVault.getCreatorVaultSummary(nextVault) });
       }
       if (postAction === 'custom_ai_save') {
-        const record = AiVault.saveCustomAi(body.customAi || body);
-        return sendJson(res, 200, { ok: true, customAi: record, vault: AiVault.getCreatorVaultSummary(AiVault.readVault()) });
+        const result = await withDurableState(['ai_vault'], async () => {
+          const record = AiVault.saveCustomAi(body.customAi || body);
+          return { record, vault: AiVault.readVault() };
+        });
+        return sendJson(res, 200, { ok: true, customAi: result.record, vault: AiVault.getCreatorVaultSummary(result.vault) });
       }
       if (postAction === 'custom_ai_delete') {
-        const deleted = AiVault.deleteCustomAi(body.id);
-        return sendJson(res, 200, { ok: true, deleted, vault: AiVault.getCreatorVaultSummary(AiVault.readVault()) });
+        const result = await withDurableState(['ai_vault'], async () => {
+          const deleted = AiVault.deleteCustomAi(body.id);
+          return { deleted, vault: AiVault.readVault() };
+        });
+        return sendJson(res, 200, { ok: true, deleted: result.deleted, vault: AiVault.getCreatorVaultSummary(result.vault) });
       }
       if (postAction === 'infinall_connect') {
-        if (body.apiKey !== undefined) {
-          AiVault.setProviderSecret('infinall', body.apiKey);
-        }
-        const patch = {
-          enabled: body.enabled !== false,
-          preferredModel: body.preferredModel || 'infinall::auto',
-          siteUrl: body.siteUrl || 'https://app.infinall.ai',
-          customBaseUrl: body.customBaseUrl !== undefined ? body.customBaseUrl : '',
-          urlBridgeOnly: body.urlBridgeOnly !== undefined ? Boolean(body.urlBridgeOnly) : !String(body.apiKey || '').trim(),
-        };
-        const updatedPolicy = AiVault.updateProviderPolicy('infinall', patch);
-        const nextVault = AiVault.readVault();
+        const connection = await withDurableState(['ai_vault'], async () => {
+          if (body.apiKey !== undefined) AiVault.setProviderSecret('infinall', body.apiKey);
+          const patch = {
+            enabled: body.enabled !== false,
+            preferredModel: body.preferredModel || 'infinall::auto',
+            siteUrl: body.siteUrl || 'https://app.infinall.ai',
+            customBaseUrl: body.customBaseUrl !== undefined ? body.customBaseUrl : '',
+            urlBridgeOnly: body.urlBridgeOnly !== undefined ? Boolean(body.urlBridgeOnly) : !String(body.apiKey || '').trim(),
+          };
+          const updatedPolicy = AiVault.updateProviderPolicy('infinall', patch);
+          return { updatedPolicy, vault: AiVault.readVault() };
+        });
+        const updatedPolicy = connection.updatedPolicy;
+        const nextVault = connection.vault;
         const resolved = AiVault.resolveProviderKey('infinall', nextVault);
         const hasOpenRouter = Boolean(AiVault.resolveProviderKey('openrouter', nextVault).apiKey);
         return sendJson(res, 200, {
@@ -1227,8 +1262,11 @@ async function handler(req, res) {
         currentUser
       );
       if (currentUser?.id && resMcp.provider && resMcp.provider !== 'nexus-neural-sim') {
-        AiVault.recordProviderUsage(vault, currentUser.id, resMcp.provider, resMcp.tokensUsed || 50);
-        AiVault.writeVault(vault);
+        await withDurableState(['ai_vault'], async () => {
+          const latestVault = AiVault.readVault();
+          AiVault.recordProviderUsage(latestVault, currentUser.id, resMcp.provider, resMcp.tokensUsed || 50);
+          AiVault.writeVault(latestVault);
+        });
       }
       return sendJson(res, 200, {
         ok: true,
@@ -1311,7 +1349,6 @@ async function handler(req, res) {
     }
   }
 
-  const appRulesStore = AppRules.readRulesStore();
   const appRuleCheck = AppRules.checkContentAgainstRules(lastUserText, activeRuleScopes, appRulesStore, {
     isCreator: Accounts.isVerifiedCreatorUser(currentUser),
   });
@@ -1442,7 +1479,6 @@ async function handler(req, res) {
     || requestedModel.includes('opus')
   ));
 
-  const persistedEvoStore = MemoryEvolution.readEvolutionStore();
   const userSavedMemories = currentUser?.id
     ? MemoryEvolution.buildUserMemoryContext(persistedEvoStore, currentUser.id, 10)
     : [];
