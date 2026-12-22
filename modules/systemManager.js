@@ -43,6 +43,7 @@
       { id: 'maintenance', label: 'Manutenção' },
       { id: 'logs', label: 'Logs de Erro' },
       { id: 'integrity', label: 'Integridade & Arquivos' },
+      { id: 'compliance', label: '⚖️ Consumidor & Conformidade' },
     ];
 
     if (typeof container._ghCleanup === 'function') {
@@ -115,7 +116,60 @@
       renderLogs(body, api, state, errors);
     } else if (activeTab === 'integrity') {
       renderIntegrity(body, api, diag);
+    } else if (activeTab === 'compliance') {
+      renderCompliance(body);
     }
+  }
+
+  function renderCompliance(body) {
+    const checks = [
+      { area: 'Comércio eletrônico', item: 'Identificação do fornecedor, descrição do serviço e preço total', state: 'PENDENTE', note: 'Os dados reais do fornecedor e o resumo pré-contratual ainda não estão configurados.' },
+      { area: 'Cancelamento', item: 'Atendimento eletrônico para suspensão/cancelamento, confirmação imediata e resposta em até cinco dias', state: 'PENDENTE', note: 'Não foi encontrado um fluxo persistente de solicitações do consumidor.' },
+      { area: 'Arrependimento', item: 'Pedido pelo mesmo meio usado na contratação e encaminhamento do estorno', state: 'NÃO IMPLEMENTADO', note: 'Não foi identificada integração operacional de cobrança e estorno.' },
+      { area: 'Assinaturas pagas', item: 'Plano recorrente, renovação, cobrança, cancelamento e comprovantes', state: 'BLOQUEADO', note: 'Não foi encontrado gateway de assinatura recorrente. Não ativar planos pagos nem simular cancelamento.' },
+      { area: 'LGPD', item: 'Acesso, correção, exportação, retenção e exclusão em todos os sistemas', state: 'PARCIAL', note: 'A exclusão atual não demonstra remoção em cascata de dados Firestore, sociais, locais e backups.' },
+      { area: 'Armazenamento', item: 'Persistência, backup e restauração verificáveis', state: 'PENDENTE', note: 'O armazenamento em diretório temporário serverless não é persistência durável.' },
+      { area: 'ECA Digital', item: 'Avaliação etária, proteção por padrão, supervisão parental, compras e denúncias', state: 'PENDENTE', note: 'A aplicabilidade deve ser avaliada para FLOCK, mensagens, perfis e recursos de IA.' },
+      { area: 'Acessibilidade', item: 'Auditoria por teclado, leitor de tela, contraste, texto alternativo e movimento', state: 'PENDENTE', note: 'A existência de tema visual ou controles isolados não comprova conformidade.' },
+      { area: 'SAC setorial', item: 'Verificar enquadramento no Decreto 13.135/2026', state: 'VERIFICAR ESCOPO', note: 'As regras setoriais de SAC não se aplicam automaticamente a todo SaaS ou aplicativo.' },
+    ];
+    body.innerHTML = `
+      <section class="holo-panel">
+        <div class="panel-head-row"><div><h3>Prontidão legal — Brasil</h3><p class="panel-note">Diagnóstico técnico do repositório; não é certificação nem parecer jurídico. Estados pendentes exigem implementação, teste e revisão do responsável.</p></div><span class="badge-chip" style="border-color:#f59e0b;color:#fbbf24">REVISÃO NECESSÁRIA</span></div>
+        <div class="check-list">
+          ${checks.map((item) => `
+            <div class="check-row" style="align-items:flex-start;gap:12px;flex-wrap:wrap">
+              <div style="min-width:0;flex:1"><strong>${esc(item.area)} — ${esc(item.item)}</strong><p class="panel-note" style="margin:4px 0 0">${esc(item.note)}</p></div>
+              <strong class="${item.state === 'BLOQUEADO' || item.state === 'NÃO IMPLEMENTADO' ? 'tone-err' : 'tone-warn'}">${esc(item.state)}</strong>
+            </div>
+          `).join('')}
+        </div>
+      </section>
+      <section class="holo-panel">
+        <h3>Regras essenciais para contratação digital</h3>
+        <ul class="changelog-list">
+          <li>Antes de contratar: identificar o fornecedor, explicar o serviço e exibir preço total, periodicidade e condições relevantes; permitir correção de erros e entregar cópia conservável do contrato.</li>
+          <li>Cancelamento: disponibilizar atendimento eletrônico eficaz para suspensão/cancelamento, confirmar imediatamente o recebimento no mesmo meio e responder à demanda em até cinco dias, conforme o Decreto 7.962/2013.</li>
+          <li>Arrependimento: nas hipóteses legais do art. 49 do CDC, observar o prazo de sete dias e permitir o pedido pela mesma ferramenta usada para contratar; processar e comunicar o estorno quando aplicável.</li>
+          <li>Não confundir excluir uma conta, deixar de seguir um criador e cancelar uma assinatura financeira: são operações diferentes.</li>
+          <li>Não oferecer cobrança recorrente até que exista um provedor real, webhook autenticado, registro durável, cancelamento efetivo e fluxo de estorno testado.</li>
+        </ul>
+      </section>
+      <section class="holo-panel">
+        <h3>Fontes oficiais para revisão</h3>
+        <div class="check-list">
+          <div class="check-row"><a href="https://www.planalto.gov.br/ccivil_03/leis/l8078compilado.htm" target="_blank" rel="noopener noreferrer">Código de Defesa do Consumidor — Lei 8.078/1990</a></div>
+          <div class="check-row"><a href="https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2013/decreto/d7962.htm" target="_blank" rel="noopener noreferrer">Decreto 7.962/2013 — comércio eletrônico</a></div>
+          <div class="check-row"><a href="https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm" target="_blank" rel="noopener noreferrer">LGPD — Lei 13.709/2018</a></div>
+          <div class="check-row"><a href="https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2025/lei/l15211.htm" target="_blank" rel="noopener noreferrer">ECA Digital — Lei 15.211/2025</a></div>
+          <div class="check-row"><a href="https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13146.htm" target="_blank" rel="noopener noreferrer">Lei Brasileira de Inclusão — Lei 13.146/2015</a></div>
+          <div class="check-row"><a href="https://www.legisweb.com.br/legislacao/?id=486817" target="_blank" rel="noopener noreferrer">Lei RJ 11.028/2025 — acessibilidade de sites (confirmar publicação oficial)</a></div>
+          <div class="check-row"><a href="https://www2.camara.leg.br/legin/fed/decret/2026/decreto-13135-9-outubro-2026-800053-publicacaooriginal-181591-pe.html" target="_blank" rel="noopener noreferrer">Decreto 13.135/2026 — SAC e campo de aplicação</a></div>
+          <div class="check-row"><a href="https://www.gov.br/anpd/pt-br/assuntos/titular-de-dados/direito-dos-titulares" target="_blank" rel="noopener noreferrer">ANPD — direitos dos titulares</a></div>
+        </div>
+        <p class="panel-note">A Lei estadual RJ 11.028/2025 deve ser conferida no Diário Oficial/ALERJ e sua incidência depende do estabelecimento da empresa no Estado. As regras do Decreto 13.135/2026 dependem do setor regulado.</p>
+      </section>
+    `;
   }
 
   function renderOverview(body, api, state, diag, health, activeModulesCount, errors, activities) {

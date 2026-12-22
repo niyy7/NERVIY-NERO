@@ -379,8 +379,8 @@
         <h2>Como gerar a primeira Release no GitHub</h2>
         <ol>
           <li>Clique em <strong>Publicar Release no GitHub</strong> acima (requer sessão do Criador e token no servidor) ou abra o link do workflow no GitHub Actions.</li>
-          <li>No GitHub Actions, execute o workflow <strong>Build Android APK &amp; Publish Release</strong> na branch <code>main</code>.</li>
-          <li>Em cerca de 2 a 4 minutos, a Release <code>latest</code> é criada com o APK assinado, o add-on do Blender e o checksum SHA-256.</li>
+          <li>No GitHub Actions, execute manualmente o workflow <strong>Build Android APK &amp; Publish Release</strong> na branch <code>main</code>. O processo não é iniciado por cada push.</li>
+          <li>Após o workflow manual terminar com sucesso, a Release da versão Android será publicada com o APK assinado, o add-on do Blender e o checksum SHA-256.</li>
         </ol>
       </div>
       <div class="info-block">
@@ -500,14 +500,15 @@
         }
         if (gh.releasesPageUrl) {
           $('navReleasesLink').href = gh.releasesPageUrl;
-          $('releasesBtn').href = gh.hasRelease ? gh.latestReleaseUrl : gh.releasesPageUrl;
+$('releasesBtn').href = gh.hasRelease ? gh.latestReleaseUrl : gh.releasesPageUrl;
+          $('releasesBtn').textContent = gh.hasRelease && gh.hasApkAsset ? 'Baixar APK oficial' : 'Ver Releases no GitHub';
         }
         if (gh.bridgeAddonUrl) {
           $('bridgeAddonBtn').href = gh.bridgeAddonUrl;
         }
 
-        const vName = apk.versionName || '2.0.0';
-        const vCode = apk.versionCode || 200;
+        const vName = apk.versionName || '2.0.1';
+        const vCode = apk.versionCode || 201;
         const hashShort = apk.webBuildHash ? String(apk.webBuildHash).slice(0, 10) : '';
         $('heroVersion').textContent = `v${vName} · Build ${vCode}`;
         $('specVersion').textContent = `v${vName} (${vCode})`;

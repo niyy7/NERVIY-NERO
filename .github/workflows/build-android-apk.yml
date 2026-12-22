@@ -1,46 +1,33 @@
 name: Build Android APK & Publish Release
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'android/**'
-      - 'app.js'
-      - 'index.html'
-      - 'styles.css'
-      - 'manifest.webmanifest'
-      - 'modules/**'
-      - 'lib/**'
-      - 'assets/**'
-      - 'public/download.html'
-      - 'scripts/build-apk.sh'
-      - 'scripts/prepare-android-web.mjs'
-      - 'tools/blender-addon/**'
-      - '.github/workflows/build-android-apk.yml'
   workflow_dispatch:
     inputs:
       public_server_url:
-        description: 'URL pública opcional do backend NERVIY-NERO (ex.: https://seu-dominio.vercel.app)'
+        description: 'URL pública opcional do backend NERVIY-NERO'
         required: false
         default: ''
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-apk:
     name: Build NERVIY-NERO APK (Blender 5.3.0 Bridge)
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
-      - name: Set up Node.js 20
+      - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
 
       - name: Install dependencies & verify core tests
@@ -63,21 +50,46 @@ jobs:
           yes | sdkmanager --licenses > /dev/null || true
           sdkmanager "platforms;android-34" "build-tools;34.0.0"
 
-      - name: Prepare optional release keystore from secret
+      - name: Validate persistent release signing configuration
+        env:
+          NEXUS_RELEASE_KEYSTORE_BASE64: ${{ secrets.NEXUS_RELEASE_KEYSTORE_BASE64 }}
+          NEXUS_APK_KS_PASS: ${{ secrets.NEXUS_APK_KS_PASS }}
+          NEXUS_APK_KEY_PASS: ${{ secrets.NEXUS_APK_KEY_PASS }}
+          NEXUS_APK_KEY_ALIAS: ${{ secrets.NEXUS_APK_KEY_ALIAS }}
         run: |
+          set -euo pipefail
+          : "${NEXUS_RELEASE_KEYSTORE_BASE64:?Missing repository secret NEXUS_RELEASE_KEYSTORE_BASE64}"
+          : "${NEXUS_APK_KS_PASS:?Missing repository secret NEXUS_APK_KS_PASS}"
+          : "${NEXUS_APK_KEY_PASS:?Missing repository secret NEXUS_APK_KEY_PASS}"
+          : "${NEXUS_APK_KEY_ALIAS:?Missing repository secret NEXUS_APK_KEY_ALIAS}"
+          umask 077
           mkdir -p android/keystore
-          if [ -n "${{ secrets.NEXUS_RELEASE_KEYSTORE_BASE64 }}" ]; then
-            echo "${{ secrets.NEXUS_RELEASE_KEYSTORE_BASE64 }}" | base64 --decode > android/keystore/nexus-beta-release.jks
-          fi
+          printf '%s' "$NEXUS_RELEASE_KEYSTORE_BASE64" | base64 --decode > android/keystore/nexus-beta-release.jks
+          test -s android/keystore/nexus-beta-release.jks
+          keytool -list -keystore android/keystore/nexus-beta-release.jks -storepass "$NEXUS_APK_KS_PASS" -alias "$NEXUS_APK_KEY_ALIAS" >/dev/null
+
+      - name: Read Android version
+        id: app-version
+        run: |
+          node - <<'NODE' >> "$GITHUB_OUTPUT"
+          const fs = require('node:fs');
+          const xml = fs.readFileSync('android/AndroidManifest.xml', 'utf8');
+          const name = xml.match(/android:versionName="([^"]+)"/)?.[1];
+          const code = xml.match(/android:versionCode="([0-9]+)"/)?.[1];
+          if (!name || !code) throw new Error('Android version metadata not found.');
+          process.stdout.write('name=' + name + '\n');
+          process.stdout.write('code=' + code + '\n');
 
       - name: Build & sign Android APK
         env:
           ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
-          NEXUS_APK_KS_PASS: ${{ secrets.NEXUS_APK_KS_PASS || 'nexusaxiom2026' }}
-          NEXUS_APK_KEY_ALIAS: ${{ secrets.NEXUS_APK_KEY_ALIAS || 'nexus-beta' }}
-          NEXUS_PUBLIC_SERVER_URL: ${{ github.event.inputs.public_server_url || '' }}
+          NEXUS_APK_KS_PASS: ${{ secrets.NEXUS_APK_KS_PASS }}
+          NEXUS_APK_KEY_PASS: ${{ secrets.NEXUS_APK_KEY_PASS }}
+          NEXUS_APK_KEY_ALIAS: ${{ secrets.NEXUS_APK_KEY_ALIAS }}
+          NEXUS_PUBLIC_SERVER_URL: ${{ inputs.public_server_url }}
         run: |
-          if echo "${NEXUS_PUBLIC_SERVER_URL}" | grep -Eqi 'ais-(dev|pre)-|\.run\.app'; then
+          set -euo pipefail
+          if echo "$NEXUS_PUBLIC_SERVER_URL" | grep -Eqi 'ais-(dev|pre)-|[.]run[.]app'; then
             echo "Erro de segurança: URL temporária de preview detectada e bloqueada no build do APK." >&2
             exit 1
           fi
@@ -94,32 +106,32 @@ jobs:
       - name: Upload APK build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: nerviy-nero-apk
+          name: nerviy-nero-v${{ steps.app-version.outputs.name }}-build-${{ steps.app-version.outputs.code }}
           path: |
             release-artifacts/nerviy-nero-latest.apk
             release-artifacts/nerviy-nero-latest.apk.sha256
             release-artifacts/nexus_blender_bridge.py
+          if-no-files-found: error
           retention-days: 30
 
-      - name: Publish APK to GitHub Release (latest)
+      - name: Publish APK to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: latest
+          tag_name: v${{ steps.app-version.outputs.name }}
           target_commitish: ${{ github.sha }}
-          name: 'NERVIY-NERO v2.0.0 (Build 200 · APK Oficial)'
+          name: 'NERVIY-NERO v${{ steps.app-version.outputs.name }} (Build ${{ steps.app-version.outputs.code }} · APK Oficial)'
           prerelease: false
           make_latest: 'true'
           body: |
-            Build automático oficial do **NERVIY-NERO Android APK** (Build 200 · Blender Android 5.3.0 Bridge + Preview 3D no Chat).
+            Build oficial do **NERVIY-NERO Android APK**.
 
-            ### Como conectar ao Blender Android 5.3.0
-            1. Instale o APK `nerviy-nero-latest.apk` no seu aparelho (Samsung Galaxy M55 5G / RedMagic 12 Pro).
-            2. Baixe também `nexus_blender_bridge.py` anexo nesta Release e ative em **Edit > Preferences > Add-ons** no Blender Android.
-            3. Abra o NERVIY-NERO → **Integrações → Blender 3D Studio**, cole o token exibido no Blender e toque em **Conectar & Ping**.
+            - Versão: v${{ steps.app-version.outputs.name }}
+            - Build: ${{ steps.app-version.outputs.code }}
+            - Assinatura: chave persistente do Criador, validada pelo workflow.
+            - Integridade: consulte o checksum SHA-256 anexado.
 
-            Consulte `nerviy-nero-latest.apk.sha256` para validar a integridade do pacote.
+            O APK, checksum e add-on Blender são distribuídos como assets da Release; nenhum binário é commitado no repositório.
           files: |
             release-artifacts/nerviy-nero-latest.apk
             release-artifacts/nerviy-nero-latest.apk.sha256
             release-artifacts/nexus_blender_bridge.py
-
