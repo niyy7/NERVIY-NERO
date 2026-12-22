@@ -178,11 +178,12 @@ function setCreatorDeviceCookie(res, req, token) {
   appendSetCookie(res, buildCookieString(CREATOR_DEVICE_COOKIE, token, req, Math.floor(CREATOR_DEVICE_TTL_MS / 1000)));
 }
 
-function isCreatorDeviceTrusted(req) {
+function isCreatorDeviceTrusted(req, expectedUserId) {
+  if (!expectedUserId) return false;
   const cookies = parseCookies(req);
   const rawToken = cookies[CREATOR_DEVICE_COOKIE] || String(req.headers?.['x-nexus-creator-device'] || '').trim();
   const decoded = verifyToken(rawToken);
-  return Boolean(decoded && decoded.typ === 'creator_device' && decoded.uid);
+  return Boolean(decoded && decoded.typ === 'creator_device' && decoded.uid === expectedUserId);
 }
 
 function isCreatorHandle(identifier) {
@@ -824,6 +825,9 @@ async function handler(req, res) {
       if (!creatorLookup || password.length < 6 || password.length > 128) {
         return sendJson(res, 401, { error: 'Credenciais inválidas.' });
       }
+      if (!verifyCreatorMasterPassword(password)) {
+        return sendJson(res, 401, { error: 'Senha mestre do Criador inválida ou não configurada no servidor.' });
+      }
       if (!hasPins) {
         return sendJson(res, 401, {
           requiresCreator2fa: true,
@@ -866,8 +870,7 @@ async function handler(req, res) {
     }
 
     let user = store.users[idx];
-    const isCreatorAccount = Accounts.normalizeEmail(user.email) === Accounts.CREATOR_EMAIL
-      || Accounts.CREATOR_ALIASES.includes(String(user.username || '').toLowerCase());
+    const isCreatorAccount = Accounts.normalizeEmail(user.email) === Accounts.CREATOR_EMAIL;
 
     const passwordValid = Boolean(user.passwordHash && Accounts.verifyPassword(password, user.passwordHash));
     if (!passwordValid) {
@@ -893,7 +896,7 @@ async function handler(req, res) {
     let creatorDeviceToken = null;
 
     if (isCreatorAccount) {
-      const deviceTrusted = isCreatorDeviceTrusted(req);
+      const deviceTrusted = isCreatorDeviceTrusted(req, user.id);
       if (hasPins) {
         if (!verifyCreator2faPins(p1, p2)) {
           return sendJson(res, 401, {
