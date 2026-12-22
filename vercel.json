@@ -12,6 +12,14 @@
   },
   "rewrites": [
     {
+      "source": "/api-handlers",
+      "destination": "/404"
+    },
+    {
+      "source": "/api-handlers/(.*)",
+      "destination": "/404"
+    },
+    {
       "source": "/lib/:file*.test.js",
       "destination": "/404"
     },
@@ -183,6 +191,16 @@
     }
   ],
   "redirects": [
+    {
+      "source": "/api-handlers",
+      "destination": "/404",
+      "permanent": false
+    },
+    {
+      "source": "/api-handlers/(.*)",
+      "destination": "/404",
+      "permanent": false
+    },
     {
       "source": "/lib/:file*.test.js",
       "destination": "/404",
