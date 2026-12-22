@@ -1,6 +1,6 @@
 # NERVIY-NERO — durable persistence migration
 
-Status: **runtime integration in the branch; production cutover still blocked**. The branch now contains the Prisma Postgres driver, revision-checked multi-namespace transactions, bridges for the four core stores, and transactional wrappers for the main account/economy routes. This does not provision a database, import user data, add Vercel environment variables, or deploy anything.
+Status: **runtime integration in the branch; production cutover still blocked**. The branch contains the Prisma Postgres driver, revision-checked multi-namespace transactions, bridges for accounts/FLOCK/Music/SERVION plus AI Vault, Memory Evolution, agent tasks, app rules and feature schedule, and transactional wrappers for the account/economy/agent/rules routes. The three-service topology is documented in [DATABASE_COMBO.md](./DATABASE_COMBO.md); only Prisma is currently integrated. This does not provision external databases, import user data, add Vercel environment variables, or deploy anything.
 
 ## What is ephemeral today
 
@@ -20,7 +20,7 @@ Branch integration now covers:
 - `api/auth.js` and `api/accounts.js`: account/session/profile operations run inside an `accounts` transaction, and HTTP responses are buffered until commit.
 - `api/flock.js`: account, FLOCK and Music snapshots are loaded together; purchases and missions that touch VEYRA plus FLOCK state commit atomically.
 - `api/music.js`: account and Music snapshots are loaded together; SoundCloud playback rewards commit with the music event.
-- `api/servion.js`: account and SERVION state use a single transaction.
+- `api/servion.js`: account and SERVION state use a single transaction.\n- `api/nexus-agent.js`: account, encrypted AI Vault, Memory Evolution and persistent task/checkpoint state load under one transaction; the independent core-health probe stays outside it.\n- `api/system.js?action=app_rules`: creator app rules load/write under the account + app-rules transaction.\n- `aiVaultCore`, `nexusMemoryEvolution`, `nexusTaskEngine`, `appRulesCore` and `featureScheduleCore` now bridge their stores to namespaced durable snapshots; durable errors are not silently converted to empty stores.
 - `api/chat.js`: user lookup and daily quota debit each use short account transactions before the AI response/stream begins; no database transaction is held open while the model generates a response.
 - `system`, `maps`, `science`, `arvion`, `klyra`, `voice`, `nexus-agent` and MCP endpoints now resolve database-backed sessions asynchronously. The local Express LAN guard and preview-summary route use the same async/durable account context.
 
@@ -30,14 +30,14 @@ This is still branch-only. No API route is switched into durable mode until `NEX
 
 Use Prisma Postgres (managed PostgreSQL). The initial schema is in `db/migrations/0001_durable_state.sql`. The runtime uses the official raw-SQL driver `@prisma/ppg` (no Prisma ORM models are required). The driver uses the direct Prisma Postgres credential with host `db.prisma.io`, port `5432`, and `sslmode=require`; it communicates over Prisma's HTTP/WebSocket transport. Do not use the pooled host with this driver. The connection string must remain server-side.
 
-The first migration keeps each existing domain document as a namespaced JSONB payload. This preserves current data shapes while the application is converted to asynchronous persistence:
+The migrations keep each domain document as a namespaced JSONB payload. This preserves current data shapes while the application is converted to asynchronous persistence. Apply `0001_durable_state.sql` first, then the additive `0002_expand_durable_state_domains.sql`:
 
 | Namespace | Current source | Phase |
 |---|---|---|
 | `accounts` | `lib/accountsCore.js` | First: accounts, access state, session versions, VEYRA and reserve |
 | `flock` | `lib/flockCore.js` | Next: communities, feed, inventory and store |
 | `music` | `lib/musicCore.js` | Next: connections, playlists and playback rewards |
-| `servion` | `lib/nerviyServionCore.js` | Next: intelligence profile, milestones and audit records |
+| `servion` | `lib/nerviyServionCore.js` | Intelligence profile, milestones and audit material |\n| `ai_vault` | `lib/aiVaultCore.js` | Encrypted provider keys, custom provider settings and usage counters |\n| `memory_evolution` | `lib/nexusMemoryEvolution.js` | User memories, skill recipes, evaluations and experiments |\n| `tasks` | `lib/nexusTaskEngine.js` | Persistent task state and checkpoints |\n| `app_rules` | `lib/appRulesCore.js` | Creator-controlled global rules and content settings |\n| `feature_schedule` | `lib/featureScheduleCore.js` | Feature availability/release schedule |
 
 Each namespace has a monotonically increasing `revision`. Every write must compare the revision it originally read and only commit if that revision is still current. If another request has already changed the state, the write must retry by reloading and reapplying a pure mutation, or return a conflict. It must never overwrite a newer revision with stale data.
 
@@ -54,8 +54,8 @@ The Vercel account currently exposes projects linked to the old GitHub repositor
 Before enabling durable mode:
 
 1. Link `niyy7/NERVIY-NERO` to the intended Vercel project. Do not repoint the old `nexusorion` project blindly; confirm which domain/app is intended for the new repository.
-2. Create/connect a Prisma Postgres database on the Free plan, then copy its **direct** connection string from Prisma Console (Quick connect with connection pooling off).
-3. Add that string as the protected server-only Vercel variable `PRISMA_DIRECT_TCP_URL`. The driver accepts `DATABASE_URL` only when it is the direct Prisma host `db.prisma.io:5432`; do not provide the pooled URL to `@prisma/ppg`.
+2. Create/connect the Prisma Postgres primary on the Free plan, then copy its **direct** connection string from Prisma Console (Quick connect with connection pooling off). The optional Neon validation database and Upstash cache have separate responsibilities; see [DATABASE_COMBO.md](./DATABASE_COMBO.md).
+3. Apply `db/migrations/0001_durable_state.sql` followed by `db/migrations/0002_expand_durable_state_domains.sql` in the intended Prisma database. Add the direct string as the protected server-only Vercel variable `PRISMA_DIRECT_TCP_URL`. The driver accepts `DATABASE_URL` only when it is the direct Prisma host `db.prisma.io:5432`; do not provide the pooled URL to `@prisma/ppg`.
 4. Configure a stable `NEXUS_SESSION_SECRET` as a server-only secret. Durable mode deliberately fails closed if this value is missing; it will not sign sessions using a file in `/tmp`.
 5. Keep durable mode disabled until the remaining API handlers have been migrated, the schema is applied and the import is verified. Only then enable `NEXUS_REQUIRE_DATABASE=1` so missing or out-of-transaction database access fails closed.
 
@@ -67,7 +67,7 @@ Prisma Postgres Free currently includes 200,000 SQL operations/month, 2 GB stora
 
 ## Scope still outside this first cutover
 
-The initial database migration intentionally covers only the core namespaces listed above. Other files and state systems in the app still use their current storage backends, including the System Manager state, AI provider vault and quota state, custom app rules, Memory Evolution, persistent task checkpoints, and local ARVION/bridge data. These must be inventoried and assigned explicit durability requirements before claiming the whole NERVIY app is backed by PostgreSQL. The four-domain adapter does not automatically make those other stores durable.
+The expanded migration now covers the nine namespaces listed above, but it does not make the whole NERVIY app durable. Remaining file-backed areas include System Manager state (general settings, app links and branding), Tool Registry audit/approval material, local ARVION/Bridge data and other module-specific stores not yet wrapped by a durable API transaction. These need separate inventories and explicit durability requirements before claiming the entire app is backed by PostgreSQL.
 
 ## Data migration and rollout gates
 
