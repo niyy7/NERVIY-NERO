@@ -110,6 +110,7 @@
     'restore_last_point',
     'export_glb',
     'save_blend',
+    'batch_commands',
     ...DESTRUCTIVE_COMMANDS,
   ]);
 
@@ -401,6 +402,121 @@
     };
   }
 
+  function mapShapeToBlenderPrimitive(shape) {
+    const s = String(shape || 'cube').toLowerCase();
+    if (s === 'cylinder') return 'cylinder';
+    if (s === 'cone') return 'cone';
+    if (s === 'torus') return 'torus';
+    if (s === 'sphere' || s === 'uv_sphere') return 'sphere';
+    if (s === 'octahedron' || s === 'ico_sphere') return 'ico_sphere';
+    if (s === 'plane') return 'plane';
+    if (s === 'monkey') return 'monkey';
+    return 'cube';
+  }
+
+  function buildOptimizedBlenderBatch(plan, options = {}) {
+    const p = plan && typeof plan === 'object' ? plan : {};
+    const ops = Array.isArray(p.operations) ? p.operations : [];
+    const parts = Array.isArray(p.parts) ? p.parts : [];
+    const commands = [];
+    let requiresDestructiveConfirmation = false;
+    const confirmDestructive = Boolean(options.confirmDestructive);
+
+    // 1. Preserve explicit destructive op first if present in plan
+    for (const op of ops) {
+      if (DESTRUCTIVE_COMMANDS.has(op?.action)) {
+        const check = validateBlenderCommand(op);
+        if (check.valid) {
+          requiresDestructiveConfirmation = true;
+          commands.push({
+            action: check.action,
+            target: op.target || 'Scene_Active',
+            params: op.params && typeof op.params === 'object' ? op.params : {},
+            confirmDestructive,
+          });
+        }
+      }
+    }
+
+    const colName = String(p.title || 'Nexus_Build').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 42) || 'Nexus_Build';
+    commands.push({ action: 'organize_collection', target: colName, params: {} });
+
+    const aiHasDetailedCreate = ops.some((op) => op?.action === 'create_mesh' && op?.params && Array.isArray(op.params.location));
+
+    if (parts.length > 0 && !aiHasDetailedCreate) {
+      for (const part of parts.slice(0, 24)) {
+        const pos = Array.isArray(part.pos) ? part.pos : [0, 0, 0];
+        // Three.js Y-up -> Blender Z-up mapping
+        const blenderLoc = [
+          Number(pos[0] || 0),
+          Number(pos[2] || 0),
+          Number(pos[1] || 0),
+        ];
+        const createParams = {
+          shape: mapShapeToBlenderPrimitive(part.shape),
+          location: blenderLoc,
+        };
+        if (Array.isArray(part.rot)) createParams.rotation = [Number(part.rot[0] || 0), Number(part.rot[2] || 0), Number(part.rot[1] || 0)];
+        if (Array.isArray(part.scale)) createParams.scale = [Number(part.scale[0] || 1), Number(part.scale[2] || 1), Number(part.scale[1] || 1)];
+
+        commands.push({
+          action: 'create_mesh',
+          target: String(part.name || 'NexusMesh').slice(0, 48),
+          params: createParams,
+        });
+
+        if (part.mat && typeof part.mat === 'object') {
+          commands.push({
+            action: 'set_material',
+            target: `Mat_${String(part.name || 'Mesh').slice(0, 40)}`,
+            params: {
+              materialName: `Mat_${String(part.name || 'Mesh').slice(0, 40)}`,
+              objectName: String(part.name || 'NexusMesh').slice(0, 48),
+              color: part.mat.color || '#cbd5e1',
+              emissionColor: part.mat.emissive || part.mat.color || '#2ac8ff',
+              metalness: Number(part.mat.metalness ?? 0.8),
+              roughness: Number(part.mat.roughness ?? 0.25),
+              emission: Number(part.mat.emissiveIntensity ?? 0),
+            },
+          });
+        }
+      }
+      if (parts[0]?.name) {
+        commands.push({
+          action: 'add_modifier',
+          target: String(parts[0].name).slice(0, 48),
+          params: { type: 'BEVEL', segments: 3, width: 0.02 },
+        });
+      }
+      commands.push({
+        action: 'setup_studio_lighting',
+        target: 'NexusKeyLight',
+        params: { energy: 450 },
+      });
+    } else {
+      for (const op of ops) {
+        if (DESTRUCTIVE_COMMANDS.has(op?.action)) continue;
+        if (op?.action === 'organize_collection') continue;
+        const check = validateBlenderCommand(op);
+        if (!check.valid || check.action === 'batch_commands') continue;
+        commands.push({
+          action: check.action,
+          target: String(op.target || 'NexusObject').slice(0, 48),
+          params: op.params && typeof op.params === 'object' ? op.params : {},
+        });
+      }
+    }
+
+    return {
+      commands: commands.slice(0, 64),
+      commandCount: Math.min(commands.length, 64),
+      requiresDestructiveConfirmation,
+      inspectAfter: true,
+      autoRestorePoint: Boolean(options.autoRestorePoint),
+      confirmDestructive,
+    };
+  }
+
   function detectProjectConflict(localMeta = {}, remoteMeta = {}) {
     if (!localMeta || !remoteMeta || !localMeta.name || !remoteMeta.name) {
       return { hasConflict: false, reason: 'Sem conflito de versão.' };
@@ -557,6 +673,14 @@
       `bridgeStatus=${bridgeCap?.status || 'UNKNOWN'}`,
     );
 
+    const batchOut = buildOptimizedBlenderBatch(plan);
+    record(
+      'batch_optimizer',
+      'Compilador de lote gera geometria 3D + materiais em chamada única',
+      Array.isArray(batchOut.commands) && batchOut.commands.length >= 6 && batchOut.commands.some((c) => c.action === 'set_material'),
+      `${batchOut.commandCount} comandos em 1 round-trip`,
+    );
+
     const passed = checks.filter((c) => c.passed).length;
     const total = checks.length;
     const failed = total - passed;
@@ -583,6 +707,7 @@
     getPerformanceConfig,
     validateBlenderCommand,
     buildArvionOperationPlan,
+    buildOptimizedBlenderBatch,
     detectProjectConflict,
     getPhase1AuditReport,
     runStudioVerificationChecks,

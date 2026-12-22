@@ -54,13 +54,16 @@
   }
 
   function getRecentGibsDate() {
-    const d = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
-    return d.toISOString().slice(0, 10);
+    return 'default';
   }
 
   function buildGibsUrl(layerDef, gibsDate) {
-    const dt = layerDef.dateOverride || gibsDate;
+    const dt = layerDef.dateOverride || gibsDate || 'default';
     return `https://gibs.earthdata.nasa.gov/wmts/epsg4326/best/${layerDef.layer}/default/${dt}/${layerDef.matrix}/${layerDef.tilePath}.${layerDef.ext}`;
+  }
+
+  function formatGibsLabel(dt) {
+    return dt === 'default' ? 'Mais recente (NASA)' : dt;
   }
 
   async function runSinglePing() {
@@ -153,7 +156,7 @@
         <section class="holo-panel">
           <div class="panel-head-row">
             <h3>Camadas Satelitais Reais (NASA GIBS)</h3>
-            <span class="badge-chip" id="gibsDateBadge">Data UTC: ${esc(curLayer.dateOverride || gibsDate)}</span>
+            <span class="badge-chip" id="gibsDateBadge">Camada: ${esc(formatGibsLabel(curLayer.dateOverride || gibsDate))}</span>
           </div>
           <div class="seg-tabs" id="gibsLayerTabs" style="margin:8px 0 10px">
             ${GIBS_LAYERS.map((l) => `
@@ -178,12 +181,13 @@
 
     const bindImgHandlers = (layerObj) => {
       const dt = layerObj.dateOverride || gibsDate;
+      const dtLabel = formatGibsLabel(dt);
       img.hidden = false;
-      gibsDateBadge.textContent = `Data UTC: ${dt}`;
+      gibsDateBadge.textContent = `Camada: ${dtLabel}`;
       gibsLayerNote.innerHTML = `Provedor: <strong>NASA EOSDIS GIBS (${esc(layerObj.label)})</strong>. ${esc(layerObj.delayNote)}`;
-      gibsMsg.textContent = `Carregando tile orbital público NASA GIBS (${dt})…`;
+      gibsMsg.textContent = `Carregando tile orbital público NASA GIBS (${dtLabel})…`;
       img.onload = () => {
-        gibsMsg.innerHTML = `<span class="tone-ok">Imagem satelital NASA GIBS carregada (${esc(dt)} · ${esc(layerObj.label)}).</span>`;
+        gibsMsg.innerHTML = `<span class="tone-ok">Imagem satelital NASA GIBS carregada (${esc(dtLabel)} · ${esc(layerObj.label)}).</span>`;
       };
       img.onerror = () => {
         img.hidden = true;

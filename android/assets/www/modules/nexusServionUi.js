@@ -13,6 +13,7 @@
 (function (root) {
   const LS_KEY = 'nerviy_servion_local_v1';
   const DRAWER_PREF_KEY = 'nerviy_servion_drawer_open';
+  const CLIENT_AUDIT_VERSION = 2;
 
   const SKILL_ORDER = ['falar', 'homework', 'codigo', 'leitura', 'planejamento', 'ideias'];
   const SKILL_COLORS = {
@@ -30,6 +31,7 @@
       skills[k] = { key: k, label: SKILL_COLORS[k].label, color: SKILL_COLORS[k].color, value: 0, delta: 0, pendingDelta: 0 };
     }
     return {
+      intelligenceAuditVersion: CLIENT_AUDIT_VERSION,
       intelligencePoints: 0,
       previousPoints: 0,
       generation: 0,
@@ -46,10 +48,25 @@
     };
   }
 
+  function makeDefaultNeuralModel() {
+    return {
+      modelId: 'nerviy-core-v2',
+      engineLabel: 'NERVIY Neural Core (Próprio)',
+      epoch: 0,
+      accuracyPct: 54.0,
+      loss: 0.68,
+      samplesTrained: 0,
+      vocabularyCount: 64,
+      trainingHistory: [{ epoch: 0, accuracy: 54.0, loss: 0.68, ts: 0, label: 'Base' }],
+      learnedPatterns: [],
+    };
+  }
+
   const ui = {
     open: false,
     drawerOpen: false,
     profile: makeZeroProfile(),
+    neuralModel: makeDefaultNeuralModel(),
     lessons: [],
     videoSessions: [],
     plans: [],
@@ -58,6 +75,9 @@
     rafId: null,
     particles: [],
     cells: [],
+    bgRipples: [],
+    cellSpriteCache: new Map(),
+    pointer: null,
     bubblesBySkill: {},
     cellPulse: 0,
     lastFrameTs: 0,
@@ -65,6 +85,17 @@
     boundEsc: null,
     boundBugUpdate: null,
     sending: false,
+    executingPlanId: null,
+    activeAbort: null,
+    thinkingTimer: null,
+    thinkingStartedAt: 0,
+    lastFailedPrompt: '',
+    savedScrollTop: 0,
+    pinToBottom: true,
+    forceScrollBottom: true,
+    notifiedBugIds: [],
+    releasesOpen: false,
+    blenderMounts: new Map(),
   };
 
   function getAuthHeaders() {
@@ -104,11 +135,26 @@
       const raw = localStorage.getItem(LS_KEY);
       if (!raw) return;
       const d = JSON.parse(raw);
-      if (d?.profile) ui.profile = { ...makeZeroProfile(), ...d.profile };
-      if (Array.isArray(d?.lessons)) ui.lessons = d.lessons.slice(0, 60);
+      const cachedAudit = Number(d?.intelligenceAuditVersion || d?.profile?.intelligenceAuditVersion || 0);
+      const realLessons = (Array.isArray(d?.lessons) ? d.lessons : []).filter(
+        (l) => l && (l.source === 'tutorial_video' || l.source === 'tutorial_image'),
+      );
+      if (cachedAudit < CLIENT_AUDIT_VERSION) {
+        ui.profile = makeZeroProfile();
+        ui.lessons = realLessons.slice(0, 60);
+        ui.neuralModel = realLessons.length > 0 && d?.neuralModel
+          ? { ...makeDefaultNeuralModel(), ...d.neuralModel }
+          : makeDefaultNeuralModel();
+      } else {
+        if (d?.profile) ui.profile = { ...makeZeroProfile(), ...d.profile };
+        if (d?.neuralModel) ui.neuralModel = { ...makeDefaultNeuralModel(), ...d.neuralModel };
+        if (Array.isArray(d?.lessons)) ui.lessons = d.lessons.slice(0, 60);
+      }
       if (Array.isArray(d?.videoSessions)) ui.videoSessions = d.videoSessions.slice(0, 20);
       if (Array.isArray(d?.plans)) ui.plans = d.plans.slice(0, 30);
       if (Array.isArray(d?.chatMessages)) ui.chatMessages = d.chatMessages.slice(-60);
+      if (Array.isArray(d?.notifiedBugIds)) ui.notifiedBugIds = d.notifiedBugIds.slice(-200);
+      if (cachedAudit < CLIENT_AUDIT_VERSION) saveLocalCache();
     } catch {}
   }
 
@@ -116,16 +162,21 @@
     try {
       localStorage.setItem(DRAWER_PREF_KEY, ui.drawerOpen ? '1' : '0');
       localStorage.setItem(LS_KEY, JSON.stringify({
-        profile: ui.profile,
+        intelligenceAuditVersion: CLIENT_AUDIT_VERSION,
+        profile: { ...ui.profile, intelligenceAuditVersion: CLIENT_AUDIT_VERSION },
+        neuralModel: ui.neuralModel,
         lessons: ui.lessons.slice(0, 60),
         videoSessions: ui.videoSessions.slice(0, 20),
         plans: ui.plans.slice(0, 30),
         chatMessages: ui.chatMessages.slice(-60),
+        notifiedBugIds: ui.notifiedBugIds.slice(-200),
         savedAt: Date.now(),
       }));
       ui.saveStatus = `Auto-salvo · ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
       const el = document.getElementById('nsSaveBadge');
       if (el) el.textContent = ui.saveStatus;
+      const drawerEl = document.getElementById('nsDrawerSaveBadge');
+      if (drawerEl) drawerEl.textContent = ui.saveStatus;
       root.dispatchEvent(new CustomEvent('nerviy:servion-updated', { detail: getSnapshot() }));
     } catch {}
   }
@@ -147,12 +198,14 @@
       body.nerviy-focus-active .sidebar,
       body.nerviy-focus-active .topbar,
       body.nerviy-focus-active .mobile-bottom-nav,
-      body.nerviy-focus-active .quick-dock { display: none !important; }
+      body.nerviy-focus-active .quick-dock,
+      body.nerviy-focus-active .app-shell > aside,
+      body.nerviy-focus-active .global-footer { display: none !important; }
       body.nerviy-focus-active .app-shell { grid-template-columns: 1fr !important; }
       body.nerviy-focus-active .main { padding: 0 !important; width: 100% !important; max-width: none !important; }
 
       .ns-overlay {
-        position: fixed; inset: 0; z-index: 950;
+        position: fixed; inset: 0; z-index: 1200;
         background: radial-gradient(circle at 18% 12%, #0e1e38 0%, #070d1a 52%, #04070f 100%);
         color: #f1f5f9;
         display: flex; flex-direction: column;
@@ -163,35 +216,51 @@
 
       .ns-topbar {
         position: relative; z-index: 4;
-        display: flex; align-items: center; justify-content: space-between; gap: 10px;
-        height: 58px; padding: 0 16px;
-        background: rgba(8, 13, 25, 0.88);
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        min-height: 58px; padding: 8px 12px;
+        background: rgba(8, 13, 25, 0.92);
         border-bottom: 1px solid rgba(148, 163, 184, 0.16);
         backdrop-filter: blur(18px);
+        box-sizing: border-box;
       }
-      .ns-brand-wrap { display: flex; align-items: center; gap: 10px; min-width: 0; }
+      .ns-brand-wrap {
+        display: flex; align-items: center; gap: 8px;
+        min-width: 0; flex: 1 1 auto; overflow: hidden;
+      }
       .ns-brand-dot {
-        width: 10px; height: 10px; border-radius: 999px;
-        background: #38bdf8; box-shadow: 0 0 14px rgba(56, 189, 248, 0.9);
+        width: 9px; height: 9px; border-radius: 999px; flex-shrink: 0;
+        background: #38bdf8; box-shadow: 0 0 12px rgba(56, 189, 248, 0.9);
       }
-      .ns-brand { font-weight: 800; font-size: 15px; letter-spacing: 0.04em; color: #f8fafc; white-space: nowrap; }
-      .ns-brand-sub { font-size: 11px; color: #7dd3fc; opacity: 0.85; white-space: nowrap; }
-      .ns-top-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+      .ns-brand {
+        font-weight: 800; font-size: 14px; letter-spacing: 0.03em; color: #f8fafc;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+      }
+      .ns-brand-sub { font-size: 10.5px; color: #7dd3fc; opacity: 0.85; white-space: nowrap; flex-shrink: 0; }
+      .ns-top-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
       .ns-action-btn {
-        background: rgba(15, 23, 42, 0.82); color: #e2e8f0;
+        background: rgba(15, 23, 42, 0.88); color: #e2e8f0;
         border: 1px solid rgba(148, 163, 184, 0.28);
-        padding: 8px 13px; border-radius: 9px; font-weight: 700; font-size: 12.5px;
-        cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px;
+        padding: 0 11px; min-height: 40px; border-radius: 10px; font-weight: 700; font-size: 12px;
+        cursor: pointer; white-space: nowrap; flex-shrink: 0;
+        display: inline-flex; align-items: center; justify-content: center; gap: 5px;
         transition: background 150ms, border-color 150ms, transform 120ms;
       }
-      .ns-action-btn:hover { background: rgba(30, 41, 59, 0.92); border-color: #60a5fa; }
-      .ns-action-btn.active { background: rgba(56, 189, 248, 0.22); border-color: #38bdf8; color: #fff; box-shadow: 0 0 18px rgba(56,189,248,0.22); }
+      .ns-action-btn:hover { background: rgba(30, 41, 59, 0.95); border-color: #60a5fa; }
+      .ns-action-btn.active { background: rgba(56, 189, 248, 0.22); border-color: #38bdf8; color: #fff; box-shadow: 0 0 16px rgba(56,189,248,0.22); }
       .ns-action-btn.close:hover { background: rgba(239, 68, 68, 0.24); border-color: #f87171; }
       .ns-bug-count {
-        background: rgba(239, 68, 68, 0.88); color: #fff;
+        background: rgba(239, 68, 68, 0.92); color: #fff;
         font-size: 10.5px; font-weight: 800; padding: 1px 6px; border-radius: 999px;
       }
       .ns-bug-count.clean { background: rgba(34, 197, 94, 0.28); color: #86efac; }
+      @media (max-width: 560px) {
+        .ns-topbar { flex-wrap: wrap; gap: 6px; padding: 8px 10px; min-height: auto; }
+        .ns-brand-wrap { flex: 1 1 100%; gap: 6px; }
+        .ns-brand-sub { display: none; }
+        .ns-top-actions { width: 100%; justify-content: space-between; gap: 5px; overflow-x: auto; }
+        .ns-action-btn { flex: 1 1 auto; padding: 0 8px; font-size: 11px; min-height: 36px; }
+        .ns-brand { font-size: 13px; letter-spacing: 0.02em; }
+      }
 
       /* Split Workspace: Chat + Collapsible Compact Right Drawer */
       .ns-workspace {
@@ -204,6 +273,12 @@
         flex: 1; overflow-y: auto; padding: 20px 18px 24px;
         display: flex; flex-direction: column; gap: 14px;
         max-width: 900px; width: 100%; margin: 0 auto; box-sizing: border-box;
+        scroll-behavior: auto; overflow-anchor: none;
+      }
+      .ns-alert-pill {
+        margin-top: 8px; padding: 7px 10px; border-radius: 9px;
+        background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(251, 191, 36, 0.34);
+        color: #fde68a; font-size: 11.8px; line-height: 1.42;
       }
       .ns-welcome {
         margin: auto; text-align: center; max-width: 520px; padding: 28px 20px;
@@ -219,13 +294,27 @@
       }
       .ns-chip-btn:hover { border-color: #38bdf8; color: #fff; }
 
-      .ns-msg { display: flex; flex-direction: column; gap: 4px; max-width: 88%; }
+      .ns-msg {
+        display: flex; flex-direction: column; gap: 4px; max-width: 88%;
+        animation: nsMsgSlideIn 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
+      }
+      @keyframes nsMsgSlideIn {
+        from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.99); }
+        to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+      }
       .ns-msg.user { align-self: flex-end; }
       .ns-msg.assistant { align-self: flex-start; max-width: 92%; }
+      .ns-action-btn, .ns-mini-btn, .ns-chip-btn, .ns-send-btn, .ns-attach-btn {
+        transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), opacity 140ms ease, background 150ms ease, border-color 150ms ease;
+      }
+      .ns-action-btn:active, .ns-mini-btn:active, .ns-chip-btn:active, .ns-send-btn:active, .ns-attach-btn:active {
+        transform: scale(0.96);
+      }
       .ns-bubble {
         padding: 12px 15px; border-radius: 14px; font-size: 13.8px; line-height: 1.56;
-        white-space: pre-wrap; word-break: break-word;
+        white-space: normal; word-break: break-word;
       }
+      .ns-msg-text { white-space: pre-wrap; word-break: break-word; }
       .ns-msg.user .ns-bubble {
         background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff;
         border-bottom-right-radius: 4px; box-shadow: 0 6px 20px rgba(37, 99, 235, 0.28);
@@ -237,73 +326,158 @@
       }
       .ns-meta-tag { font-size: 11px; color: #64748b; padding: 0 4px; }
 
-      /* Inline Claude Code-style Live Thought Box */
+      /* Compact Graphical Telemetry Thinking HUD Card */
       .ns-thought-box {
-        margin-bottom: 8px; border-radius: 10px;
-        background: rgba(6, 12, 24, 0.9); border: 1px solid rgba(56, 189, 248, 0.26);
+        margin-bottom: 8px; border-radius: 11px; white-space: normal;
+        background: linear-gradient(155deg, rgba(7, 19, 38, 0.95) 0%, rgba(11, 17, 34, 0.97) 100%);
+        border: 1px solid rgba(56, 189, 248, 0.34);
+        box-shadow: 0 5px 18px rgba(2, 10, 28, 0.45), inset 0 1px 0 rgba(255,255,255,0.07);
         overflow: hidden;
       }
       .ns-thought-summary {
-        display: flex; align-items: center; justify-content: space-between; gap: 8px;
-        padding: 7px 11px; font-size: 11.5px; font-weight: 700; color: #7dd3fc;
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px;
+        padding: 7px 10px; font-size: 11.5px; font-weight: 700; color: #bae6fd;
         cursor: pointer; list-style: none;
       }
-      .ns-thought-log {
-        padding: 0 11px 9px; font-size: 11.5px; color: #94a3b8;
-        font-family: "JetBrains Mono", ui-monospace, monospace; line-height: 1.5;
+      .ns-thought-summary::-webkit-details-marker { display: none; }
+      .ns-thought-head-left { display: flex; align-items: center; gap: 7px; min-width: 96px; flex: 1 1 auto; }
+      .ns-radar-orb {
+        position: relative; width: 17px; height: 17px; flex-shrink: 0;
+        border-radius: 999px; border: 1.5px solid rgba(56, 189, 248, 0.7);
+        display: grid; place-items: center;
+        background: radial-gradient(circle, rgba(56, 189, 248, 0.35), transparent 72%);
       }
-      .ns-thought-line.rewind { color: #fbbf24; }
+      .ns-radar-orb::before {
+        content: ""; width: 6px; height: 6px; border-radius: 999px; background: #38bdf8;
+        box-shadow: 0 0 8px #38bdf8;
+      }
+      .ns-thought-box.is-live .ns-radar-orb::after {
+        content: ""; position: absolute; inset: -4px; border-radius: 999px;
+        border: 1.5px solid rgba(56, 189, 248, 0.6);
+        animation: nsRadarPulse 1.3s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+      }
+      @keyframes nsRadarPulse {
+        0% { transform: scale(0.7); opacity: 0.9; }
+        100% { transform: scale(1.5); opacity: 0; }
+      }
+      .ns-thought-head-right {
+        display: flex; align-items: center; gap: 5px; flex-shrink: 0;
+      }
+      .ns-tele-pill {
+        font-family: "JetBrains Mono", ui-monospace, monospace;
+        font-size: 10px; font-weight: 700; color: #7dd3fc;
+        background: rgba(14, 165, 233, 0.14); border: 1px solid rgba(56, 189, 248, 0.28);
+        border-radius: 6px; padding: 1px 5px; font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .ns-tele-pill.tok { color: #a7f3d0; background: rgba(16, 185, 129, 0.14); border-color: rgba(52, 211, 153, 0.3); }
+      .ns-tele-pill.mdl { color: #ddd6fe; background: rgba(139, 92, 246, 0.14); border-color: rgba(167, 139, 250, 0.28); }
+      .ns-tele-hud {
+        display: grid; grid-template-columns: 1fr 78px; align-items: center; gap: 8px;
+        padding: 0 10px 6px;
+      }
+      .ns-stage-strip {
+        display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+      }
+      .ns-stage-seg {
+        display: flex; flex-direction: column; gap: 3px; font-size: 9.5px; color: #64748b; font-weight: 700;
+      }
+      .ns-stage-seg .bar {
+        height: 3.5px; border-radius: 999px; background: rgba(30, 41, 59, 0.95); overflow: hidden;
+      }
+      .ns-stage-seg .bar > i {
+        display: block; height: 100%; width: 0%; border-radius: 999px;
+        background: linear-gradient(90deg, #0ea5e9, #38bdf8);
+        transition: width 240ms ease;
+      }
+      .ns-stage-seg.active { color: #7dd3fc; }
+      .ns-stage-seg.active .bar > i { width: 72%; background: linear-gradient(90deg, #38bdf8, #a78bfa); }
+      .ns-stage-seg.done { color: #86efac; }
+      .ns-stage-seg.done .bar > i { width: 100%; background: linear-gradient(90deg, #22c55e, #34d399); }
+      .ns-spark-svg {
+        width: 78px; height: 22px; display: block;
+        background: rgba(6, 12, 24, 0.72); border: 1px solid rgba(56, 189, 248, 0.18); border-radius: 6px;
+      }
       .ns-video-bar {
-        height: 6px; border-radius: 999px; background: rgba(30, 41, 59, 0.9);
-        overflow: hidden; margin: 6px 11px 8px;
+        height: 4px; border-radius: 999px; background: rgba(30, 41, 59, 0.9);
+        overflow: hidden; margin: 0 10px 6px;
       }
       .ns-video-bar-fill {
-        height: 100%; background: linear-gradient(90deg, #38bdf8, #a78bfa, #34d399);
+        height: 100%; border-radius: 999px;
+        background: linear-gradient(90deg, #0ea5e9, #38bdf8, #a78bfa, #34d399);
         transition: width 260ms ease;
+      }
+      .ns-thought-trace { border-top: 1px solid rgba(56, 189, 248, 0.14); }
+      .ns-thought-trace > summary {
+        list-style: none; cursor: pointer; padding: 4px 10px; font-size: 10.5px; font-weight: 700;
+        color: #7dd3fc; display: flex; align-items: center; justify-content: space-between;
+      }
+      .ns-thought-trace > summary::-webkit-details-marker { display: none; }
+      .ns-thought-log {
+        padding: 2px 10px 8px; font-size: 11px; color: #cbd5e1;
+        display: flex; flex-direction: column; gap: 3px;
+        max-height: 112px; overflow-y: auto;
+      }
+      .ns-thought-line {
+        display: flex; align-items: flex-start; gap: 6px; line-height: 1.35;
+        font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 10.5px; color: #94a3b8;
+      }
+      .ns-thought-line.rewind { color: #fbbf24; }
+      .ns-thought-line.done { color: #86efac; }
+      .ns-thought-actions {
+        display: flex; gap: 8px; padding: 0 10px 8px;
       }
 
       .ns-plan-card {
-        margin-top: 8px; padding: 11px 13px; border-radius: 10px;
+        margin-top: 8px; padding: 10px 12px; border-radius: 10px; white-space: normal;
         background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(167, 139, 250, 0.3);
       }
       .ns-plan-card ul { margin: 6px 0; padding-left: 18px; font-size: 12.5px; color: #cbd5e1; }
       .ns-plan-actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 
-      /* Chat Composer */
+      /* Stacked 2-Line Ergonomic Chat Composer (Zero Mobile Crush) */
       .ns-composer-shell {
-        padding: 12px 16px 16px;
-        background: rgba(6, 10, 20, 0.78);
-        border-top: 1px solid rgba(148, 163, 184, 0.14);
-        backdrop-filter: blur(16px);
+        padding: 10px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+        background: rgba(6, 10, 20, 0.88);
+        border-top: 1px solid rgba(148, 163, 184, 0.16);
+        backdrop-filter: blur(18px);
       }
       .ns-composer {
         max-width: 900px; margin: 0 auto;
-        display: flex; align-items: flex-end; gap: 8px;
-        background: rgba(15, 23, 42, 0.92);
+        display: flex; flex-direction: column; gap: 8px;
+        background: rgba(15, 23, 42, 0.94);
         border: 1px solid rgba(148, 163, 184, 0.28);
-        border-radius: 14px; padding: 8px 10px;
+        border-radius: 16px; padding: 10px 12px;
       }
-      .ns-composer:focus-within { border-color: #38bdf8; box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.14); }
-      .ns-attach-btn {
-        background: rgba(30, 41, 59, 0.85); color: #cbd5e1;
-        border: 1px solid rgba(148, 163, 184, 0.24);
-        border-radius: 10px; padding: 9px 11px; font-size: 13px; font-weight: 700;
-        cursor: pointer; white-space: nowrap; flex-shrink: 0;
-      }
-      .ns-attach-btn:hover { border-color: #38bdf8; color: #fff; }
+      .ns-composer:focus-within { border-color: #38bdf8; box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16); }
       .ns-input {
-        flex: 1; min-width: 0; resize: none; border: none; outline: none; background: transparent;
-        color: #f8fafc; font-size: 14px; line-height: 1.45; max-height: 160px; padding: 7px 4px;
+        width: 100%; min-width: 0; box-sizing: border-box;
+        resize: none; border: none; outline: none; background: transparent;
+        color: #f8fafc; font-size: 15px; line-height: 1.48;
+        min-height: 44px; max-height: 168px; padding: 2px 2px;
         font-family: inherit;
       }
+      .ns-composer-toolbar {
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      }
+      .ns-composer-tools-left { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+      .ns-attach-btn {
+        background: rgba(30, 41, 59, 0.9); color: #e2e8f0;
+        border: 1px solid rgba(148, 163, 184, 0.24);
+        border-radius: 10px; padding: 0 12px; min-height: 40px; font-size: 12.5px; font-weight: 700;
+        cursor: pointer; white-space: nowrap; flex-shrink: 0;
+        display: inline-flex; align-items: center; justify-content: center;
+      }
+      .ns-attach-btn:hover { border-color: #38bdf8; color: #fff; }
       .ns-send-btn {
         background: linear-gradient(135deg, #0ea5e9, #2563eb); color: #fff;
-        border: none; border-radius: 10px; padding: 10px 16px; font-weight: 800; font-size: 13px;
-        cursor: pointer; flex-shrink: 0;
+        border: none; border-radius: 10px; padding: 0 18px; min-height: 40px;
+        font-weight: 800; font-size: 13px; cursor: pointer; flex-shrink: 0; white-space: nowrap;
       }
-      .ns-send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+      .ns-send-btn.cancel { background: rgba(239, 68, 68, 0.85); }
+      .ns-send-btn:disabled { opacity: 0.55; cursor: not-allowed; }
       .ns-composer-hint {
-        max-width: 900px; margin: 6px auto 0; display: flex; justify-content: space-between;
+        max-width: 900px; margin: 6px auto 0; display: flex; justify-content: space-between; gap: 8px;
         font-size: 11px; color: #64748b; padding: 0 4px;
       }
 
@@ -348,31 +522,59 @@
       .ns-mstat b { display: block; font-size: 14px; color: #fff; font-variant-numeric: tabular-nums; }
       .ns-mstat span { font-size: 9.5px; color: #94a3b8; }
 
-      .ns-bug-list { display: flex; flex-direction: column; gap: 7px; max-height: 310px; overflow-y: auto; margin-top: 8px; }
+      .ns-bug-list { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; margin-top: 8px; }
       .ns-bug-item {
-        background: rgba(7, 12, 24, 0.92); border: 1px solid rgba(148, 163, 184, 0.16);
-        border-radius: 10px; padding: 9px;
+        background: rgba(7, 12, 24, 0.94); border: 1px solid rgba(148, 163, 184, 0.2);
+        border-radius: 10px; padding: 10px;
+        transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), opacity 160ms ease;
       }
-      .ns-bug-item.critical { border-color: rgba(239, 68, 68, 0.55); }
-      .ns-bug-item.high { border-color: rgba(249, 115, 22, 0.45); }
-      .ns-bug-item.resolved { opacity: 0.55; }
-      .ns-bug-title { font-size: 12px; font-weight: 800; color: #f1f5f9; margin-bottom: 3px; }
-      .ns-bug-ev { font-size: 10.5px; color: #94a3b8; line-height: 1.4; margin-bottom: 6px; word-break: break-word; }
+      .ns-bug-item.critical { border-color: rgba(239, 68, 68, 0.6); }
+      .ns-bug-item.high { border-color: rgba(249, 115, 22, 0.5); }
+      .ns-bug-item.resolved { opacity: 0.58; }
+      .ns-bug-title { font-size: 12.5px; font-weight: 800; color: #f8fafc; margin-bottom: 4px; line-height: 1.35; }
+      .ns-bug-ev { font-size: 11.5px; color: #cbd5e1; line-height: 1.45; margin-bottom: 7px; word-break: break-word; }
       .ns-bug-tags { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 6px; }
-      .ns-tag { font-size: 9.5px; font-weight: 800; padding: 2px 6px; border-radius: 999px; background: rgba(51,65,85,0.75); color: #e2e8f0; text-transform: uppercase; }
-      .ns-tag.sec { background: rgba(220,38,38,0.32); color: #fca5a5; }
-      .ns-tag.api { background: rgba(234,88,12,0.3); color: #fdba74; }
-      .ns-tag.ok { background: rgba(22,163,74,0.3); color: #86efac; }
+      .ns-tag { font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 6px; background: rgba(51,65,85,0.8); color: #e2e8f0; text-transform: uppercase; letter-spacing: 0.03em; }
+      .ns-tag.sec { background: rgba(220,38,38,0.34); color: #fecaca; }
+      .ns-tag.api { background: rgba(234,88,12,0.32); color: #fed7aa; }
+      .ns-tag.ok { background: rgba(22,163,74,0.32); color: #bbf7d0; }
       .ns-mini-btn {
-        background: rgba(30, 41, 59, 0.9); color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.24);
-        border-radius: 7px; padding: 5px 9px; font-size: 11px; font-weight: 700; cursor: pointer;
+        background: rgba(30, 41, 59, 0.92); color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.28);
+        border-radius: 8px; padding: 6px 10px; min-height: 32px; font-size: 11.5px; font-weight: 700; cursor: pointer;
       }
       .ns-mini-btn.primary { background: #2563eb; border-color: #60a5fa; color: #fff; }
       .ns-mini-btn.green { background: #16a34a; border-color: #4ade80; color: #fff; }
+      .ns-mini-btn:disabled { opacity: 0.55; cursor: wait; }
       .ns-mini-input {
         flex: 1; min-width: 0; background: rgba(6,10,20,0.9); color: #f8fafc;
-        border: 1px solid rgba(148,163,184,0.24); border-radius: 7px; padding: 6px 8px; font-size: 11.5px;
+        border: 1px solid rgba(148,163,184,0.24); border-radius: 7px; padding: 6px 8px; font-size: 12px;
       }
+      .ns-charts-row {
+        display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; align-items: center;
+      }
+      .ns-chart-box {
+        background: rgba(6, 11, 22, 0.85); border: 1px solid rgba(56, 189, 248, 0.2);
+        border-radius: 10px; padding: 6px; text-align: center;
+      }
+      .ns-chart-label { font-size: 10px; font-weight: 700; color: #7dd3fc; margin-bottom: 2px; letter-spacing: 0.04em; text-transform: uppercase; }
+      .ns-model-ribbon {
+        display: flex; align-items: center; justify-content: space-between; gap: 6px;
+        background: rgba(14, 165, 233, 0.12); border: 1px solid rgba(56, 189, 248, 0.28);
+        border-radius: 9px; padding: 6px 9px; margin-top: 6px; font-size: 11px; color: #bae6fd;
+        font-family: "JetBrains Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums;
+      }
+      .ns-exec-step-row { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 2px 0; color: #cbd5e1; }
+      .ns-exec-step-row.done { color: #86efac; }
+      .ns-releases-view {
+        flex: 1; min-height: 0; overflow-y: auto;
+        padding: 24px 20px 44px;
+        background: #060910;
+      }
+      .ns-releases-bar {
+        max-width: 1040px; margin: 0 auto 18px;
+        display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      }
+      .ns-blender-mount { width: 100%; max-width: 680px; margin-top: 8px; }
       @media (max-width: 780px) {
         .ns-drawer { position: fixed; top: 58px; right: 0; bottom: 0; z-index: 6; box-shadow: -12px 0 40px rgba(0,0,0,0.65); }
       }
@@ -476,6 +678,34 @@
     ctx.closePath();
   }
 
+  function getCachedHaloSprite(hue) {
+    const key = `halo_${hue}`;
+    if (ui.cellSpriteCache.has(key)) return ui.cellSpriteCache.get(key);
+    if (typeof document === 'undefined') return null;
+    const sz = 128;
+    const off = document.createElement('canvas');
+    off.width = sz;
+    off.height = sz;
+    const octx = off.getContext('2d');
+    if (!octx) return null;
+    const c = sz * 0.5;
+    const halo = octx.createRadialGradient(c, c, c * 0.14, c, c, c);
+    halo.addColorStop(0, `hsla(${hue}, 88%, 64%, 0.22)`);
+    halo.addColorStop(0.55, `hsla(${hue}, 82%, 52%, 0.08)`);
+    halo.addColorStop(1, `hsla(${hue}, 86%, 45%, 0)`);
+    octx.fillStyle = halo;
+    octx.beginPath();
+    octx.arc(c, c, c, 0, Math.PI * 2);
+    octx.fill();
+    ui.cellSpriteCache.set(key, off);
+    return off;
+  }
+
+  function spawnBgRipple(nx, ny, color = 'rgba(56, 189, 248, 0.85)') {
+    ui.bgRipples.push({ x: nx, y: ny, r: 6, maxR: 130, alpha: 0.75, color });
+    if (ui.bgRipples.length > 10) ui.bgRipples.shift();
+  }
+
   function drawBgCanvas(canvas, t, dt) {
     if (!canvas) return;
     const dpr = Math.min(2, root.devicePixelRatio || 1);
@@ -491,15 +721,25 @@
     ctx.clearRect(0, 0, w, h);
 
     const frameScale = Math.max(0.5, Math.min(2.2, dt / 16.666));
-    if (ui.cellPulse > 0.004) ui.cellPulse *= Math.pow(0.96, frameScale);
+    if (ui.cellPulse > 0.004) ui.cellPulse *= Math.pow(0.95, frameScale);
     else ui.cellPulse = 0;
 
-    // 1. Synaptic filaments linking nearby organic cells
-    const maxDist = Math.min(260, Math.max(150, w * 0.22));
+    // 1. Synaptic filaments linking nearby organic cells (zero per-frame gradient allocations)
+    const maxDist = Math.min(250, Math.max(145, w * 0.21));
     const maxDistSq = maxDist * maxDist;
     ctx.lineWidth = 1;
     for (let i = 0; i < ui.cells.length; i += 1) {
       const a = ui.cells[i];
+      if (ui.pointer) {
+        const pdx = a.x * w - ui.pointer.x;
+        const pdy = a.y * h - ui.pointer.y;
+        const pd = Math.hypot(pdx, pdy);
+        if (pd > 1 && pd < 150) {
+          const force = (1 - pd / 150) * 0.00022 * frameScale;
+          a.x += (pdx / pd) * force;
+          a.y += (pdy / pd) * force;
+        }
+      }
       a.x = (a.x + a.vx * frameScale + 1) % 1;
       a.y = (a.y + a.vy * frameScale + 1) % 1;
       const ax = a.x * w;
@@ -513,97 +753,91 @@
         const dSq = dx * dx + dy * dy;
         if (dSq > maxDistSq) continue;
         const dist = Math.sqrt(dSq);
-        const strength = (1 - dist / maxDist) * (0.16 + ui.cellPulse * 0.2);
-        const grad = ctx.createLinearGradient(ax, ay, bx, by);
-        grad.addColorStop(0, `hsla(${a.hue}, 88%, 68%, ${strength.toFixed(3)})`);
-        grad.addColorStop(1, `hsla(${b.hue}, 88%, 68%, ${strength.toFixed(3)})`);
-        ctx.strokeStyle = grad;
+        const strength = (1 - dist / maxDist) * (0.18 + ui.cellPulse * 0.22);
+        ctx.strokeStyle = `hsla(${a.hue}, 88%, 68%, ${strength.toFixed(3)})`;
         ctx.beginPath();
         ctx.moveTo(ax, ay);
-        const mx = (ax + bx) * 0.5 + Math.sin(t * 0.0008 + i + j) * 14;
-        const my = (ay + by) * 0.5 + Math.cos(t * 0.0007 + i - j) * 14;
+        const mx = (ax + bx) * 0.5 + Math.sin(t * 0.0009 + i + j) * 14;
+        const my = (ay + by) * 0.5 + Math.cos(t * 0.0008 + i - j) * 14;
         ctx.quadraticCurveTo(mx, my, bx, by);
         ctx.stroke();
 
-        // Occasional travelling impulse spark along filament
-        const pulseT = ((t * 0.00028 + i * 0.17 + j * 0.31) % 1);
+        const pulseT = ((t * 0.00032 + i * 0.17 + j * 0.31) % 1);
         const inv = 1 - pulseT;
         const sx = inv * inv * ax + 2 * inv * pulseT * mx + pulseT * pulseT * bx;
         const sy = inv * inv * ay + 2 * inv * pulseT * my + pulseT * pulseT * by;
-        ctx.fillStyle = `hsla(${a.hue}, 95%, 82%, ${(strength * 1.45).toFixed(3)})`;
+        ctx.fillStyle = `hsla(${a.hue}, 95%, 82%, ${(strength * 1.5).toFixed(3)})`;
         ctx.beginPath();
-        ctx.arc(sx, sy, 1.4 + ui.cellPulse * 0.8, 0, Math.PI * 2);
+        ctx.arc(sx, sy, 1.5 + ui.cellPulse * 0.8, 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
-    // 2. Organic bioluminescent cells (double-layer membrane, cytoplasm, nucleus & organelles)
+    // 2. Organic bioluminescent cells using cached halo sprites for silky 60fps
     for (const c of ui.cells) {
       const px = c.x * w;
       const py = c.y * h;
-      const breath = 0.94 + Math.sin(t * 0.00125 + c.phase) * 0.06 + ui.cellPulse * 0.14;
+      const touchDist = ui.pointer ? Math.hypot(px - ui.pointer.x, py - ui.pointer.y) : 999;
+      const touchBoost = touchDist < 120 ? (1 - touchDist / 120) * 0.22 : 0;
+      const breath = 0.94 + Math.sin(t * 0.00135 + c.phase) * 0.06 + ui.cellPulse * 0.14 + touchBoost;
       const baseR = c.r * breath;
 
-      // Outer ambient halo
-      const halo = ctx.createRadialGradient(px, py, baseR * 0.25, px, py, baseR * 1.42);
-      halo.addColorStop(0, `hsla(${c.hue}, 86%, 60%, ${(0.09 + ui.cellPulse * 0.08).toFixed(3)})`);
-      halo.addColorStop(1, `hsla(${c.hue}, 86%, 45%, 0)`);
-      ctx.fillStyle = halo;
-      ctx.beginPath();
-      ctx.arc(px, py, baseR * 1.42, 0, Math.PI * 2);
-      ctx.fill();
+      const haloSprite = getCachedHaloSprite(c.hue);
+      if (haloSprite) {
+        const hs = baseR * 2.85;
+        ctx.globalAlpha = 0.65 + ui.cellPulse * 0.35 + touchBoost;
+        ctx.drawImage(haloSprite, px - hs * 0.5, py - hs * 0.5, hs, hs);
+        ctx.globalAlpha = 1;
+      }
 
-      // Translucent cytoplasm body
       traceOrganicMembrane(ctx, px, py, baseR, t, c, 1);
-      const cyto = ctx.createRadialGradient(
-        px - baseR * 0.24,
-        py - baseR * 0.26,
-        baseR * 0.05,
-        px,
-        py,
-        baseR * 1.05
-      );
-      cyto.addColorStop(0, `hsla(${c.hue}, 90%, 74%, ${(0.12 + ui.cellPulse * 0.08).toFixed(3)})`);
-      cyto.addColorStop(0.55, `hsla(${c.hue}, 78%, 48%, 0.065)`);
-      cyto.addColorStop(1, `hsla(${c.hue}, 85%, 64%, 0.14)`);
-      ctx.fillStyle = cyto;
+      ctx.fillStyle = `hsla(${c.hue}, 82%, 56%, ${(0.095 + ui.cellPulse * 0.07 + touchBoost * 0.2).toFixed(3)})`;
       ctx.fill();
-
-      // Outer lipid bilayer rim
-      ctx.strokeStyle = `hsla(${c.hue}, 92%, 78%, ${(0.22 + ui.cellPulse * 0.2).toFixed(3)})`;
+      ctx.strokeStyle = `hsla(${c.hue}, 92%, 78%, ${(0.24 + ui.cellPulse * 0.2 + touchBoost * 0.4).toFixed(3)})`;
       ctx.lineWidth = 1.15;
       ctx.stroke();
 
-      // Inner membrane contour
-      traceOrganicMembrane(ctx, px, py, baseR, t + 450, c, 0.87);
-      ctx.strokeStyle = `hsla(${c.hue}, 90%, 82%, 0.09)`;
+      traceOrganicMembrane(ctx, px, py, baseR, t + 450, c, 0.86);
+      ctx.strokeStyle = `hsla(${c.hue}, 90%, 82%, 0.1)`;
       ctx.lineWidth = 0.8;
       ctx.stroke();
 
-      // Floating internal organelles
       for (const org of c.organelles) {
         const ang = org.angle + t * org.speed;
         const ox = px + Math.cos(ang) * baseR * org.orbit;
         const oy = py + Math.sin(ang * 1.05) * baseR * org.orbit * 0.86;
         const or = Math.max(2, baseR * org.size);
-        ctx.fillStyle = `hsla(${(c.hue + 28) % 360}, 90%, 76%, 0.24)`;
+        ctx.fillStyle = `hsla(${(c.hue + 28) % 360}, 90%, 76%, 0.26)`;
         ctx.beginPath();
         ctx.arc(ox, oy, or, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Bioluminescent nucleus
       const nx = px + Math.sin(t * 0.0009 + c.phase) * baseR * 0.08;
       const ny = py + Math.cos(t * 0.0008 + c.phase) * baseR * 0.08;
       const nr = Math.max(5, baseR * 0.24);
-      const nucGrad = ctx.createRadialGradient(nx - nr * 0.28, ny - nr * 0.28, 0.5, nx, ny, nr);
-      nucGrad.addColorStop(0, `hsla(${c.hue}, 100%, 92%, ${(0.42 + ui.cellPulse * 0.22).toFixed(3)})`);
-      nucGrad.addColorStop(0.55, `hsla(${c.hue}, 90%, 66%, 0.24)`);
-      nucGrad.addColorStop(1, `hsla(${c.hue}, 85%, 45%, 0.02)`);
-      ctx.fillStyle = nucGrad;
+      ctx.fillStyle = `hsla(${c.hue}, 95%, 74%, ${(0.34 + ui.cellPulse * 0.22 + touchBoost * 0.3).toFixed(3)})`;
       ctx.beginPath();
       ctx.arc(nx, ny, nr, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Touch ripples
+    for (let i = ui.bgRipples.length - 1; i >= 0; i -= 1) {
+      const rp = ui.bgRipples[i];
+      rp.r += 3.8 * frameScale;
+      rp.alpha *= Math.pow(0.94, frameScale);
+      if (rp.r >= rp.maxR || rp.alpha <= 0.02) {
+        ui.bgRipples.splice(i, 1);
+        continue;
+      }
+      ctx.strokeStyle = rp.color;
+      ctx.globalAlpha = rp.alpha;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
     }
 
     // 3. Ambient bio-particles & VFX learning bursts
@@ -855,21 +1089,83 @@
     </svg>`;
   }
 
+  function buildSkillRadarSvg() {
+    const cx = 64;
+    const cy = 60;
+    const maxR = 40;
+    const axes = SKILL_ORDER;
+    const ringPolys = [0.35, 0.68, 1.0].map((s) => {
+      const pts = axes.map((_, i) => {
+        const a = -Math.PI / 2 + (i * Math.PI * 2) / axes.length;
+        return `${(cx + Math.cos(a) * maxR * s).toFixed(1)},${(cy + Math.sin(a) * maxR * s).toFixed(1)}`;
+      }).join(' ');
+      return `<polygon points="${pts}" fill="none" stroke="rgba(148,163,184,0.2)" stroke-width="0.8" />`;
+    }).join('');
+    const axisLines = axes.map((k, i) => {
+      const a = -Math.PI / 2 + (i * Math.PI * 2) / axes.length;
+      const x2 = (cx + Math.cos(a) * maxR).toFixed(1);
+      const y2 = (cy + Math.sin(a) * maxR).toFixed(1);
+      const lx = (cx + Math.cos(a) * (maxR + 11)).toFixed(1);
+      const ly = (cy + Math.sin(a) * (maxR + 11)).toFixed(1);
+      return `<line x1="${cx}" y1="${cy}" x2="${x2}" y2="${y2}" stroke="rgba(148,163,184,0.18)" stroke-width="0.7" />
+        <text x="${lx}" y="${ly}" text-anchor="middle" dominant-baseline="middle" fill="#94a3b8" font-size="6.8" font-weight="700" font-family="monospace">${esc(SKILL_COLORS[k].label.slice(0, 4))}</text>`;
+    }).join('');
+    const valPts = axes.map((k, i) => {
+      const v = Math.max(8, Math.min(100, Number(ui.profile.skills?.[k]?.value) || 0));
+      const r = (v / 100) * maxR;
+      const a = -Math.PI / 2 + (i * Math.PI * 2) / axes.length;
+      return `${(cx + Math.cos(a) * r).toFixed(1)},${(cy + Math.sin(a) * r).toFixed(1)}`;
+    }).join(' ');
+    return `<svg viewBox="0 0 128 120" style="width:100%;height:106px;display:block;">
+      ${ringPolys}
+      ${axisLines}
+      <polygon points="${valPts}" fill="rgba(56,189,248,0.24)" stroke="#38bdf8" stroke-width="1.6" stroke-linejoin="round" />
+    </svg>`;
+  }
+
+  function buildTrainingCurveSvg() {
+    const hist = Array.isArray(ui.neuralModel?.trainingHistory) && ui.neuralModel.trainingHistory.length
+      ? ui.neuralModel.trainingHistory
+      : [{ epoch: 0, accuracy: 54, loss: 0.68 }];
+    const pts = hist.length === 1 ? [hist[0], hist[0]] : hist;
+    const accCoords = pts.map((p, i) => {
+      const x = 6 + (i / (pts.length - 1)) * 116;
+      const y = 78 - ((Math.max(20, Math.min(100, Number(p.accuracy) || 54)) - 20) / 80) * 64;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(' ');
+    const lossCoords = pts.map((p, i) => {
+      const x = 6 + (i / (pts.length - 1)) * 116;
+      const y = 78 - Math.min(1, Math.max(0.02, Number(p.loss) || 0.68)) * 58;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(' ');
+    return `<svg viewBox="0 0 128 92" style="width:100%;height:96px;display:block;">
+      <line x1="6" y1="78" x2="122" y2="78" stroke="rgba(148,163,184,0.22)" stroke-width="0.9" />
+      <polyline fill="none" stroke="#f59e0b" stroke-width="1.3" stroke-dasharray="3 2" points="${lossCoords}" />
+      <polyline fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${accCoords}" />
+      <text x="8" y="13" fill="#34d399" font-size="7.5" font-weight="700" font-family="monospace">PREC ${Number(ui.neuralModel?.accuracyPct || 54).toFixed(1)}%</text>
+      <text x="72" y="13" fill="#fbbf24" font-size="7.5" font-weight="700" font-family="monospace">LOSS ${Number(ui.neuralModel?.loss || 0.68).toFixed(2)}</text>
+    </svg>`;
+  }
+
   function renderDrawerHtml() {
     const ba = root.NerviyBugAgent?.getState?.() || {
       agentName: 'Agente de Bugs',
       reports: [],
-      lastSweepSummary: { totalChecked: 0, securityCount: 0, apiCount: 0, uiCount: 0, voiceCount: 0, openCount: 0 },
+      openUniqueCount: 0,
+      openOccurrenceCount: 0,
+      lastSweepSummary: { totalChecked: 0, securityCount: 0, apiCount: 0, uiCount: 0, voiceCount: 0, openCount: 0, openOccurrences: 0 },
     };
     const sum = ba.lastSweepSummary || {};
     const reports = Array.isArray(ba.reports) ? ba.reports : [];
     const openReports = reports.filter((r) => r.status !== 'resolved');
+    const openOcc = ba.openOccurrenceCount || openReports.reduce((acc, r) => acc + Math.max(1, Number(r.occurrences) || 1), 0);
+    const nm = ui.neuralModel || makeDefaultNeuralModel();
 
     return `
       <aside class="ns-drawer ${ui.drawerOpen ? '' : 'closed'}" id="nsDrawer" aria-label="Mini painel NEXUS SERVION">
         <div class="ns-dcard">
           <div class="ns-dhead">
-            <span class="ns-dkicker">INTELIGÊNCIA · GEN ${Number(ui.profile.generation) || 0}</span>
+            <span class="ns-dkicker">NERVIY CORE · GEN ${Number(ui.profile.generation) || 0}</span>
             <button class="ns-mini-btn" id="nsPauseBtn" type="button">${ui.profile.paused ? '▶ Retomar' : '⏸ Pausar'}</button>
           </div>
           <div class="ns-dintel-row">
@@ -877,6 +1173,20 @@
             <div class="ns-dpct">${(Number(ui.profile.percent) || 0).toFixed(1)}%</div>
           </div>
           <div class="ns-dsub">Meta: ${esc(ui.profile.nextMilestoneName || 'Aprendiz Inicial')} (${ui.profile.nextEvalTarget || 100} pts) · ${ui.profile.totalLessonsVerified || 0} lições</div>
+          <div class="ns-model-ribbon">
+            <span>Modelo: ${esc(nm.modelId)}</span>
+            <span>Época ${Number(nm.epoch) || 0} · ${Number(nm.accuracyPct || 54).toFixed(1)}%</span>
+          </div>
+          <div class="ns-charts-row">
+            <div class="ns-chart-box">
+              <div class="ns-chart-label">Radar 6 Eixos</div>
+              ${buildSkillRadarSvg()}
+            </div>
+            <div class="ns-chart-box">
+              <div class="ns-chart-label">Treino NERVIY</div>
+              ${buildTrainingCurveSvg()}
+            </div>
+          </div>
           ${buildMiniCurveSvg()}
           <div class="ns-mini-skills">
             ${SKILL_ORDER.map((k) => {
@@ -892,8 +1202,11 @@
 
         <div class="ns-dcard">
           <div class="ns-dhead">
-            <span class="ns-dkicker">AGENTE QA &amp; SEGURANÇA (${openReports.length})</span>
-            <button class="ns-mini-btn primary" id="nsDrawerSweepBtn" type="button">${ba.sweeping ? 'Varrendo…' : 'Varrer'}</button>
+            <span class="ns-dkicker">AGENTE QA (${openOcc} ocorr. · ${openReports.length} únicos)</span>
+            <div style="display:flex;gap:5px;">
+              ${openReports.length > 0 ? `<button class="ns-mini-btn green" id="nsFixAllBugsBtn" type="button">Corrigir Tudo</button>` : ''}
+              <button class="ns-mini-btn primary" id="nsDrawerSweepBtn" type="button">${ba.sweeping ? 'Varrendo…' : 'Varrer'}</button>
+            </div>
           </div>
           <div style="display:flex;gap:6px;margin-bottom:6px;">
             <input class="ns-mini-input" id="nsBugNameInput" type="text" value="${esc(ba.agentName)}" maxlength="48" placeholder="Nome do agente">
@@ -901,14 +1214,14 @@
           </div>
           <div class="ns-mini-stats">
             <div class="ns-mstat"><b>${sum.securityCount || 0}</b><span>Segur.</span></div>
-            <div class="ns-mstat"><b>${sum.apiCount || 0}</b><span>API</span></div>
+            <div class="ns-mstat"><b>${sum.apiCount || 0}</b><span>API/Log</span></div>
             <div class="ns-mstat"><b>${sum.voiceCount || 0}</b><span>Voz</span></div>
             <div class="ns-mstat"><b>${sum.uiCount || 0}</b><span>UI</span></div>
           </div>
           <div class="ns-bug-list">
             ${reports.length === 0
-              ? `<div style="font-size:11.5px;color:#64748b;padding:8px 0;">Nenhum bug detectado ainda. Clique em <b>Varrer</b> para auditar APIs, segurança, voz e interface.</div>`
-              : reports.slice(0, 30).map((r) => {
+              ? `<div style="font-size:11.5px;color:#64748b;padding:8px 0;">Nenhum bug detectado ainda. Clique em <b>Varrer</b> para auditar logs reais, APIs, segurança, voz e layout.</div>`
+              : reports.slice(0, 80).map((r) => {
                   const tagCls = r.status === 'resolved' ? 'ok' : (r.category === 'security' ? 'sec' : (r.category === 'api_error' || r.category === 'console' ? 'api' : ''));
                   return `<div class="ns-bug-item ${esc(r.severity)} ${r.status === 'resolved' ? 'resolved' : ''}">
                     <div class="ns-bug-title">${esc(r.title)}</div>
@@ -930,7 +1243,7 @@
         <div class="ns-dcard">
           <div class="ns-dhead">
             <span class="ns-dkicker">LIÇÕES VERIFICADAS</span>
-            <span style="font-size:10px;color:#64748b;" id="nsSaveBadge">${esc(ui.saveStatus)}</span>
+            <span style="font-size:10px;color:#64748b;" id="nsDrawerSaveBadge">${esc(ui.saveStatus)}</span>
           </div>
           ${ui.lessons.length === 0
             ? `<div style="font-size:11.5px;color:#64748b;">Nenhuma lição registrada ainda. Envie um vídeo ou foto no chat para começar.</div>`
@@ -955,34 +1268,108 @@
         </div>
       </div>`;
     }
-    return ui.chatMessages.map((m) => {
-      const thoughtHtml = Array.isArray(m.thoughtSteps) && m.thoughtSteps.length
-        ? `<details class="ns-thought-box" ${m.openTrace ? 'open' : ''}>
-            <summary class="ns-thought-summary">
-              <span>${esc(m.traceTitle || 'Pensamento em tempo real')}</span>
-              <span>${m.progressPct !== undefined ? `${m.progressPct}%` : ''}</span>
-            </summary>
-            ${m.progressPct !== undefined ? `<div class="ns-video-bar"><div class="ns-video-bar-fill" style="width:${Math.max(2, Math.min(100, m.progressPct))}%"></div></div>` : ''}
-            <div class="ns-thought-log">
-              ${m.thoughtSteps.map((s) => `<div class="ns-thought-line ${/retroced|voltando|revisando/i.test(s) ? 'rewind' : ''}">• ${esc(s)}</div>`).join('')}
-            </div>
-          </details>`
-        : '';
+    function buildSparkPoints(samples) {
+      const arr = Array.isArray(samples) && samples.length >= 2 ? samples : [25, 48, 34, 62, 54, 78, 66, 84];
+      return arr.map((v, i) => {
+        const x = (i / Math.max(1, arr.length - 1)) * 74 + 2;
+        const y = 20 - (Math.max(5, Math.min(100, Number(v) || 0)) / 100) * 16;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ');
+    }
 
-      const planHtml = m.plan
-        ? `<div class="ns-plan-card">
-            <div style="font-size:12px;font-weight:800;color:#c4b5fd;">Plano proposto · ${esc(m.plan.status || 'aguardando')}</div>
-            ${Array.isArray(m.plan.steps) ? `<ul>${m.plan.steps.map((st) => `<li>${esc(st)}</li>`).join('')}</ul>` : ''}
-            ${Array.isArray(m.plan.suggestions) && m.plan.suggestions.length ? `<div style="font-size:11.5px;color:#93c5fd;margin-top:4px;">Sugestões: ${m.plan.suggestions.map(esc).join(' · ')}</div>` : ''}
-            ${m.plan.status === 'pending' || !m.plan.status ? `<div class="ns-plan-actions">
-              <button class="ns-mini-btn green" type="button" data-plan-act="approved" data-plan-id="${esc(m.plan.id)}">Aprovar Plano</button>
-              <button class="ns-mini-btn" type="button" data-plan-act="adjust" data-plan-id="${esc(m.plan.id)}">Pedir Ajustes</button>
+    return ui.chatMessages.map((m) => {
+      const isLive = Boolean(m.isLive);
+      const pct = Math.max(4, Math.min(100, Number(m.progressPct ?? (isLive ? 25 : 100))));
+      const stageStates = [
+        pct >= 45 ? 'done' : (isLive ? 'active' : 'done'),
+        pct >= 88 ? 'done' : (pct >= 40 ? 'active' : ''),
+        pct >= 100 && !isLive ? 'done' : (pct >= 75 ? 'active' : ''),
+      ];
+      const mMetrics = m.metrics || null;
+      const latBadge = isLive
+        ? `${((Date.now() - (ui.thinkingStartedAt || Date.now())) / 1000).toFixed(1)}s`
+        : (mMetrics?.latencyMs ? (mMetrics.latencyMs >= 1000 ? `${(mMetrics.latencyMs / 1000).toFixed(1)}s` : `${mMetrics.latencyMs}ms`) : (m.elapsedLabel || (m.progressPct !== undefined ? `${m.progressPct}%` : '✓')));
+      const tokCount = Number(mMetrics?.totalTokens || 0);
+      const shortModel = mMetrics?.model ? String(mMetrics.model).replace(/^gemini-/, '').slice(0, 14) : '';
+
+      const isCasualChat = m.kind === 'chat' && !isLive && !m.plan && (!Array.isArray(m.thoughtSteps) || m.thoughtSteps.length === 0);
+      const thoughtHtml = (!isCasualChat && Array.isArray(m.thoughtSteps) && m.thoughtSteps.length)
+        ? `<div class="ns-thought-box ${isLive ? 'is-live' : ''}">
+            <div class="ns-thought-summary">
+              <span class="ns-thought-head-left">
+                <span class="ns-radar-orb" aria-hidden="true"></span>
+                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(m.traceTitle || 'Telemetria NERVIY')}</span>
+              </span>
+              <span class="ns-thought-head-right">
+                ${shortModel ? `<span class="ns-tele-pill mdl">${esc(shortModel)}</span>` : ''}
+                ${tokCount > 0 ? `<span class="ns-tele-pill tok">${tokCount} tok</span>` : ''}
+                <span class="ns-tele-pill" ${isLive ? 'id="nsLiveElapsed"' : ''}>${esc(latBadge)}</span>
+              </span>
+            </div>
+            <div class="ns-tele-hud">
+              <div class="ns-stage-strip">
+                <div class="ns-stage-seg ${stageStates[0]}"><span>1. Logs</span><span class="bar"><i></i></span></div>
+                <div class="ns-stage-seg ${stageStates[1]}"><span>2. IA Core</span><span class="bar"><i></i></span></div>
+                <div class="ns-stage-seg ${stageStates[2]}"><span>3. Plano</span><span class="bar"><i></i></span></div>
+              </div>
+              <svg class="ns-spark-svg" viewBox="0 0 78 22" aria-hidden="true">
+                <polyline ${isLive ? 'id="nsLiveSparkline"' : ''} fill="none" stroke="${isLive ? '#38bdf8' : '#34d399'}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" points="${buildSparkPoints(m.sparkSamples)}" />
+              </svg>
+            </div>
+            ${m.progressPct !== undefined ? `<div class="ns-video-bar"><div class="ns-video-bar-fill" style="width:${pct}%"></div></div>` : ''}
+            <details class="ns-thought-trace" ${m.openTrace ? 'open' : ''}>
+              <summary><span>Etapas de raciocínio (${m.thoughtSteps.length})</span><span>▾</span></summary>
+              <div class="ns-thought-log">
+                ${m.thoughtSteps.map((s) => `<div class="ns-thought-line ${/retroced|voltando|revisando/i.test(s) ? 'rewind' : (/concluíd|pronto|aprovad/i.test(s) ? 'done' : '')}"><span>${/retroced|voltando/i.test(s) ? '↺' : (isLive ? '›' : '✓')}</span><span>${esc(s)}</span></div>`).join('')}
+              </div>
+            </details>
+            ${(isLive || m.canRetry) ? `<div class="ns-thought-actions">
+              ${isLive ? `<button class="ns-mini-btn" id="nsCancelLiveBtn" type="button">Cancelar</button>` : ''}
+              ${m.canRetry ? `<button class="ns-mini-btn primary" type="button" data-ns-retry="${esc(m.retryPrompt || '')}">Tentar novamente</button>` : ''}
             </div>` : ''}
           </div>`
         : '';
 
+      const isExecuting = Boolean(m.plan && ui.executingPlanId === m.plan.id);
+      const execSteps = Array.isArray(m.plan?.executionLog) ? m.plan.executionLog : [];
+      const planHtml = m.plan
+        ? `<div class="ns-plan-card">
+            <div style="font-size:12.5px;font-weight:800;color:${m.plan.status === 'executed' ? '#86efac' : '#c4b5fd'};">
+              ${(() => {
+                if (m.plan.status === 'executed') return '✓ Plano Executado &amp; Varredura Concluída';
+                if (isExecuting) return '⚡ Executando varredura e correções ao vivo…';
+                const statusPt = m.plan.status === 'rejected'
+                  ? 'Recusado'
+                  : ((m.plan.status === 'awaiting_feedback' || m.plan.status === 'pending' || !m.plan.status) ? 'Aguardando aprovação' : m.plan.status);
+                return `Plano proposto · ${esc(statusPt)}`;
+              })()}
+            </div>
+            ${execSteps.length > 0
+              ? `<div style="margin:6px 0;">${execSteps.map((st) => `<div class="ns-exec-step-row done"><span>✓</span><span>${esc(st.step)} <small style="color:#64748b;">(${st.durationMs || 8}ms)</small></span></div>`).join('')}</div>`
+              : (() => {
+                  const pSteps = Array.isArray(m.plan.planSteps) && m.plan.planSteps.length
+                    ? m.plan.planSteps
+                    : (Array.isArray(m.plan.steps) ? m.plan.steps : []);
+                  return pSteps.length ? `<ul>${pSteps.map((st) => `<li>${esc(st)}</li>`).join('')}</ul>` : '';
+                })()}
+            ${Array.isArray(m.plan.suggestions) && m.plan.suggestions.length ? `<div style="font-size:12px;color:#93c5fd;margin-top:4px;">Sugestões: ${m.plan.suggestions.map(esc).join(' · ')}</div>` : ''}
+            ${m.plan.status === 'pending' || m.plan.status === 'awaiting_feedback' || !m.plan.status ? `<div class="ns-plan-actions">
+              <button class="ns-mini-btn green" type="button" data-plan-act="approved" data-plan-id="${esc(m.plan.id)}" ${isExecuting ? 'disabled' : ''}>${isExecuting ? 'Executando…' : 'Aprovar Plano'}</button>
+              <button class="ns-mini-btn" type="button" data-plan-act="adjust" data-plan-id="${esc(m.plan.id)}" ${isExecuting ? 'disabled' : ''}>Pedir Ajustes</button>
+            </div>` : ''}
+          </div>`
+        : '';
+
+      const alertHtml = m.alertNotice
+        ? `<div class="ns-alert-pill">${esc(m.alertNotice)}</div>`
+        : '';
+
+      const blenderHtml = m.blenderBlueprint?.id
+        ? `<div class="ns-blender-mount" data-bp-id="${esc(m.blenderBlueprint.id)}"></div>`
+        : '';
+
       return `<div class="ns-msg ${m.role === 'user' ? 'user' : 'assistant'}">
-        <div class="ns-bubble">${thoughtHtml}${esc(m.text)}${planHtml}</div>
+        <div class="ns-bubble">${thoughtHtml}<div class="ns-msg-text">${esc(m.text)}</div>${blenderHtml}${alertHtml}${planHtml}</div>
         ${m.meta ? `<div class="ns-meta-tag">${esc(m.meta)}</div>` : ''}
       </div>`;
     }).join('');
@@ -996,50 +1383,120 @@
     const prevFocusedId = document.activeElement?.id || '';
     const prevSelStart = typeof document.activeElement?.selectionStart === 'number' ? document.activeElement.selectionStart : null;
     const ba = root.NerviyBugAgent?.getState?.();
-    const openBugs = (ba?.reports || []).filter((r) => r.status !== 'resolved').length;
+    const openBugs = ba?.openOccurrenceCount ?? (ba?.reports || []).filter((r) => r.status !== 'resolved').length;
     const scrollEl = overlay.querySelector('#nsChatStream');
-    const wasNearBottom = !scrollEl || (scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight < 120);
+    const prevScrollTop = scrollEl ? scrollEl.scrollTop : (ui.savedScrollTop || 0);
+    const wasNearBottom = scrollEl
+      ? (scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight < 120)
+      : Boolean(ui.pinToBottom);
+    const shouldStickBottom = Boolean(ui.forceScrollBottom || (ui.pinToBottom && wasNearBottom));
+
+    // Preserve already-mounted WebGL Blender previews to prevent context churn & flicker
+    const prevMountCards = new Map();
+    if (!ui.releasesOpen) {
+      for (const [bpId, entry] of ui.blenderMounts.entries()) {
+        if (entry?.card && entry.card.parentNode) {
+          entry.card.parentNode.removeChild(entry.card);
+        }
+        prevMountCards.set(bpId, entry);
+      }
+    }
 
     overlay.innerHTML = `
       <canvas class="ns-bg-canvas" id="nsBgCanvas"></canvas>
       <header class="ns-topbar">
         <div class="ns-brand-wrap">
-          <span class="ns-brand-dot"></span>
+          <span class="ns-brand-dot" aria-hidden="true"></span>
           <span class="ns-brand">NEXUS SERVION</span>
-          <span class="ns-brand-sub">Exclusivo</span>
+          <span class="ns-brand-sub">NERVIY Core · Época ${Number(ui.neuralModel?.epoch) || 0}</span>
         </div>
         <div class="ns-top-actions">
-          <button class="ns-action-btn" id="nsTopSweepBtn" type="button">${ba?.sweeping ? 'Varrendo…' : 'Varrer Bugs'}</button>
+          <button class="ns-action-btn ${ui.releasesOpen ? 'active' : ''}" id="nsOpenReleasesBtn" type="button">Lançamentos</button>
+          <button class="ns-action-btn" id="nsTopSweepBtn" type="button">${ba?.sweeping ? 'Varrendo…' : 'Varrer'}</button>
           <button class="ns-action-btn ${ui.drawerOpen ? 'active' : ''}" id="nsToggleDrawerBtn" type="button">
             Painel
             <span class="ns-bug-count ${openBugs === 0 ? 'clean' : ''}">${openBugs}</span>
           </button>
-          <button class="ns-action-btn close" id="nsCloseBtn" type="button">Fechar</button>
+          <button class="ns-action-btn close" id="nsCloseBtn" type="button">← Voltar</button>
         </div>
       </header>
       <div class="ns-workspace">
-        <section class="ns-chat-col">
-          <div class="ns-chat-stream" id="nsChatStream">${renderMessagesHtml()}</div>
-          <div class="ns-composer-shell">
-            <form class="ns-composer" id="nsChatForm">
-              <input id="nsVideoFileInput" type="file" accept="video/*" hidden>
-              <input id="nsImageFileInput" type="file" accept="image/*" multiple hidden>
-              <button class="ns-attach-btn" id="nsPickVideoBtn" type="button" title="Enviar vídeo tutorial (8–39+ min)">+ Vídeo</button>
-              <button class="ns-attach-btn" id="nsPickImageBtn" type="button" title="Enviar foto/print">+ Foto</button>
-              <textarea class="ns-input" id="nsChatInput" rows="1" placeholder="Escreva para o NERVIY ou anexe um vídeo/foto de tutorial…"></textarea>
-              <button class="ns-send-btn" id="nsSendBtn" type="submit" ${ui.sending ? 'disabled' : ''}>${ui.sending ? '…' : 'Enviar'}</button>
-            </form>
-            <div class="ns-composer-hint">
-              <span>Vídeos longos são estudados por trechos com retrocesso automático</span>
-              <span>${esc(ui.saveStatus)}</span>
-            </div>
-          </div>
-        </section>
-        ${renderDrawerHtml()}
+        ${ui.releasesOpen
+          ? `<section class="ns-releases-view">
+              <div class="ns-releases-bar">
+                <button class="ns-action-btn" id="nsBackToChatBtn" type="button">← Voltar ao Chat</button>
+              </div>
+              <div id="nsReleasesMount"></div>
+            </section>`
+          : `<section class="ns-chat-col">
+              <div class="ns-chat-stream" id="nsChatStream">${renderMessagesHtml()}</div>
+              <div class="ns-composer-shell">
+                <form class="ns-composer" id="nsChatForm">
+                  <input id="nsVideoFileInput" type="file" accept="video/*" hidden>
+                  <input id="nsImageFileInput" type="file" accept="image/*" multiple hidden>
+                  <textarea class="ns-input" id="nsChatInput" rows="1" placeholder="Escreva para o NERVIY, peça um modelo 3D no Blender ou anexe vídeo/foto…"></textarea>
+                  <div class="ns-composer-toolbar">
+                    <div class="ns-composer-tools-left">
+                      <button class="ns-attach-btn" id="nsPickVideoBtn" type="button" title="Enviar vídeo tutorial (8–39+ min)">+ Vídeo</button>
+                      <button class="ns-attach-btn" id="nsPickImageBtn" type="button" title="Enviar foto/print">+ Foto</button>
+                    </div>
+                    <button class="ns-send-btn ${ui.sending ? 'cancel' : ''}" id="nsSendBtn" type="${ui.sending ? 'button' : 'submit'}">${ui.sending ? 'Cancelar' : 'Enviar'}</button>
+                  </div>
+                </form>
+                <div class="ns-composer-hint">
+                  <span>Preview 3D Blender direto no chat · Vídeos longos com retrocesso</span>
+                  <span id="nsSaveBadge">${esc(ui.saveStatus)}</span>
+                </div>
+              </div>
+            </section>`}
+        ${ui.releasesOpen ? '' : renderDrawerHtml()}
       </div>
     `;
 
     bindEvents(overlay);
+
+    if (ui.releasesOpen) {
+      const relMount = overlay.querySelector('#nsReleasesMount');
+      if (relMount && root.NexusFeatureScheduler?.mountEditor) {
+        root.NexusFeatureScheduler.mountEditor(relMount, {
+          isCreator: true,
+          apiFetch: authedFetch,
+          showToast: (msg) => { try { root.NexusShowToast?.(msg); } catch {} },
+        });
+      }
+      return;
+    }
+
+    // Reattach preserved Blender preview cards or mount new ones
+    const activeBpIds = new Set();
+    overlay.querySelectorAll('.ns-blender-mount[data-bp-id]').forEach((mountEl) => {
+      const bpId = mountEl.getAttribute('data-bp-id');
+      if (!bpId) return;
+      activeBpIds.add(bpId);
+      const existing = prevMountCards.get(bpId);
+      if (existing?.card) {
+        mountEl.appendChild(existing.card);
+        return;
+      }
+      const msg = ui.chatMessages.find((m) => m.blenderBlueprint?.id === bpId);
+      if (msg?.blenderBlueprint && root.NexusBlenderChatPreview?.mountInlinePreview) {
+        const inst = root.NexusBlenderChatPreview.mountInlinePreview(mountEl, msg.blenderBlueprint, {
+          onOpenStudio: () => {
+            close();
+            if (typeof root.NexusNavigate === 'function') root.NexusNavigate('blender-studio');
+          },
+        });
+        const card = mountEl.querySelector('.nbp-card');
+        if (card) ui.blenderMounts.set(bpId, { card, inst });
+      }
+    });
+    for (const [bpId, entry] of prevMountCards.entries()) {
+      if (!activeBpIds.has(bpId)) {
+        try { entry?.inst?.dispose?.(); } catch {}
+        ui.blenderMounts.delete(bpId);
+      }
+    }
+
     const nextInput = overlay.querySelector('#nsChatInput');
     if (nextInput && prevDraft && !nextInput.value) nextInput.value = prevDraft;
     if (prevFocusedId === 'nsChatInput' && nextInput) {
@@ -1049,7 +1506,34 @@
       }
     }
     const nextScroll = overlay.querySelector('#nsChatStream');
-    if (nextScroll && wasNearBottom) nextScroll.scrollTop = nextScroll.scrollHeight;
+    if (nextScroll) {
+      const applyScrollPos = () => {
+        if (shouldStickBottom) {
+          nextScroll.scrollTop = nextScroll.scrollHeight;
+          ui.savedScrollTop = nextScroll.scrollTop;
+          ui.pinToBottom = true;
+        } else {
+          nextScroll.scrollTop = Math.min(prevScrollTop, Math.max(0, nextScroll.scrollHeight - nextScroll.clientHeight));
+          ui.savedScrollTop = nextScroll.scrollTop;
+        }
+      };
+      applyScrollPos();
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => {
+          const liveEl = document.getElementById('nsChatStream');
+          if (!liveEl) return;
+          if (shouldStickBottom) {
+            liveEl.scrollTop = liveEl.scrollHeight;
+            ui.savedScrollTop = liveEl.scrollTop;
+            ui.pinToBottom = true;
+          } else {
+            liveEl.scrollTop = Math.min(prevScrollTop, Math.max(0, liveEl.scrollHeight - liveEl.clientHeight));
+            ui.savedScrollTop = liveEl.scrollTop;
+          }
+        });
+      }
+      ui.forceScrollBottom = false;
+    }
   }
 
   // ---- Long-video sequential frame study directly inside chat stream ----
@@ -1205,6 +1689,8 @@
       thoughtSteps: ['Convertendo imagens para análise visual segura…'],
     };
     ui.chatMessages.push(liveMsg);
+    ui.forceScrollBottom = true;
+    ui.pinToBottom = true;
     saveLocalCache();
     render();
     try {
@@ -1252,44 +1738,178 @@
     }
   }
 
+  function stopThinkingTimer() {
+    if (ui.thinkingTimer) {
+      clearInterval(ui.thinkingTimer);
+      ui.thinkingTimer = null;
+    }
+  }
+
+  function cancelActiveChat() {
+    if (ui.activeAbort) {
+      try { ui.activeAbort.abort(); } catch {}
+      ui.activeAbort = null;
+    }
+    stopThinkingTimer();
+  }
+
   async function sendChatPrompt(rawPrompt) {
     const prompt = String(rawPrompt || '').trim();
     if (!prompt || ui.sending) return;
+    cancelActiveChat();
     ui.sending = true;
+    ui.thinkingStartedAt = Date.now();
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    ui.activeAbort = controller;
+    const timeoutId = controller ? setTimeout(() => {
+      try { controller.abort('timeout'); } catch {}
+    }, 32000) : null;
+
     ui.chatMessages.push({ role: 'user', text: prompt });
     const liveMsg = {
       role: 'assistant',
-      text: 'Analisando seu pedido…',
-      openTrace: true,
-      traceTitle: 'NERVIY pensando em tempo real',
-      thoughtSteps: [
-        'Consultando estado atual de bugs e lições verificadas.',
-        'Elaborando plano estruturado e sugestões…',
-      ],
+      text: 'Pensando…',
+      kind: 'chat',
+      isLive: true,
+      openTrace: false,
+      progressPct: 24,
+      sparkSamples: [18, 32, 26, 44],
+      traceTitle: 'Respondendo',
+      thoughtSteps: [],
     };
     ui.chatMessages.push(liveMsg);
+    ui.forceScrollBottom = true;
+    ui.pinToBottom = true;
     saveLocalCache();
     render();
 
+    ui.thinkingTimer = setInterval(() => {
+      if (!ui.sending) { stopThinkingTimer(); return; }
+      const sec = (Date.now() - ui.thinkingStartedAt) / 1000;
+      const el = document.getElementById('nsLiveElapsed');
+      if (el) el.textContent = `${sec.toFixed(1)}s`;
+      const waveVal = Math.round(35 + Math.abs(Math.sin(sec * 2.4)) * 55);
+      liveMsg.sparkSamples.push(waveVal);
+      if (liveMsg.sparkSamples.length > 14) liveMsg.sparkSamples.shift();
+      const sparkEl = document.getElementById('nsLiveSparkline');
+      if (sparkEl) {
+        const pts = liveMsg.sparkSamples.map((v, idx) => {
+          const x = (idx / Math.max(1, liveMsg.sparkSamples.length - 1)) * 74 + 2;
+          const y = 20 - (v / 100) * 16;
+          return `${x.toFixed(1)},${y.toFixed(1)}`;
+        }).join(' ');
+        sparkEl.setAttribute('points', pts);
+      }
+      if (sec > 6.5 && liveMsg.progressPct < 84) {
+        liveMsg.progressPct = 84;
+        const bar = document.querySelector('.ns-thought-box.is-live .ns-video-bar-fill');
+        if (bar) bar.style.width = '84%';
+      }
+    }, 250);
+
     try {
+      const clientErrors = typeof root.__nexusGetErrorLogs === 'function' ? root.__nexusGetErrorLogs().slice(0, 60) : [];
+      const clientOpenReports = (root.NerviyBugAgent?.getState?.()?.reports || [])
+        .filter((r) => r.status !== 'resolved')
+        .slice(0, 60)
+        .map((r) => ({
+          id: r.id,
+          fingerprint: r.fingerprint,
+          category: r.category,
+          severity: r.severity,
+          area: r.area,
+          title: r.title,
+          description: r.description,
+          evidence: r.evidence,
+          occurrences: r.occurrences || 1,
+          status: r.status,
+        }));
       const res = await authedFetch('/api/servion', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'plan_chat', prompt }),
+        body: JSON.stringify({
+          action: 'plan_chat',
+          prompt,
+          clientErrors,
+          clientOpenReports,
+          notifiedBugIds: ui.notifiedBugIds.slice(-200),
+        }),
+        signal: controller ? controller.signal : undefined,
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `Erro HTTP ${res.status}`);
-      liveMsg.thoughtSteps = data.plan?.thoughtSteps?.length ? data.plan.thoughtSteps : liveMsg.thoughtSteps;
-      liveMsg.traceTitle = 'Pensamento concluído';
-      liveMsg.openTrace = false;
-      liveMsg.text = data.plan?.reply || 'Plano pronto para sua revisão.';
-      liveMsg.plan = data.plan || null;
-      if (data.plan) ui.plans.unshift(data.plan);
+      const elapsedMs = Date.now() - ui.thinkingStartedAt;
+      const elapsed = (elapsedMs / 1000).toFixed(1);
+      if (data.profile) ui.profile = data.profile;
+      if (data.neuralModel) ui.neuralModel = data.neuralModel;
+      if (Array.isArray(data.newlyNotifiedBugIds) && data.newlyNotifiedBugIds.length > 0) {
+        ui.notifiedBugIds = Array.from(new Set([...ui.notifiedBugIds, ...data.newlyNotifiedBugIds])).slice(-200);
+      }
+
+      liveMsg.isLive = false;
+      liveMsg.progressPct = 100;
+      liveMsg.metrics = data.metrics || { latencyMs: elapsedMs, totalTokens: 0, model: 'nerviy-core-v2' };
+      liveMsg.elapsedLabel = `${elapsed}s`;
+
+      if (data.mode === 'blender_preview' || data.blenderBlueprint) {
+        liveMsg.kind = 'blender_preview';
+        liveMsg.thoughtSteps = [];
+        liveMsg.plan = null;
+        liveMsg.openTrace = false;
+        liveMsg.blenderBlueprint = data.blenderBlueprint || null;
+        liveMsg.text = data.reply || 'Preview 3D pronto logo abaixo.';
+        liveMsg.alertNotice = '';
+        liveMsg.meta = '';
+      } else if (data.mode === 'chat' || !data.plan) {
+        liveMsg.kind = 'chat';
+        liveMsg.thoughtSteps = [];
+        liveMsg.plan = null;
+        liveMsg.openTrace = false;
+        liveMsg.text = data.reply || 'Oi! Como posso te ajudar agora?';
+        liveMsg.alertNotice = data.alertNotice || '';
+        liveMsg.meta = '';
+      } else {
+        liveMsg.kind = 'plan';
+        liveMsg.sparkSamples.push(96, 88);
+        liveMsg.thoughtSteps = data.plan?.thoughtSteps?.length ? data.plan.thoughtSteps : ['Análise concluída pelo NERVIY Core.'];
+        liveMsg.traceTitle = 'Concluído';
+        liveMsg.openTrace = false;
+        liveMsg.text = data.plan?.reply || 'Plano pronto para sua revisão.';
+        liveMsg.plan = data.plan || null;
+        liveMsg.alertNotice = '';
+        if (liveMsg.metrics?.totalTokens || liveMsg.metrics?.latencyMs) {
+          const parts = [`${liveMsg.metrics.latencyMs || elapsedMs}ms`];
+          if (liveMsg.metrics.totalTokens) parts.push(`${liveMsg.metrics.totalTokens} tokens`);
+          if (liveMsg.metrics.model) parts.push(liveMsg.metrics.model);
+          liveMsg.meta = parts.join(' · ');
+        }
+        ui.plans.unshift(data.plan);
+      }
+      try {
+        root.dispatchEvent(new CustomEvent('nerviy:servion-telemetry', { detail: liveMsg.metrics }));
+      } catch {}
+      if (ui.pinToBottom) ui.forceScrollBottom = true;
       saveLocalCache();
     } catch (err) {
-      liveMsg.thoughtSteps.push(`Erro: ${err.message}`);
-      liveMsg.text = `Não consegui concluir agora: ${err.message}`;
+      const elapsedMs = Date.now() - ui.thinkingStartedAt;
+      const elapsed = (elapsedMs / 1000).toFixed(1);
+      const isAbort = err?.name === 'AbortError';
+      liveMsg.isLive = false;
+      liveMsg.kind = 'chat';
+      liveMsg.metrics = { latencyMs: elapsedMs, totalTokens: 0, model: 'erro' };
+      liveMsg.elapsedLabel = `${elapsed}s`;
+      liveMsg.canRetry = true;
+      liveMsg.retryPrompt = prompt;
+      liveMsg.traceTitle = isAbort ? 'Análise interrompida / tempo esgotado' : 'Falha na análise';
+      liveMsg.thoughtSteps = [isAbort ? 'Cancelado ou limite de tempo atingido.' : `Diagnóstico: ${err.message}`];
+      liveMsg.text = isAbort
+        ? 'A resposta demorou demais ou foi cancelada. Toque em "Tentar novamente" quando quiser.'
+        : `Não consegui concluir agora (${err.message}). Toque em "Tentar novamente".`;
+      if (ui.pinToBottom) ui.forceScrollBottom = true;
     } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+      stopThinkingTimer();
+      ui.activeAbort = null;
       ui.sending = false;
       render();
     }
@@ -1308,7 +1928,22 @@
   }
 
   function bindEvents(rootEl) {
+    const streamEl = rootEl.querySelector('#nsChatStream');
+    if (streamEl) {
+      streamEl.addEventListener('scroll', () => {
+        ui.savedScrollTop = streamEl.scrollTop;
+        ui.pinToBottom = (streamEl.scrollHeight - streamEl.scrollTop - streamEl.clientHeight) < 120;
+      }, { passive: true });
+    }
     rootEl.querySelector('#nsCloseBtn')?.addEventListener('click', close);
+    rootEl.querySelector('#nsOpenReleasesBtn')?.addEventListener('click', () => {
+      ui.releasesOpen = !ui.releasesOpen;
+      render();
+    });
+    rootEl.querySelector('#nsBackToChatBtn')?.addEventListener('click', () => {
+      ui.releasesOpen = false;
+      render();
+    });
     rootEl.querySelector('#nsToggleDrawerBtn')?.addEventListener('click', () => {
       ui.drawerOpen = !ui.drawerOpen;
       saveLocalCache();
@@ -1342,6 +1977,26 @@
       });
     });
 
+    rootEl.querySelector('#nsCancelLiveBtn')?.addEventListener('click', cancelActiveChat);
+    if (ui.sending) {
+      rootEl.querySelector('#nsSendBtn')?.addEventListener('click', (e) => {
+        e.preventDefault();
+        cancelActiveChat();
+      });
+    }
+    rootEl.querySelectorAll('[data-ns-retry]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const p = btn.getAttribute('data-ns-retry');
+        if (p) sendChatPrompt(p);
+      });
+    });
+    rootEl.querySelector('#nsFixAllBugsBtn')?.addEventListener('click', () => {
+      const batch = root.NerviyBugAgent?.buildBatchFixPrompt?.(25) || '';
+      if (!batch) return;
+      if (root.innerWidth <= 780) ui.drawerOpen = false;
+      sendChatPrompt(batch);
+    });
+
     rootEl.querySelectorAll('[data-bug-fix]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const rep = root.NerviyBugAgent?.getState?.()?.reports?.find((r) => r.id === btn.getAttribute('data-bug-fix'));
@@ -1350,7 +2005,12 @@
         if (input) {
           input.value = rep.fixPrompt;
           input.focus();
-          if (root.innerWidth <= 780) { ui.drawerOpen = false; render(); const i2 = document.getElementById('nsChatInput'); if (i2) { i2.value = rep.fixPrompt; i2.focus(); } }
+          if (root.innerWidth <= 780) {
+            ui.drawerOpen = false;
+            render();
+            const i2 = document.getElementById('nsChatInput');
+            if (i2) { i2.value = rep.fixPrompt; i2.focus(); }
+          }
         }
       });
     });
@@ -1395,19 +2055,148 @@
       sendChatPrompt(val);
     });
 
+    rootEl.addEventListener('pointermove', (ev) => {
+      ui.pointer = { x: ev.clientX, y: ev.clientY };
+    }, { passive: true });
+    rootEl.addEventListener('pointerdown', (ev) => {
+      ui.pointer = { x: ev.clientX, y: ev.clientY };
+      spawnBgRipple(ev.clientX, ev.clientY);
+    }, { passive: true });
+
     rootEl.querySelectorAll('[data-plan-act]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const planId = btn.getAttribute('data-plan-id');
         const decision = btn.getAttribute('data-plan-act');
+        const msg = ui.chatMessages.find((m) => m.plan?.id === planId);
+
+        if (decision === 'adjust') {
+          const inp = document.getElementById('nsChatInput');
+          if (inp) {
+            inp.value = `Ajuste o plano "${msg?.plan?.planTitle || planId}": `;
+            inp.focus();
+          }
+          return;
+        }
+
+        if (decision === 'approved') {
+          ui.executingPlanId = planId;
+          ui.forceScrollBottom = true;
+          render();
+        }
+
+        const beforeState = root.NerviyBugAgent?.getState?.();
+        const beforeOpenReports = (beforeState?.reports || []).filter((r) => r.status !== 'resolved');
+        const beforeOpenCount = beforeOpenReports.length;
+
+        // 1. Apply safe live DOM remediations FIRST so we report real fixes to server & UI
+        const preDomFix = decision === 'approved'
+          ? (root.NerviyBugAgent?.applySafeAutoFixes?.([], []) || { markedCount: 0, domFixesCount: 0, resolvedFingerprints: [] })
+          : { markedCount: 0, domFixesCount: 0, resolvedFingerprints: [] };
+        const domFixesApplied = Number(preDomFix.domFixesCount || 0) + Number(preDomFix.markedCount || 0);
+
+        const clientErrors = typeof root.__nexusGetErrorLogs === 'function' ? root.__nexusGetErrorLogs().slice(0, 60) : [];
+        const clientOpenReports = beforeOpenReports.slice(0, 60).map((r) => ({
+          id: r.id,
+          fingerprint: r.fingerprint,
+          category: r.category,
+          severity: r.severity,
+          area: r.area,
+          title: r.title,
+          description: r.description,
+          evidence: r.evidence,
+          occurrences: r.occurrences || 1,
+          status: r.status,
+        }));
+
         const res = await authedFetch('/api/servion', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'plan_decision', planId, decision }),
-        });
-        if (res.ok) {
-          const msg = ui.chatMessages.find((m) => m.plan?.id === planId);
-          if (msg?.plan) msg.plan.status = decision;
+          body: JSON.stringify({
+            action: 'plan_decision',
+            planId,
+            decision,
+            clientErrors,
+            clientOpenReports,
+            domFixesApplied,
+            planSnapshot: msg?.plan || null,
+          }),
+        }).catch(() => null);
+
+        const data = res ? await res.json().catch(() => ({})) : {};
+        ui.executingPlanId = null;
+
+        if (res && res.ok) {
+          if (msg && data.plan) msg.plan = data.plan;
+          else if (msg?.plan) msg.plan.status = decision === 'approved' ? 'executed' : decision;
+
+          if (decision === 'approved') {
+            if (data.profile) ui.profile = data.profile;
+            if (data.neuralModel) ui.neuralModel = data.neuralModel;
+            if (data.lesson) ui.lessons.unshift(data.lesson);
+
+            // 2. Sync server-resolved bug IDs/fingerprints back to Bug Agent & errorLogs
+            const autoRes = root.NerviyBugAgent?.applySafeAutoFixes?.(
+              data.resolvedBugIds || [],
+              data.resolvedFingerprints || [],
+            );
+            if (!autoRes && typeof root.__nexusResolveErrorLogs === 'function') {
+              root.__nexusResolveErrorLogs(data.resolvedFingerprints || [], [], false);
+            }
+
+            // 3. Run a REAL full QA sweep to verify live DOM, APIs, links, and remaining issues
+            let sweepSummary = null;
+            if (typeof root.NerviyBugAgent?.runFullSweep === 'function') {
+              try { sweepSummary = await root.NerviyBugAgent.runFullSweep(); } catch {}
+            }
+            const afterState = root.NerviyBugAgent?.getState?.();
+            const afterOpenCount = Number(sweepSummary?.openCount ?? afterState?.openUniqueCount ?? 0);
+            const totalChecked = Number(sweepSummary?.totalChecked ?? 0);
+            const totalDomFixed = Number(preDomFix.domFixesCount || 0) + Number(autoRes?.domFixesCount || 0);
+            const resolvedCount = Number(data.resolvedBugIds?.length ?? 0);
+
+            if (resolvedCount > 0 || totalDomFixed > 0) burstLearningVfx();
+            const execLog = Array.isArray(data.executionLog) ? data.executionLog : [];
+            const thoughtSteps = [
+              ...execLog.map((s) => `${s.step} — ${s.detail || 'OK'}`),
+              `Varredura QA pós-execução: ${totalChecked} verificação(ões) reais concluídas (${afterOpenCount} bug(s) abertos).`,
+            ];
+            const beforeDisplay = Math.max(beforeOpenCount, Number(data.beforeOpenCount ?? 0));
+            const honestReport = [
+              `Execução real concluída:`,
+              `• Varredura QA executada: ${totalChecked} verificação(ões) reais no app.`,
+              `• Correções diretas no DOM: ${totalDomFixed}.`,
+              `• Bugs abertos: ${beforeDisplay} → ${afterOpenCount} (${resolvedCount} resolvido(s)).`,
+              `• Treino neural: +${Number(data.pointsAdded || 0)} XP (Época ${ui.neuralModel?.epoch || 0}).`,
+            ].join('\n');
+
+            ui.chatMessages.push({
+              id: `exec_${Date.now()}`,
+              kind: 'execution',
+              role: 'assistant',
+              traceTitle: 'Executado',
+              progressPct: 100,
+              metrics: data.metrics || { model: 'nerviy-core-v2', latencyMs: 18, totalTokens: 64 },
+              thoughtSteps,
+              sparkSamples: [40, 62, 78, 92, 99],
+              text: honestReport,
+              meta: `${data.metrics?.latencyMs || 18}ms · ${totalChecked} checks QA · nerviy-core-v2`,
+            });
+            try {
+              root.dispatchEvent(new CustomEvent('nerviy:servion-telemetry', { detail: data.metrics || { latencyMs: 18 } }));
+            } catch {}
+            ui.forceScrollBottom = true;
+            ui.pinToBottom = true;
+          }
           saveLocalCache();
+          render();
+        } else {
+          ui.chatMessages.push({
+            id: `exec_err_${Date.now()}`,
+            kind: 'chat',
+            role: 'assistant',
+            text: data?.error || 'Não foi possível executar o plano agora. Tente novamente.',
+          });
+          ui.forceScrollBottom = true;
           render();
         }
       });
@@ -1416,10 +2205,13 @@
 
   async function refreshFromServer() {
     try {
+      const hdrs = getAuthHeaders();
+      if (!hdrs || (!hdrs.Authorization && !hdrs.authorization && !hdrs['x-nexus-session'])) return;
       const res = await authedFetch('/api/servion?action=overview', { cache: 'no-store' });
       if (res && res.ok) {
         const ov = await res.json();
         if (ov.profile) ui.profile = ov.profile;
+        if (ov.neuralModel) ui.neuralModel = ov.neuralModel;
         if (Array.isArray(ov.recentLessons)) ui.lessons = ov.recentLessons;
         if (Array.isArray(ov.recentVideoSessions)) ui.videoSessions = ov.recentVideoSessions;
         if (Array.isArray(ov.plans)) ui.plans = ov.plans;
@@ -1446,6 +2238,8 @@
       document.body.appendChild(overlay);
     }
     overlay.hidden = false;
+    ui.forceScrollBottom = true;
+    ui.pinToBottom = true;
     render();
     startAnimationLoop();
     refreshFromServer();
@@ -1465,15 +2259,40 @@
   }
 
   function close() {
+    cancelActiveChat();
     ui.open = false;
+    ui.releasesOpen = false;
+    for (const entry of ui.blenderMounts.values()) {
+      try { entry?.inst?.dispose?.(); } catch {}
+    }
+    ui.blenderMounts.clear();
     if (ui.rafId) { cancelAnimationFrame(ui.rafId); ui.rafId = null; }
     document.body.classList.remove('nerviy-focus-active');
     const overlay = document.getElementById('nexusServionOverlay');
     if (overlay) overlay.hidden = true;
   }
 
+  function openWithPrompt(promptText, opts = {}) {
+    open();
+    if (opts.openDrawer) {
+      ui.drawerOpen = true;
+      render();
+    }
+    if (promptText && String(promptText).trim()) {
+      ui.forceScrollBottom = true;
+      ui.pinToBottom = true;
+      if (opts.autoSend) {
+        sendChatPrompt(String(promptText));
+      } else {
+        const inp = document.getElementById('nsChatInput');
+        if (inp) { inp.value = String(promptText); inp.focus(); }
+      }
+    }
+  }
+
   root.NexusServionUi = {
     open,
+    openWithPrompt,
     close,
     refreshFromServer,
     burstLearningVfx,

@@ -387,6 +387,7 @@
     }
     const planetId = opts.planet === 'mars' ? 'mars' : 'moon';
     const env = Core ? Core.getPlanetEnv(planetId) : { id: planetId, name: planetId === 'mars' ? 'Marte' : 'Lua', gravity: planetId === 'mars' ? 3.72 : 1.62, skyColor: planetId === 'mars' ? '#5c2a1b' : '#02050d', fogColor: planetId === 'mars' ? '#7a3b26' : '#060c1a', groundColor: planetId === 'mars' ? '#b55632' : '#8d929b', accent: planetId === 'mars' ? '#fb923c' : '#38bdf8' };
+    const returnLabel = String(opts.returnLabel || 'Voltar à Nave');
     const onReturnToShip = typeof opts.onReturnToShip === 'function' ? opts.onReturnToShip : () => {};
     const onExitAll = typeof opts.onExitAll === 'function' ? opts.onExitAll : () => {};
 
@@ -423,7 +424,7 @@
           <div><small>MODO</small><strong id="gkFlightLabel">SOLO</strong></div>
         </div>
         <div class="ls-top-actions">
-          <button type="button" class="sc-top-btn" id="gkReturnShipBtn">Voltar à Nave</button>
+          <button type="button" class="sc-top-btn" id="gkReturnShipBtn">${returnLabel}</button>
           <button type="button" class="sc-top-btn sc-btn-exit" id="gkExitBtn">Sair</button>
         </div>
       </header>
@@ -550,14 +551,16 @@
 
     const canvas = rootEl.querySelector('#gokuCanvas');
     canvas?.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
-    window.addEventListener('pointermove', (e) => {
+    const onPointerMove = (e) => {
       if (!dragging || cancelled) return;
       camYaw -= (e.clientX - lastX) * 0.007;
       camPitch = Math.max(0.05, Math.min(0.75, camPitch + (e.clientY - lastY) * 0.005));
       lastX = e.clientX;
       lastY = e.clientY;
-    });
-    window.addEventListener('pointerup', () => { dragging = false; });
+    };
+    const onPointerUp = () => { dragging = false; };
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
 
     function close(returnToShip = true, silent = false) {
       if (cancelled) return;
@@ -566,6 +569,8 @@
       if (timerId) clearTimeout(timerId);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
       if (cleanupThree) cleanupThree();
       if (rootEl.parentNode) rootEl.parentNode.removeChild(rootEl);
       instance = null;
@@ -913,5 +918,4 @@
   };
 
   root.NexusGokuSurfaceMode = api;
-  root.NexusLunarSasukeMode = api;
 }(window));

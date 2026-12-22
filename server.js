@@ -223,7 +223,7 @@ app.use('/api', (req, res, next) => {
 
   const sysAction = String(req.query?.action || '');
   const hasMcpTokenHeader = Boolean(req.headers?.['x-nexus-mcp-token'] || /^Bearer\s+nxmcp_/i.test(String(req.headers?.authorization || '')));
-  if (isCloudProxyHost || reqPath === '/ping' || (reqPath === '/satellites' && req.method === 'GET') || (reqPath === '/mcp' && hasMcpTokenHeader) || (reqPath === '/system' && (sysAction === 'lan_pair' || (req.method === 'GET' && (sysAction === 'brand_emblem' || sysAction === 'apk_status'))))) {
+  if (isCloudProxyHost || reqPath === '/ping' || (reqPath === '/satellites' && req.method === 'GET') || (reqPath === '/mcp' && hasMcpTokenHeader) || (reqPath === '/system' && (sysAction === 'lan_pair' || (req.method === 'GET' && (sysAction === 'brand_emblem' || sysAction === 'apk_status' || sysAction === 'github_release_status'))))) {
     return next();
   }
   const currentUser = authHandler.getCurrentUser(req);
@@ -329,6 +329,17 @@ app.get(['/', '/beta', '/beta/', '/niy', '/niy/', '/niyy', '/niyy/'], (_req, res
 app.get(['/download', '/download/', '/download/nexus', '/download/nexus/'], (_req, res) => {
   res.setHeader('Cache-Control', 'no-cache, must-revalidate');
   res.sendFile(path.join(__dirname, 'public/download.html'));
+});
+
+app.get('/tools/blender-addon/nexus_blender_bridge.py', (_req, res) => {
+  const addonPath = path.join(__dirname, 'tools', 'blender-addon', 'nexus_blender_bridge.py');
+  if (!fs.existsSync(addonPath)) {
+    return res.status(404).json({ error: 'Add-on do Blender não encontrado.' });
+  }
+  res.setHeader('Content-Type', 'text/x-python; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="nexus_blender_bridge.py"');
+  res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+  return res.sendFile(addonPath);
 });
 
 app.get('/manifest.webmanifest', (_req, res) => {

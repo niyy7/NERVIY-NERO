@@ -4,7 +4,7 @@
 bl_info = {
     "name": "NEXUS Blender Bridge",
     "author": "NEXUS AXIOM",
-    "version": (1, 1, 0),
+    "version": (1, 2, 0),
     "blender": (4, 0, 0),
     "location": "View3D > Sidebar (N) > NEXUS Bridge",
     "description": "Localhost-only authenticated HTTP + TCP bridge between NEXUS Android and Blender bpy main thread.",
@@ -61,6 +61,7 @@ ALLOWED_ACTIONS = frozenset({
     "save_blend",
     "delete_object",
     "clear_scene",
+    "batch_commands",
 })
 
 DESTRUCTIVE_ACTIONS = frozenset({
@@ -291,13 +292,84 @@ class BridgeCommandProcessor:
         target = safe_name(cmd.get("target") or cmd.get("name") or "NexusTarget")
         params = cmd.get("params") if isinstance(cmd.get("params"), dict) else {}
 
+        if action == "batch_commands":
+            t0 = time.monotonic()
+            raw_list = params.get("commands") if isinstance(params.get("commands"), list) else (
+                cmd.get("commands") if isinstance(cmd.get("commands"), list) else []
+            )
+            commands = [c for c in raw_list[:64] if isinstance(c, dict)]
+            if not commands:
+                return {"ok": False, "status": 400, "error": "Nenhuma operacao valida informada em batch_commands."}
+
+            batch_confirm_destr = cmd.get("confirmDestructive") is True or params.get("confirmDestructive") is True
+            batch_confirm_over = cmd.get("confirmOverwrite") is True or params.get("confirmOverwrite") is True
+
+            # Pre-validate entire batch atomically before executing any step
+            for idx, sub in enumerate(commands):
+                sub_action = str(sub.get("action") or "").strip()
+                if sub_action not in ALLOWED_ACTIONS or sub_action == "batch_commands":
+                    return {
+                        "ok": False,
+                        "status": 403,
+                        "failedIndex": idx,
+                        "error": f"Operacao '{sub_action or 'desconhecida'}' bloqueada no lote pela allowlist.",
+                    }
+                if sub_action in DESTRUCTIVE_ACTIONS and not (batch_confirm_destr or sub.get("confirmDestructive") is True):
+                    return {
+                        "ok": False,
+                        "status": 409,
+                        "requiresConfirmation": True,
+                        "failedIndex": idx,
+                        "error": f"Lote contem operacao destrutiva '{sub_action}' sem confirmDestructive=true.",
+                    }
+
+            if params.get("autoRestorePoint"):
+                self.restore_points.append(self._scene_snapshot_meta(f"Antes de lote ({len(commands)} ops)"))
+
+            results = []
+            continue_on_error = bool(params.get("continueOnError", False))
+            for idx, sub in enumerate(commands):
+                merged_sub = dict(sub)
+                if batch_confirm_destr and "confirmDestructive" not in merged_sub:
+                    merged_sub["confirmDestructive"] = True
+                if batch_confirm_over and "confirmOverwrite" not in merged_sub:
+                    merged_sub["confirmOverwrite"] = True
+                sub_res = self.execute(merged_sub)
+                results.append(sub_res)
+                if not sub_res.get("ok") and not continue_on_error:
+                    return {
+                        "ok": False,
+                        "status": int(sub_res.get("status", 400)),
+                        "requiresConfirmation": bool(sub_res.get("requiresConfirmation")),
+                        "action": "batch_commands",
+                        "failedIndex": idx,
+                        "executedCount": len(results),
+                        "totalCount": len(commands),
+                        "results": results,
+                        "error": sub_res.get("error", f"Falha na etapa {idx + 1} do lote."),
+                    }
+
+            elapsed_ms = max(1, int(round((time.monotonic() - t0) * 1000)))
+            out = {
+                "ok": True,
+                "action": "batch_commands",
+                "executedCount": len(results),
+                "totalCount": len(commands),
+                "elapsedMs": elapsed_ms,
+                "results": results,
+            }
+            if params.get("inspectAfter", True):
+                out["sceneSnapshot"] = self.inspect_scene()
+            return out
+
         if action == "inspect_scene":
             return self.inspect_scene()
 
         if action == "organize_collection":
             col = b.data.collections.get(target) or b.data.collections.new(target)
-            if col.name not in b.context.scene.collection.children:
-                b.context.scene.collection.children.link(col)
+            children = b.context.scene.collection.children
+            if col.name not in children and hasattr(children, "link"):
+                children.link(col)
             return {"ok": True, "action": action, "collection": col.name}
 
         if action == "create_mesh":
@@ -763,7 +835,10 @@ class BridgeRuntime:
 
     def submit_command(self, cmd, timeout_sec=12.0):
         if self.direct_exec:
-            return self.processor.execute(cmd)
+            try:
+                return self.processor.execute(cmd)
+            except Exception as exc:
+                return {"ok": False, "status": 500, "error": str(exc)}
         done = threading.Event()
         box = {}
         self.queue.put((cmd, done, box))
@@ -792,7 +867,8 @@ class BridgeRuntime:
         return {
             "ok": True,
             "bridge": "nexus_blender_bridge",
-            "version": "1.1.0",
+            "version": "1.2.0",
+            "supportsBatch": True,
             "blenderVersion": self.processor.get_blender_version_str(),
             "project": proj,
             "host": self.host,
@@ -902,6 +978,18 @@ class BridgeRuntime:
                     self._send_json(status, res)
                     return
 
+                if parsed.path == "/batch":
+                    batch_cmd = {
+                        "action": "batch_commands",
+                        "confirmDestructive": bool(data.get("confirmDestructive")),
+                        "confirmOverwrite": bool(data.get("confirmOverwrite")),
+                        "params": data if "commands" in data else (data.get("params") if isinstance(data.get("params"), dict) else {}),
+                    }
+                    res = runtime.submit_command(batch_cmd)
+                    status = int(res.get("status", 200 if res.get("ok") else 400))
+                    self._send_json(status, res)
+                    return
+
                 if parsed.path == "/viewport-capture":
                     res = runtime.submit_command({"action": "viewport_capture"})
                     status = int(res.get("status", 200 if res.get("ok") else 400))
@@ -936,6 +1024,14 @@ class BridgeRuntime:
                         resp = {"ok": True, "pong": True, "blenderVersion": runtime.processor.get_blender_version_str()}
                     elif msg_type == "inspect":
                         resp = runtime.submit_command({"action": "inspect_scene"})
+                    elif msg_type == "batch":
+                        payload = msg.get("payload") if isinstance(msg.get("payload"), dict) else msg
+                        resp = runtime.submit_command({
+                            "action": "batch_commands",
+                            "confirmDestructive": bool(payload.get("confirmDestructive")),
+                            "confirmOverwrite": bool(payload.get("confirmOverwrite")),
+                            "params": payload if "commands" in payload else (payload.get("params") if isinstance(payload.get("params"), dict) else {}),
+                        })
                     else:
                         payload = msg.get("payload") if isinstance(msg.get("payload"), dict) else msg
                         resp = runtime.submit_command(payload)

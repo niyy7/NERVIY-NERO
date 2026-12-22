@@ -351,8 +351,12 @@ public class MainActivity extends Activity {
         try {
             Uri uri = Uri.parse(urlStr);
             String path = uri.getPath();
-            if (path == null || path.isEmpty() || "/".equals(path) || "/beta".equals(path) || "/beta/".equals(path)) {
+            if (path == null || path.isEmpty() || "/".equals(path) || "/beta".equals(path) || "/beta/".equals(path)
+                    || "/niy".equals(path) || "/niy/".equals(path) || "/niyy".equals(path) || "/niyy/".equals(path)) {
                 path = "/index.html";
+            } else if ("/download".equals(path) || "/download/".equals(path)
+                    || "/download/nexus".equals(path) || "/download/nexus/".equals(path)) {
+                path = "/download.html";
             }
             if (path.contains("..")) {
                 return null;
@@ -395,7 +399,7 @@ public class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptCookie(true);
 
         String defaultUa = settings.getUserAgentString();
-        settings.setUserAgentString(defaultUa + " NexusAxiomAndroid/1.0.9 (Linux; Android; Standalone)");
+        settings.setUserAgentString(defaultUa + " NexusAxiomAndroid/2.0.0 (Linux; Android; Standalone)");
 
         webView.setBackgroundColor(Color.parseColor("#030812"));
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);

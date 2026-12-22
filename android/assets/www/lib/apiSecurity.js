@@ -24,6 +24,32 @@ function isEphemeralPreviewOrigin(origin) {
   }
 }
 
+function sanitizePublicServerUrl(rawUrl) {
+  const clean = String(rawUrl || '').trim().replace(/\/+$/, '');
+  if (!clean || !/^https:\/\//i.test(clean)) return '';
+  let parsed;
+  try {
+    parsed = new URL(clean);
+  } catch {
+    return '';
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (!host) return '';
+  if (isEphemeralPreviewOrigin(clean) || /^ais-(?:dev|pre)-/i.test(host) || /(?:^|\.)run\.app$/i.test(host)) {
+    return '';
+  }
+  if (
+    host === 'localhost' ||
+    host === '0.0.0.0' ||
+    host === '::1' ||
+    LanCore.isPrivateLanHostname(host) ||
+    BUNDLED_APP_ORIGINS.has(`${parsed.protocol}//${host}`)
+  ) {
+    return '';
+  }
+  return `${parsed.protocol}//${parsed.host}`;
+}
+
 function getAllowedHostSet(req) {
   const forwardedHost = String(req?.headers?.['x-forwarded-host'] || '');
   const rawHost = String(req?.headers?.host || '');
@@ -150,6 +176,7 @@ module.exports = {
   BUNDLED_APP_ORIGINS,
   OFFICIAL_WEB_ORIGINS,
   isEphemeralPreviewOrigin,
+  sanitizePublicServerUrl,
   getAllowedHostSet,
   isAllowedCorsOrigin,
   checkSameOrigin,

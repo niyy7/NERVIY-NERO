@@ -1616,49 +1616,77 @@ module.exports = async function handler(req, res) {
 
     const allowedList = BlenderStudioCore.ALLOWED_COMMANDS.join(', ');
     const sceneCtx = body.sceneSummary ? String(body.sceneSummary).slice(0, 1200) : 'Cena padrao Blender 5.3.0';
+    const sysPrompt = [
+      'Voce e o planejador 3D seguro do NEXUS Blender Bridge para Blender Android 5.3.0-release.',
+      `Retorne APENAS JSON valido contendo comandos estruturados da allowlist: ${allowedList}.`,
+      'Nunca inclua codigo Python arbitrario. Operacoes destrutivas (delete_object, clear_scene, remove_modifier) devem ter destructive: true.',
+      'Para shapes em create_mesh use apenas: cube, cylinder, cone, torus, sphere, plane, ico_sphere, monkey.',
+      'Em create_mesh preencha params.shape, params.location ([x,y,z]) e params.scale. Em set_material preencha params.objectName, params.color, params.metalness, params.roughness e params.emission.',
+    ].join(' ');
+    const userPrompt = `Contexto da cena:\n${sceneCtx}\n\nPedido do usuario:\n${promptText}`;
+
+    const runWithTimeout = (promise, ms) => Promise.race([
+      promise,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Gemini timeout')), ms)),
+    ]);
+
     try {
-      const interaction = await geminiAi.interactions.create({
-        model: 'gemini-helium',
-        system_instruction: [
-          'Voce e o planejador 3D seguro do NEXUS Blender Bridge para Blender Android 5.3.0-release.',
-          `Retorne APENAS JSON valido contendo comandos estruturados da allowlist: ${allowedList}.`,
-          'Nunca inclua codigo Python arbitrario. Operacoes destrutivas (delete_object, clear_scene, remove_modifier) devem ter destructive: true.',
-          'Para shapes em create_mesh use apenas: cube, cylinder, cone, torus, sphere, plane, ico_sphere, monkey.',
-        ].join(' '),
-        input: `Contexto da cena:\n${sceneCtx}\n\nPedido do usuario:\n${promptText}`,
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: {
-            type: 'object',
-            properties: {
-              title: { type: 'string' },
-              summary: { type: 'string' },
-              operations: {
-                type: 'array',
-                items: {
-                  type: 'object',
-                  properties: {
-                    action: { type: 'string' },
-                    target: { type: 'string' },
-                    label: { type: 'string' },
-                    params: { type: 'object' },
+      let usedModel = 'gemini-helium';
+      let interaction = null;
+      try {
+        interaction = await runWithTimeout(geminiAi.interactions.create({
+          model: 'gemini-helium',
+          system_instruction: sysPrompt,
+          input: userPrompt,
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: {
+              type: 'object',
+              properties: {
+                title: { type: 'string' },
+                summary: { type: 'string' },
+                operations: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      action: { type: 'string' },
+                      target: { type: 'string' },
+                      label: { type: 'string' },
+                      params: { type: 'object' },
+                    },
+                    required: ['action', 'target', 'label'],
                   },
-                  required: ['action', 'target', 'label'],
                 },
               },
+              required: ['title', 'summary', 'operations'],
             },
-            required: ['title', 'summary', 'operations'],
           },
-        },
-      });
-      const textOut = (interaction.outputs || []).find((o) => o.type === 'text')?.text || '';
-      const parsedAi = textOut ? JSON.parse(textOut) : null;
+          generation_config: { thinking_level: 'low' },
+          store: false,
+        }), 8500);
+      } catch {
+        usedModel = 'gemini-3.5-flash-lite';
+        interaction = await runWithTimeout(geminiAi.interactions.create({
+          model: 'gemini-3.5-flash-lite',
+          system_instruction: `${sysPrompt} Responda ESTRITAMENTE com um objeto JSON { "title": string, "summary": string, "operations": [{ "action": string, "target": string, "label": string, "params": object }] } sem markdown.`,
+          input: userPrompt,
+          store: false,
+        }), 10000);
+      }
+
+      const rawText = (
+        interaction?.output_text
+        || (interaction?.outputs || []).find((o) => o?.type === 'text')?.text
+        || ''
+      ).trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
+      const parsedAi = rawText ? JSON.parse(rawText) : null;
       const safeOps = [];
       for (let i = 0; i < (parsedAi?.operations || []).length; i += 1) {
         const rawOp = parsedAi.operations[i];
         const check = BlenderStudioCore.validateBlenderCommand(rawOp);
-        if (!check.valid) continue;
+        if (!check.valid || check.action === 'batch_commands') continue;
         safeOps.push({
           id: `ai_op_${i + 1}`,
           action: check.action,
@@ -1679,7 +1707,7 @@ module.exports = async function handler(req, res) {
         requiresDestructiveConfirmation: safeOps.some((op) => op.destructive),
         aiEnhanced: true,
       };
-      return sendJson(res, 200, { ok: true, source: 'gemini-helium', plan: mergedPlan });
+      return sendJson(res, 200, { ok: true, source: usedModel, plan: mergedPlan });
     } catch {
       return sendJson(res, 200, { ok: true, source: 'deterministic-core', plan: basePlan });
     }

@@ -63,7 +63,7 @@ if [ -n "${NEXUS_PUBLIC_SERVER_URL:-}" ] && [ -f "${STRINGS_XML}" ]; then
     const fs = require("node:fs");
     const file = process.argv[1];
     const url = String(process.argv[2] || "").trim().replace(/\/+$/, "");
-    if (/^https?:\/\//i.test(url) && !/ais-(?:dev|pre)-|nexus-axiom\.app|nexus-axiom\.local/i.test(url) && !/^https?:\/\/(?:localhost|127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/i.test(url)) {
+    if (/^https?:\/\//i.test(url) && !/ais-(?:dev|pre)-|\.run\.app|nexus-axiom\.app|nexus-axiom\.local/i.test(url) && !/^https?:\/\/(?:localhost|127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/i.test(url)) {
       const esc = url.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
       let xml = fs.readFileSync(file, "utf8");
       xml = xml.replace(/<string name="nexus_server_url">.*?<\/string>/, `<string name="nexus_server_url">${esc}</string>`);

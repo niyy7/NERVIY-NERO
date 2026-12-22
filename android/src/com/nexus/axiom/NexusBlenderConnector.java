@@ -257,6 +257,123 @@ public class NexusBlenderConnector {
         });
     }
 
+    public void sendBatchAsync(final String requestId, final String batchJson) {
+        if (!STATE_CONNECTED.equals(state) && !STATE_PROCESSING.equals(state)) {
+            JSONObject err = new JSONObject();
+            try {
+                err.put("ok", false);
+                err.put("status", 503);
+                err.put("error", "Blender Bridge nao esta conectado (estado atual: " + state + ").");
+            } catch (Exception ignored) {}
+            emitCommandResultToWebView(requestId, err.toString());
+            return;
+        }
+
+        final String prevState = this.state;
+        this.state = STATE_PROCESSING;
+        emitStateToWebView();
+
+        ioExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                JSONObject result = new JSONObject();
+                try {
+                    JSONObject batchObj = new JSONObject(batchJson == null ? "{}" : batchJson);
+                    if ("tcp".equals(transport)) {
+                        result = executeTcpCommand("batch", batchObj);
+                    } else {
+                        try {
+                            result = executeHttpPost("/batch", batchObj);
+                            // Graceful fallback for older Blender Bridge v1.0/v1.1 add-ons without /batch
+                            if (result.optInt("status", 200) == 404) {
+                                result = executeSequentialBatchFallback(batchObj);
+                            }
+                        } catch (Exception httpEx) {
+                            JSONObject tcpTry = executeTcpCommand("batch", batchObj);
+                            if (tcpTry.optBoolean("ok", false) || tcpTry.optInt("status", 0) > 0) {
+                                transport = "tcp";
+                                result = tcpTry;
+                            } else {
+                                throw httpEx;
+                            }
+                        }
+                    }
+
+                    int code = result.optInt("status", result.optBoolean("ok", false) ? 200 : 400);
+                    if (code == 401) {
+                        authorized = false;
+                        state = STATE_ERROR;
+                        lastError = result.optString("error", "Token de pareamento rejeitado pelo Blender.");
+                    } else if (result.optBoolean("ok", false)) {
+                        state = STATE_CONNECTED;
+                        lastError = "";
+                        lastSyncAt = System.currentTimeMillis();
+                        JSONObject snap = result.optJSONObject("sceneSnapshot");
+                        if (snap != null) {
+                            updateCachedSceneFromResponse(snap);
+                        }
+                    } else {
+                        state = STATE_CONNECTED.equals(prevState) ? STATE_CONNECTED : STATE_ERROR;
+                        lastError = result.optString("error", "Falha ao executar lote no Blender.");
+                    }
+                } catch (Exception e) {
+                    state = STATE_OFFLINE;
+                    authorized = false;
+                    lastError = e.getMessage() != null ? e.getMessage() : "Conexao perdida com o Blender.";
+                    try {
+                        result.put("ok", false);
+                        result.put("status", 0);
+                        result.put("disconnected", true);
+                        result.put("error", lastError);
+                    } catch (Exception ignored) {}
+                }
+                emitStateToWebView();
+                emitCommandResultToWebView(requestId, result.toString());
+            }
+        });
+    }
+
+    private JSONObject executeSequentialBatchFallback(JSONObject batchObj) throws Exception {
+        JSONArray commands = batchObj.optJSONArray("commands");
+        if (commands == null || commands.length() == 0) {
+            JSONObject empty = new JSONObject();
+            empty.put("ok", false);
+            empty.put("status", 400);
+            empty.put("error", "Lote vazio.");
+            return empty;
+        }
+        long t0 = System.nanoTime();
+        JSONArray results = new JSONArray();
+        boolean batchConfirm = batchObj.optBoolean("confirmDestructive", false);
+        for (int i = 0; i < commands.length(); i++) {
+            JSONObject sub = commands.optJSONObject(i);
+            if (sub == null) continue;
+            if (batchConfirm && !sub.has("confirmDestructive")) {
+                sub.put("confirmDestructive", true);
+            }
+            JSONObject r = executeHttpPost("/command", sub);
+            results.put(r);
+            if (!r.optBoolean("ok", false)) {
+                r.put("failedIndex", i);
+                r.put("executedCount", results.length());
+                r.put("totalCount", commands.length());
+                return r;
+            }
+        }
+        JSONObject out = new JSONObject();
+        out.put("ok", true);
+        out.put("action", "batch_commands");
+        out.put("executedCount", results.length());
+        out.put("totalCount", commands.length());
+        out.put("elapsedMs", Math.max(1, (int) ((System.nanoTime() - t0) / 1_000_000L)));
+        out.put("results", results);
+        if (batchObj.optBoolean("inspectAfter", true)) {
+            JSONObject inspect = executeHttpGet(endpointUrl + "/inspect");
+            if (inspect.optBoolean("ok", false)) out.put("sceneSnapshot", inspect);
+        }
+        return out;
+    }
+
     public void onAppPause() {
         this.wasConnectedBeforePause = STATE_CONNECTED.equals(state) || STATE_PROCESSING.equals(state);
     }
@@ -471,7 +588,8 @@ public class NexusBlenderConnector {
     private JSONObject sendTcpJsonLine(int port, JSONObject req) throws Exception {
         Socket sock = new Socket();
         try {
-            sock.connect(new InetSocketAddress("127.0.0.1", port), 1500);
+            sock.connect(new InetSocketAddress("127.0.0.1", port), 1200);
+            sock.setTcpNoDelay(true);
             sock.setSoTimeout(12000);
             OutputStream os = sock.getOutputStream();
             os.write((req.toString() + "\n").getBytes(StandardCharsets.UTF_8));

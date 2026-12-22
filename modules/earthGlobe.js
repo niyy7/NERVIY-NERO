@@ -1636,13 +1636,30 @@
         this.observer = new IntersectionObserver((entries) => {
           const entry = entries[0];
           this.isVisible = Boolean(entry && entry.isIntersecting);
-          if (!this.isVisible) this.pauseLoop();
+          if (!this.isVisible || this.isEffectivelyHidden()) this.pauseLoop();
           else this.resumeLoop();
         }, { threshold: 0.05 });
         this.observer.observe(this.canvas);
       }
 
+      if (typeof MutationObserver !== 'undefined' && document.body) {
+        this.bodyClassObserver = new MutationObserver(() => {
+          if (this.isEffectivelyHidden()) this.pauseLoop();
+          else if (this.isVisible) this.resumeLoop();
+        });
+        this.bodyClassObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+      }
+
       this.initRenderer();
+    }
+
+    isEffectivelyHidden() {
+      if (document.hidden) return true;
+      if (!this.canvas || !this.canvas.isConnected) return true;
+      if (this.canvas.offsetParent === null || Boolean(this.canvas.closest('[hidden]'))) return true;
+      if (document.body && (document.body.classList.contains('nerviy-focus-active') || document.body.classList.contains('is-spacecraft-mode'))) return true;
+      if (document.getElementById('lunarSasukeRoot') || document.getElementById('gokuSurfaceRoot')) return true;
+      return false;
     }
 
     static getOutageScenarios() {
@@ -1975,6 +1992,9 @@
         this.canvas.addEventListener('webglcontextrestored', this._onContextRestored);
 
         let isSoftHint = Boolean(this.isWebDriver);
+        if (this.isWebDriver) {
+          throw new Error('Use 2D Canvas globe in headless WebDriver');
+        }
         try {
           const probe = document.createElement('canvas');
           const pgl = probe.getContext('webgl2') || probe.getContext('webgl');
@@ -1985,6 +2005,10 @@
           }
           pgl?.getExtension?.('WEBGL_lose_context')?.loseContext();
         } catch {}
+
+        if (isSoftHint) {
+          throw new Error('Use 2D Canvas globe when running on software WebGL');
+        }
 
         const renderer = new THREE.WebGLRenderer({
           canvas: this.canvas,
@@ -3335,7 +3359,7 @@
     }
 
     resumeLoop() {
-      if (this.rafId || this.rafTimer || document.hidden || !this.isVisible) return;
+      if (this.rafId || this.rafTimer || !this.isVisible || this.isEffectivelyHidden()) return;
       const startGated = Boolean(document.querySelector('#authGate:not([hidden]), #onboardingGate:not([hidden]), #betaAdminModal:not([hidden])'));
       if (startGated) return;
       if (this.atlasData && this.threeState && !this.threeState._atlasUpgraded) {
@@ -3350,7 +3374,7 @@
       this.lastTime = performance.now();
       this.lastRenderTime = this.lastTime;
       const tick = (now) => {
-        if (!this.isVisible || document.hidden) {
+        if (!this.isVisible || this.isEffectivelyHidden()) {
           this.rafId = null;
           return;
         }
@@ -3429,7 +3453,7 @@
             gl.flush();
             const poll = () => {
               this.rafTimer = null;
-              if (!this.isVisible || document.hidden) {
+              if (!this.isVisible || this.isEffectivelyHidden()) {
                 try { if (sync) gl.deleteSync(sync); } catch {}
                 return;
               }
@@ -3440,7 +3464,7 @@
                 try { if (sync) gl.deleteSync(sync); } catch {}
                 this.rafTimer = setTimeout(() => {
                   this.rafTimer = null;
-                  if (this.isVisible && !document.hidden) {
+                  if (this.isVisible && !this.isEffectivelyHidden()) {
                     this.rafId = requestAnimationFrame(tick);
                   }
                 }, 110);
@@ -3450,7 +3474,7 @@
           } else {
             this.rafTimer = setTimeout(() => {
               this.rafTimer = null;
-              if (this.isVisible && !document.hidden) {
+              if (this.isVisible && !this.isEffectivelyHidden()) {
                 this.rafId = requestAnimationFrame(tick);
               }
             }, 140);
@@ -3786,6 +3810,10 @@
       if (this.observer) {
         this.observer.disconnect();
         this.observer = null;
+      }
+      if (this.bodyClassObserver) {
+        this.bodyClassObserver.disconnect();
+        this.bodyClassObserver = null;
       }
       if (this.threeState) {
         const st = this.threeState;

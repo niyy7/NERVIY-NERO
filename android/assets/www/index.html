@@ -180,8 +180,8 @@
   <div id="minePcOverlay" class="mine-pc-overlay" hidden></div>
 
   <div class="app-shell" id="appShell">
-    <!-- Dynamic Valkyrie Wallpaper Layer -->
-    <div id="valkyrieWallpaper" class="valkyrie-wallpaper" aria-hidden="true"></div>
+    <!-- Background photo permanently disabled to preserve pure dark cosmos theme -->
+    <div id="valkyrieWallpaper" class="valkyrie-wallpaper" hidden aria-hidden="true"></div>
     <div class="scrim" id="scrim"></div>
 
     <!-- Unified Left Navigation Rail (PC & Mobile use same composition) -->
@@ -212,7 +212,6 @@
         <button class="nav-item" data-nav="olho" type="button"><span class="nav-ico">◎</span><span>Visão</span><i class="state-dot" id="olhoNavDot"></i></button>
         <button class="nav-item" data-nav="projects" type="button"><span class="nav-ico">⬡</span><span>Projetos</span></button>
         <button class="nav-item" data-nav="arvion" data-creator-only="1" hidden type="button"><span class="nav-ico">⌘</span><span>ARVION Dev</span></button>
-        <button class="nav-item" id="creatorAppPhotoSideBtn" data-creator-only="1" hidden type="button"><span class="nav-ico">🎨</span><span>Foto do App</span></button>
         <button class="nav-item" id="creatorOtaSideBtn" data-creator-only="1" hidden type="button"><span class="nav-ico">🚀</span><span>Atualizar App (OTA)</span></button>
         <button class="nav-item" id="sidebarBetaAdminBtn" data-creator-only="1" hidden type="button"><span class="nav-ico">🛡</span><span>Central Beta &amp; Contas</span><span class="notif-count" id="sidebarPendingBadge" hidden>0</span></button>
         <button class="nav-item" data-nav="music" type="button"><span class="nav-ico">♫</span><span>Música · SC</span></button>
@@ -234,6 +233,8 @@
         <button class="nav-item" data-nav="settings" type="button"><span class="nav-ico">☰</span><span>Configurações</span></button>
         <button class="nav-item" data-nav="about" type="button"><span class="nav-ico">ⓘ</span><span>Sobre</span></button>
         <button class="nav-item" id="sidebarAppRulesBtn" type="button"><span class="nav-ico">⚑</span><span>Regras</span></button>
+        <button class="nav-item" data-nav="releases" data-creator-only="1" hidden type="button"><span class="nav-ico">◷</span><span>Lançamentos</span></button>
+        <a class="nav-item" id="sidebarDownloadApkLink" href="/download/nexus" style="text-decoration:none;"><span class="nav-ico">↓</span><span>Baixar APK</span></a>
         <button class="nav-item" id="pwaInstallSideBtn" data-app-only="1" hidden type="button"><span class="nav-ico">📱</span><span>Central do App &amp; Wi-Fi</span></button>
       </nav>
 
@@ -316,8 +317,8 @@
 
         <div class="top-actions">
           <button class="secondary-btn btn-xs creator-quota-alert-btn" id="creatorQuotaAlertBtn" data-creator-only="1" hidden type="button" title="Monitor de Cotas ao Vivo por IA (Exclusivo Criador)">⚡ Cotas: OK</button>
-          <button class="secondary-btn btn-xs creator-photo-top-btn" id="creatorAppPhotoTopBtn" data-creator-only="1" hidden type="button" title="Alterar Foto e Formato do App (Exclusivo Criador)">🎨 Foto</button>
           <button class="secondary-btn btn-xs ota-top-btn" id="creatorOtaTopBtn" data-creator-only="1" hidden type="button" title="Enviar Atualização OTA para Apps Instalados (Exclusivo Criador)">🚀 Atualizar App</button>
+          <a class="secondary-btn btn-xs" id="topbarDownloadApkLink" href="/download/nexus" style="text-decoration:none;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;flex-shrink:0;border-color:rgba(56,189,248,0.45);color:#e0f2fe;" title="Baixar APK Android e ver Releases no GitHub">↓ Baixar APK</a>
           <button class="install-app-btn" id="pwaInstallBtn" data-app-only="1" hidden type="button" title="Wi-Fi Seguro, IAs do Celular, Blender Mobile &amp; App">📱 Central do App</button>
           <button class="hud-latency tabular-nums" id="mahoragaTopBtn" type="button" title="Ping ao vivo (1s): Edge São Paulo/BR e Servidor separados · Clique para abrir MAHORAGA">
             <span id="hudLatencyBadge" class="hud-latency-dual">
@@ -359,6 +360,9 @@
             <div class="global-title-mark" aria-hidden="true">▲</div>
             <h1>NEXUS GLOBAL</h1>
             <p class="global-subtitle">GLOBAL OPTICAL BACKBONE · Visualização de rede</p>
+            <div style="margin-top:10px;display:flex;justify-content:center;">
+              <a class="secondary-btn btn-xs" id="centralDownloadApkLink" href="/download/nexus" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 16px;border-radius:8px;border:1px solid rgba(56,189,248,0.48);background:rgba(56,189,248,0.1);color:#e0f2fe;font-weight:600;white-space:nowrap;">↓ Baixar APK Android</a>
+            </div>
           </header>
 
           <div id="nexusValkyrieBannerContainer"></div>
@@ -584,9 +588,59 @@
       <section class="view-pane" id="view-chat" hidden>
         <div class="chat-view chat-clean-shell" id="chatViewRoot">
           <canvas id="chatAtmosphereCanvas" class="chat-atmosphere-canvas" aria-hidden="true"></canvas>
+
+          <!-- Grok / Claude Left Memories & Navigation Drawer (Full-screen Chat Only) -->
+          <div class="chat-mem-scrim" id="chatMemoriesScrim" hidden></div>
+          <aside class="chat-mem-drawer" id="chatMemoriesDrawer" aria-label="Memórias de conversas e atalhos" hidden>
+            <div class="chat-mem-head">
+              <div class="chat-mem-brand">
+                <span class="chat-mem-mark">N</span>
+                <strong>NERVIY</strong>
+              </div>
+              <button class="icon-btn-sm" id="closeChatMemoriesDrawerBtn" type="button" aria-label="Fechar menu de conversas">×</button>
+            </div>
+
+            <label class="chat-mem-search">
+              <span aria-hidden="true">⌕</span>
+              <input id="chatMemSearchInput" type="search" placeholder="Buscar conversas…" aria-label="Buscar memórias de conversas">
+            </label>
+
+            <nav class="chat-mem-links" aria-label="Atalhos rápidos do chat">
+              <button type="button" class="chat-mem-link" data-chat-mem-nav="missions"><span>⚡</span><span>Automações &amp; Missões</span></button>
+              <button type="button" class="chat-mem-link" data-chat-mem-nav="references"><span>▤</span><span>Biblioteca</span></button>
+              <button type="button" class="chat-mem-link" data-chat-mem-nav="projects"><span>⬡</span><span>Projetos</span></button>
+              <button type="button" class="chat-mem-link" data-chat-mem-nav="skills"><span>✦</span><span>Habilidades</span></button>
+              <button type="button" class="chat-mem-link" id="chatMemConnectorsBtn"><span>⊞</span><span>Conectores MCP</span></button>
+              <button type="button" class="chat-mem-link" data-chat-mem-nav="settings"><span>⚙</span><span>Configurações</span></button>
+            </nav>
+
+            <div class="chat-mem-prefs">
+              <span class="chat-mem-section-label">CONFIGURAÇÕES DO CHAT</span>
+              <div class="chat-mem-pref-row">
+                <button class="secondary-btn btn-xs" id="chatVoiceStyleToggleBtn" type="button" aria-pressed="false" title="Alternar entre Voz Atual das IAs e Voz Clonada">🎙 Voz: Atual</button>
+                <button class="secondary-btn btn-xs" id="chatEvolveMaxBtn" type="button" title="Evoluir Inteligência para Máximo">✦ MAX</button>
+              </div>
+              <button class="danger-btn btn-xs" id="chatVoiceStopBtn" type="button" hidden title="Parar leitura em voz">■ Parar leitura</button>
+            </div>
+
+            <div class="chat-mem-section-label">MEMÓRIAS DE CHATS <span id="chatMemCount">0</span></div>
+            <div class="chat-mem-list" id="chatMemList"></div>
+
+            <div class="chat-mem-footer">
+              <button class="chat-mem-user" id="chatMemProfileBtn" type="button">
+                <span class="chat-mem-avatar" id="chatMemUserAvatar">N</span>
+                <span class="chat-mem-user-meta">
+                  <strong id="chatMemUserName">Conta</strong>
+                  <small>Preferências e perfil</small>
+                </span>
+              </button>
+              <button class="primary-btn btn-xs chat-mem-new-btn" id="chatMemNewBtn" type="button">＋ Nova</button>
+            </div>
+          </aside>
+
           <header class="chat-heading chat-modern-header">
             <div class="chat-heading-left">
-              <button class="icon-btn-sm chat-history-btn" id="openChatHistoryDrawer" type="button" aria-label="Abrir histórico de conversas">≡</button>
+              <button class="icon-btn-sm chat-history-btn" id="openChatHistoryDrawer" type="button" aria-label="Abrir memórias de conversas" title="Menu e memórias de chats">≡</button>
               <div class="chat-title-group">
                 <h1 id="chatTitle">Nova conversa</h1>
                 <div class="chat-status-inline tabular-nums">
@@ -601,12 +655,9 @@
             </div>
             <div class="chat-top-controls">
               <button class="secondary-btn btn-xs" id="chatMcpBtn" type="button" aria-expanded="false" title="Conectores MCP (Claude, Grok, ChatGPT &amp; Fable)">MCP</button>
-              <button class="secondary-btn btn-xs" id="chatVoiceToggleBtn" type="button" aria-pressed="true" title="Ativar/Desativar Leitura em Voz das IAs">🔊 Voz IA ON</button>
-              <button class="secondary-btn btn-xs" id="chatVoiceStyleToggleBtn" type="button" aria-pressed="false" title="Alternar entre Voz Atual das IAs e Voz Clonada">🎙 Voz: Atual</button>
-              <button class="danger-btn btn-xs" id="chatVoiceStopBtn" type="button" hidden title="Parar leitura em voz">■ Parar</button>
+              <button class="secondary-btn btn-xs" id="chatVoiceToggleBtn" type="button" aria-pressed="true" title="Ativar/Desativar Leitura em Voz das IAs">🔊</button>
               <button class="primary-btn btn-xs" id="chatNewConvBtn" type="button">＋ Nova</button>
-              <button class="secondary-btn btn-xs" id="chatEvolveMaxBtn" type="button" title="Evoluir Inteligência para Máximo">✦ MAX</button>
-              <button class="secondary-btn btn-xs" data-nav-back="central" type="button">← Voltar</button>
+              <button class="secondary-btn btn-xs chat-back-btn" data-nav-back="central" type="button">← Voltar</button>
             </div>
           </header>
 
@@ -752,11 +803,13 @@
                   <div class="attach-wrap">
                     <button class="attach-btn plus-attach-btn" id="attachButton" type="button" aria-label="Menu de anexos" title="Anexar arquivo, Câmera, Visão ou Data Archive">＋</button>
                     <div class="attach-menu modern-attach-menu" id="attachMenu" hidden>
-                      <button id="cameraAction" type="button">📷 Câmera / Tirar foto</button>
-                      <button id="imageAction" type="button">📁 Anexar arquivo / imagem</button>
-                      <button id="olhoMenuAction" type="button">◎ Visão / OLHO</button>
-                      <button id="archiveAction" type="button">📦 Data Archive</button>
-                      <button id="docAction" type="button">📄 Ler código / documento</button>
+                      <button id="cameraAction" type="button"><span class="menu-ico">📷</span><span>Câmera</span></button>
+                      <button id="imageAction" type="button"><span class="menu-ico">🖼</span><span>Galeria</span></button>
+                      <button id="docAction" type="button"><span class="menu-ico">📄</span><span>Arquivos &amp; Código</span></button>
+                      <button id="olhoMenuAction" type="button"><span class="menu-ico">◎</span><span>Visão / OLHO</span></button>
+                      <button id="archiveAction" type="button"><span class="menu-ico">📦</span><span>Data Archive</span></button>
+                      <button id="attachSkillsAction" type="button"><span class="menu-ico">✦</span><span>Habilidades</span></button>
+                      <button id="attachConnectorsAction" type="button"><span class="menu-ico">⊞</span><span>Conectores MCP</span></button>
                     </div>
                     <input id="cameraInput" type="file" accept="image/*" capture="environment" hidden>
                     <input id="imageInput" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
@@ -1080,6 +1133,9 @@
       <!-- VIEW 14C: NEXUS 3D STUDIO · BLENDER STUDIO -->
       <section class="view-pane" id="view-blender-studio" hidden></section>
 
+      <!-- VIEW 14D: CRONOGRAMA DE LANÇAMENTOS (EXCLUSIVO CRIADOR) -->
+      <section class="view-pane" id="view-releases" hidden></section>
+
       <!-- VIEW 15: CONFIGURAÇÕES (ORGANIZADAS EM ABAS) -->
       <section class="view-pane" id="view-settings" hidden>
         <div class="module-header">
@@ -1090,7 +1146,6 @@
           </div>
           <div class="module-actions">
             <button class="secondary-btn" id="settingsQuickRulesBtn" data-creator-only="1" hidden type="button">📜 Editar Regras</button>
-            <button class="secondary-btn" id="settingsQuickAppPhotoBtn" data-creator-only="1" hidden type="button">🎨 Foto / Ícone APK</button>
             <button class="secondary-btn" id="replayCinemaBtn" type="button">▶ Rever Abertura</button>
             <button class="secondary-btn" data-nav-jump="central" type="button">Voltar à Central</button>
           </div>
@@ -1100,7 +1155,7 @@
           <nav class="settings-tabs-bar" id="settingsTabsBar" role="tablist" aria-label="Categorias das Configurações">
             <button class="settings-tab-btn active" data-settings-tab="geral" type="button" role="tab" aria-selected="true">Geral &amp; Voz</button>
             <button class="settings-tab-btn" data-settings-tab="graficos" type="button" role="tab" aria-selected="false">Gráficos 8K &amp; 28 GB</button>
-            <button class="settings-tab-btn" data-settings-tab="marca" data-creator-only="1" hidden type="button" role="tab" aria-selected="false">Visual &amp; Símbolo</button>
+            <button class="settings-tab-btn" data-settings-tab="marca" data-creator-only="1" hidden type="button" role="tab" aria-selected="false">App &amp; Ícone APK</button>
             <button class="settings-tab-btn" data-settings-tab="ias" type="button" role="tab" aria-selected="false">IAs, Cotas &amp; Infinall</button>
             <button class="settings-tab-btn" data-settings-tab="regras" type="button" role="tab" aria-selected="false">Cronogramas &amp; Regras</button>
             <button class="settings-tab-btn" data-settings-tab="auditoria" data-creator-only="1" hidden type="button" role="tab" aria-selected="false">Auditoria &amp; Backup</button>
@@ -1398,7 +1453,7 @@
                 <div>
                   <label for="cfgAppDisplayNameInput">Nome Oficial do App (Sidebar, Título &amp; Atalho)</label>
                   <div class="quick-compose" style="margin-top:4px;">
-                    <input id="cfgAppDisplayNameInput" type="text" maxlength="36" placeholder="NEXUS AXIOM" value="NEXUS AXIOM">
+                    <input id="cfgAppDisplayNameInput" type="text" maxlength="36" placeholder="NERVIY-NERO" value="NERVIY-NERO">
                     <button class="primary-btn btn-xs" id="cfgAppDisplayNameSaveBtn" type="button">Salvar Nome</button>
                   </div>
                   <label for="cfgChatAvatarNameInput" style="margin-top:10px;display:block;">Rótulo do Assistente no Chat (quando sem foto)</label>
@@ -1450,20 +1505,20 @@
               </div>
             </section>
 
-            <section class="holo-panel" data-creator-only="1" hidden>
+            <section class="holo-panel" id="apkIconStudioSection" data-creator-only="1" hidden>
               <div class="panel-head-row">
                 <div>
-                  <h3>📱 Ícone do App na Tela Inicial (Android / One UI / PWA)</h3>
-                  <p class="panel-note">Altere o ícone que aparece na tela inicial do celular (PWA / Android One UI) e nos pacotes APK. Se você já instalou o atalho na tela inicial, pode ser necessário remover e adicionar o atalho novamente para o sistema atualizar o cache.</p>
+                  <h3>📱 Ícone do App &amp; APK (NERVIY-NERO)</h3>
+                  <p class="panel-note">Único lugar para trocar a foto do ícone do app e do APK Android. Web e PWA atualizam na hora; APKs já instalados no celular trocam o ícone na tela inicial quando o APK for recompilado.</p>
                 </div>
-                <span class="badge-chip tone-cyan">Launcher · PWA · APK</span>
+                <span class="badge-chip tone-cyan">Android · One UI · PWA</span>
               </div>
               <div class="launcher-icon-studio">
                 <div class="oneui-icon-preview-tile">
                   <div class="oneui-tile-box shape-squircle" id="cfgLauncherPreviewBox" style="background:#02050b;">
                     <img id="cfgLauncherIconPreviewImg" src="/assets/icon-192.png" alt="Prévia do ícone na tela inicial">
                   </div>
-                  <span class="oneui-tile-label">NEXUS AXIOM</span>
+                  <span class="oneui-tile-label" id="cfgLauncherTileLabel">NERVIY-NERO</span>
                 </div>
                 <div class="launcher-icon-controls">
                   <div class="form-grid">
@@ -1487,189 +1542,10 @@
                       <span>📷 Escolher Foto para Ícone…</span>
                       <input id="cfgLauncherIconInput" type="file" accept="image/png,image/jpeg,image/webp" hidden>
                     </label>
-                    <button class="primary-btn btn-xs" id="cfgLauncherIconSaveBtn" type="button" style="min-height:42px;">💾 Salvar Ícone da Tela Inicial</button>
-                    <button class="secondary-btn btn-xs" id="cfgPinHomeShortcutBtn" type="button" style="min-height:42px;">📌 Fixar Atalho com Nome &amp; Ícone</button>
+                    <button class="primary-btn btn-xs" id="cfgLauncherIconSaveBtn" type="button" style="min-height:42px;">💾 Salvar Ícone (Web/PWA)</button>
+                    <button class="secondary-btn btn-xs" id="cfgDownloadApkIconPngBtn" type="button" style="min-height:42px;">⬇ Baixar PNG 512×512 (APK)</button>
+                    <button class="secondary-btn btn-xs" id="cfgPinHomeShortcutBtn" type="button" style="min-height:42px;">📌 Fixar Atalho</button>
                     <button class="secondary-btn btn-xs" id="cfgLauncherIconResetBtn" type="button" style="min-height:42px;">↺ Restaurar Padrão</button>
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            <section class="holo-panel" id="valkyrieSettingsSection" data-creator-only="1" hidden>
-              <div class="panel-head-row">
-                <div>
-                  <h3>Foto do App &amp; Identidade Visual · Exclusivo Criador</h3>
-                  <p class="panel-note">Troque a foto do app, formato, proporção, bordas e onde exibir apenas para a sua conta de Criador.</p>
-                </div>
-                <span class="badge-chip tone-cyan">Exclusivo Criador</span>
-              </div>
-              <div class="split-2">
-                <div>
-                  <div class="check-stack" style="margin-bottom:12px">
-                    <label><input type="checkbox" id="cfgValkyrieEnabled" checked> <strong>Exibir imagem do app Nexus (Ativado)</strong></label>
-                  </div>
-
-                  <div class="form-grid">
-                    <label for="cfgValkyriePlacement">Onde Exibir no Sistema
-                      <select id="cfgValkyriePlacement">
-                        <option value="banner">Banner Destaque na Central</option>
-                        <option value="wallpaper">Wallpaper de Fundo Holográfico</option>
-                        <option value="all">Completo (Banner + Wallpaper + Ícone)</option>
-                        <option value="apk-icon">Ícone do APK / Launcher + Perfil</option>
-                        <option value="icon-only">Apenas Ícone no Menu Lateral</option>
-                        <option value="hidden">Ocultar na Interface (Apenas Configurações)</option>
-                      </select>
-                    </label>
-
-                    <label for="cfgValkyrieFit">Enquadramento da Imagem
-                      <select id="cfgValkyrieFit">
-                        <option value="cover">Preencher Panorâmico (Cover)</option>
-                        <option value="contain">Enquadrar Inteiro (Contain)</option>
-                      </select>
-                    </label>
-                  </div>
-
-                  <div class="form-grid" style="margin-top:10px">
-                    <label for="cfgValkyrieGlow">Efeito de Borda Neon
-                      <select id="cfgValkyrieGlow">
-                        <option value="cyan-fire">Chamas Azuis &amp; Ciano Elétrico</option>
-                        <option value="purple-arise">Aura Púrpura Arise</option>
-                        <option value="subtle">Borda Tecnológica Sutil</option>
-                        <option value="none">Sem Efeito de Borda</option>
-                      </select>
-                    </label>
-
-                    <label><span class="voice-slider-head">Opacidade / Intensidade <b id="cfgValkyrieOpacityVal">90%</b></span>
-                      <input id="cfgValkyrieOpacity" type="range" min="0.2" max="1" step="0.05" value="0.9">
-                    </label>
-                  </div>
-
-                  <div class="panel-actions" style="margin-top:14px; flex-wrap:wrap;">
-                    <label class="secondary-btn file-btn" style="cursor:pointer;">
-                      <span>Trocar Imagem…</span>
-                      <input id="cfgValkyriePhotoInput" type="file" accept="image/png,image/jpeg,image/webp" hidden>
-                    </label>
-                    <button class="secondary-btn" id="cfgValkyrieResetBtn" type="button">Restaurar Arte Padrão</button>
-                    <button class="primary-btn" id="cfgValkyrieOpenLightboxBtn" type="button">🔍 Ver em Tela Cheia</button>
-                  </div>
-                </div>
-
-                <div>
-                  <div class="valkyrie-settings-preview-wrap">
-                    <div class="valkyrie-preview-box glow-cyan-fire" id="cfgValkyriePreviewBox">
-                      <img id="cfgValkyriePreviewImg" src="/public/assets/aistudio/1796043974954_220913b8.jpg" alt="Valkyrie Arise Nexus Artwork" title="Clique para expandir em tela cheia">
-                      <div class="valkyrie-preview-overlay">
-                        <span class="preview-tag">VALKYRIE ARISE · 4K</span>
-                        <button class="icon-btn-xs" id="cfgValkyrieZoomBtn" type="button" title="Expandir">⤢</button>
-                      </div>
-                    </div>
-                    <p class="panel-note" style="margin-top:8px; text-align:center;">
-                      <span>OpenRouter</span> · <span>Infinall IA</span> · <span>Groq</span> · <span>Cerebras</span> · <span>DeepSeek</span>
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <hr style="border-color:var(--line-soft);margin:16px 0">
-              <div class="panel-head-row">
-                <div>
-                  <h3>Estúdio de Foto, Formato, Qualidade &amp; Borda Customizada</h3>
-                  <p class="panel-note">Edite formato, compressão, filtros, recorte e estilo de borda da foto do app, foto de entrada e capas.</p>
-                </div>
-                <button class="secondary-btn btn-xs" id="cfgPhotoResetBtn" type="button">Restaurar Estúdio</button>
-              </div>
-
-              <div class="split-2">
-                <div>
-                  <div class="form-grid">
-                    <label for="cfgPhotoFormat">Formato de Saída
-                      <select id="cfgPhotoFormat">
-                        <option value="image/webp">WebP (Leve + Máxima Nitidez)</option>
-                        <option value="image/jpeg">JPEG (Clássico)</option>
-                        <option value="image/png">PNG (Sem Perdas)</option>
-                      </select>
-                    </label>
-                    <label for="cfgPhotoAspect">Proporção / Moldura
-                      <select id="cfgPhotoAspect">
-                        <option value="square">Quadrado (1:1)</option>
-                        <option value="16:9">Panorâmico (16:9)</option>
-                        <option value="3:4">Retrato (3:4)</option>
-                        <option value="circle">Circular</option>
-                      </select>
-                    </label>
-                  </div>
-
-                  <div class="form-grid" style="margin-top:8px">
-                    <label for="cfgPhotoFit">Ajuste (Object-Fit)
-                      <select id="cfgPhotoFit">
-                        <option value="cover">Cover (Preencher)</option>
-                        <option value="contain">Contain (Inteiro)</option>
-                        <option value="fill">Fill (Esticar)</option>
-                      </select>
-                    </label>
-                    <label for="cfgPhotoBorderStyle">Estilo de Borda
-                      <select id="cfgPhotoBorderStyle">
-                        <option value="gradient-neon">Neon Gradiente Animado</option>
-                        <option value="holographic">Holográfica Prismática</option>
-                        <option value="cyber-pulse">Cyber Pulse</option>
-                        <option value="fire">Chamas Épicas</option>
-                        <option value="solid">Sólida Limpa</option>
-                        <option value="double">Dupla Clássica</option>
-                        <option value="dashed">Tracejada Tech</option>
-                      </select>
-                    </label>
-                  </div>
-
-                  <div class="voice-sliders-grid" style="margin-top:10px">
-                    <label><span class="voice-slider-head">Qualidade Exportação <b id="cfgPhotoQualityVal">88%</b></span>
-                      <input id="cfgPhotoQuality" type="range" min="40" max="100" step="1" value="88">
-                    </label>
-                    <label><span class="voice-slider-head">Zoom da Foto <b id="cfgPhotoZoomVal">100%</b></span>
-                      <input id="cfgPhotoZoom" type="range" min="60" max="260" step="2" value="100">
-                    </label>
-                    <label><span class="voice-slider-head">Rotação <b id="cfgPhotoRotVal">0°</b></span>
-                      <input id="cfgPhotoRot" type="range" min="-180" max="180" step="1" value="0">
-                    </label>
-                  </div>
-                </div>
-
-                <div>
-                  <div class="voice-sliders-grid">
-                    <label><span class="voice-slider-head">Posição X / Y <b id="cfgPhotoPanVal">50% / 50%</b></span>
-                      <div class="form-grid">
-                        <input id="cfgPhotoPanX" type="range" min="0" max="100" step="1" value="50" aria-label="Posição Horizontal">
-                        <input id="cfgPhotoPanY" type="range" min="0" max="100" step="1" value="50" aria-label="Posição Vertical">
-                      </div>
-                    </label>
-                    <label><span class="voice-slider-head">Brilho <b id="cfgPhotoBrightVal">100%</b> · Contraste <b id="cfgPhotoContrastVal">104%</b></span>
-                      <div class="form-grid">
-                        <input id="cfgPhotoBright" type="range" min="60" max="160" step="1" value="100" aria-label="Brilho">
-                        <input id="cfgPhotoContrast" type="range" min="60" max="180" step="1" value="104" aria-label="Contraste">
-                      </div>
-                    </label>
-                    <label><span class="voice-slider-head">Saturação <b id="cfgPhotoSatVal">108%</b> · Desfoque <b id="cfgPhotoBlurVal">0px</b></span>
-                      <div class="form-grid">
-                        <input id="cfgPhotoSat" type="range" min="40" max="200" step="1" value="108" aria-label="Saturação">
-                        <input id="cfgPhotoBlur" type="range" min="0" max="8" step="0.5" value="0" aria-label="Desfoque">
-                      </div>
-                    </label>
-                    <label><span class="voice-slider-head">Borda: Largura <b id="cfgPhotoBwVal">2px</b> · Raio <b id="cfgPhotoBrVal">14px</b></span>
-                      <div class="form-grid">
-                        <input id="cfgPhotoBorderWidth" type="range" min="0" max="8" step="1" value="2" aria-label="Largura da Borda">
-                        <input id="cfgPhotoBorderRadius" type="range" min="0" max="50" step="1" value="14" aria-label="Arredondamento">
-                      </div>
-                    </label>
-                    <div class="form-grid" style="align-items:center">
-                      <label>Cor da Borda
-                        <input id="cfgPhotoBorderColor" type="color" value="#2ac8ff">
-                      </label>
-                      <label><span class="voice-slider-head">Glow <b id="cfgPhotoGlowVal">65%</b> · Sombra <b id="cfgPhotoShadowVal">55%</b></span>
-                        <div class="form-grid">
-                          <input id="cfgPhotoGlow" type="range" min="0" max="100" step="1" value="65" aria-label="Intensidade do Glow">
-                          <input id="cfgPhotoShadow" type="range" min="0" max="100" step="1" value="55" aria-label="Profundidade da Sombra">
-                        </div>
-                      </label>
-                    </div>
                   </div>
                 </div>
               </div>
@@ -1914,8 +1790,6 @@
             <label for="cpModalPlacement">Onde Exibir no App
               <select id="cpModalPlacement">
                 <option value="banner">Banner na Central</option>
-                <option value="wallpaper">Fundo do App (Wallpaper)</option>
-                <option value="all">Completo (Banner + Fundo + Ícone)</option>
                 <option value="apk-icon">Ícone do APK / Launcher</option>
                 <option value="icon-only">Apenas Ícone Lateral</option>
                 <option value="hidden">Ocultar da Tela</option>
@@ -2353,6 +2227,7 @@
   <script src="/lib/hdGraphicsCache.js" defer></script>
   <script src="/lib/appRulesCore.js" defer></script>
   <script src="/lib/blenderStudioCore.js" defer></script>
+  <script src="/lib/blenderPreviewCore.js" defer></script>
   <script src="/lib/deviceBridgeCore.js" defer></script>
   <script src="/lib/gameHubCore.js" defer></script>
   <script src="/vendor/topojson-client/topojson-client.min.js" defer></script>
@@ -2390,6 +2265,7 @@
   <script src="/modules/bugAgentQa.js" defer></script>
   <script src="/modules/nexusServionUi.js" defer></script>
   <script type="module" src="/modules/blenderStudio.js"></script>
+  <script type="module" src="/modules/blenderChatPreview.js"></script>
   <script type="module" src="/modules/firebaseSync.js"></script>
   <script src="/app.js" defer></script>
 </body>

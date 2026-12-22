@@ -222,7 +222,7 @@ function verifyCreator2faPins(p1, p2) {
 
 function isAuthorizedAiOrChatGpt(req) {
   if (!req) return false;
-  if (process.env.NEXUS_CLOSED_BETA === '1') return false;
+  if (process.env.NEXUS_CLOSED_BETA !== '0') return false;
   const userAgent = String(req.headers?.['user-agent'] || '');
   const isChatGptBot = /ChatGPT|GPTBot|OpenAI|ChatGPT-User|Anthropic|ClaudeBot|Bytespider/i.test(userAgent);
 
@@ -675,7 +675,7 @@ async function handler(req, res) {
     const cfgs = getOAuthConfigs(req);
     return sendJson(res, 200, {
       ok: true,
-      closedBeta: process.env.NEXUS_CLOSED_BETA === '1',
+      closedBeta: process.env.NEXUS_CLOSED_BETA !== '0',
       firebaseGoogleAvailable: true,
       required: isAi ? false : required,
       authenticated: isAuthorized(req),
@@ -744,7 +744,7 @@ async function handler(req, res) {
   }
 
   if (body.action === 'ai_connect' || body.action === 'chatgpt_auth') {
-    if (process.env.NEXUS_CLOSED_BETA === '1') {
+    if (process.env.NEXUS_CLOSED_BETA !== '0') {
       return sendJson(res, 403, { error: 'Autoconexão automática desativada na versão Beta Fechada.' });
     }
     const email = Accounts.normalizeEmail(body.email || '');

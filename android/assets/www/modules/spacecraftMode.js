@@ -1297,7 +1297,7 @@
           <button type="button" class="sc-dash-btn is-on" id="scBtnLights" title="Faróis Externos (L)">Farol</button>
           <button type="button" class="sc-dash-btn is-on" id="scBtnRadar" title="Alternar Radar">Radar</button>
           <button type="button" class="sc-dash-btn sc-dash-hot" id="scBtnDeorbit" title="Iniciar Reentrada (R)">Reent.</button>
-          <button type="button" class="sc-dash-btn sc-dash-moon" id="scBtnLandMoon" title="Pousar na Lua e sair com Goku 3D">Pousar Lua</button>
+          <button type="button" class="sc-dash-btn sc-dash-moon" id="scBtnLandMoon" title="Pousar na Lua e explorar com Sasuke Lunar">Pousar Lua</button>
           <button type="button" class="sc-dash-btn sc-dash-mars" id="scBtnLandMars" title="Pousar em Marte e sair com Goku 3D">Pousar Marte</button>
         </div>
         <div class="sc-key-hints" aria-hidden="true">WASD voar · Q/E rolar · Shift boost · Planetas acima · 1–6 câmeras</div>
@@ -1694,13 +1694,15 @@
       const disBtn = rootEl.querySelector('#scDisembarkBtn');
       if (disBtn) {
         disBtn.hidden = cockpitSys.landingStage !== 'landed';
-        disBtn.textContent = `Desembarcar · Goku 3D (${activeLanding})`;
+        disBtn.textContent = cockpitSys.landingPlanet === 'mars'
+          ? 'Desembarcar · Goku 3D (MARTE)'
+          : 'Desembarcar · Sasuke Lunar (LUA)';
       }
       const landMoonBtn = rootEl.querySelector('#scBtnLandMoon');
       if (landMoonBtn) {
         const isMoon = cockpitSys.landingPlanet !== 'mars';
         landMoonBtn.textContent = (cockpitSys.landingStage === 'landed' && isMoon)
-          ? 'Sair Goku (Lua)'
+          ? 'Sair Sasuke (Lua)'
           : (cockpitSys.landingStage !== 'cruise' && isMoon ? 'Pousando...' : 'Pousar Lua');
         landMoonBtn.classList.toggle('is-on', cockpitSys.landingStage !== 'cruise' && isMoon);
       }
@@ -1719,7 +1721,9 @@
 
     const launchGokuOnSurface = (planetId = 'moon') => {
       const targetPlanet = planetId === 'mars' ? 'mars' : 'moon';
-      const opener = root.NexusGokuSurfaceMode?.open || root.NexusLunarSasukeMode?.open;
+      const opener = targetPlanet === 'moon'
+        ? (root.NexusLunarSasukeMode?.open || root.NexusGokuSurfaceMode?.open)
+        : (root.NexusGokuSurfaceMode?.open || root.NexusLunarSasukeMode?.open);
       if (!opener) return;
       rootEl.style.display = 'none';
       cancelled = false;

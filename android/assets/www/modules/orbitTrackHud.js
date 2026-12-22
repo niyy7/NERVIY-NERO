@@ -789,10 +789,18 @@
         </div>
 
         <div class="immersive-top-actions ot-top-right">
-          <button type="button" class="ot-board-ship-btn" id="otBoardSpacecraftBtn" title="Customizar e pilotar a espaçonave em 1ª ou 3ª pessoa">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" width="14" height="14" aria-hidden="true"><path d="M10 2.5c2.2 2.4 3.4 5.5 3.4 8.5l2.1 2.2v1.8l-3.1-1-1.2 2h-2.4l-1.2-2-3.1 1v-1.8l2.1-2.2c0-3 1.2-6.1 3.4-8.5z"/><circle cx="10" cy="9" r="1.3" fill="currentColor"/></svg>
-            <span>Entrar na Nave</span>
-          </button>
+          <div class="ot-3d-modes-group">
+            <button type="button" class="ot-board-ship-btn" id="otBoardSpacecraftBtn" title="Customizar e pilotar a espaçonave em 1ª ou 3ª pessoa">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" width="14" height="14" aria-hidden="true"><path d="M10 2.5c2.2 2.4 3.4 5.5 3.4 8.5l2.1 2.2v1.8l-3.1-1-1.2 2h-2.4l-1.2-2-3.1 1v-1.8l2.1-2.2c0-3 1.2-6.1 3.4-8.5z"/><circle cx="10" cy="9" r="1.3" fill="currentColor"/></svg>
+              <span>Entrar na Nave</span>
+            </button>
+            <button type="button" class="ot-board-ship-btn ot-sasuke-btn" id="otLaunchSasukeBtn" title="Explorar superfície lunar 3D com Sasuke & Sharingan">
+              <span>🌙 Lua · Sasuke</span>
+            </button>
+            <button type="button" class="ot-board-ship-btn ot-goku-btn" id="otLaunchGokuBtn" title="Explorar Marte/Lua 3D com Goku SSJ & Kamehameha">
+              <span>⚡ Goku 3D</span>
+            </button>
+          </div>
           <div class="ot-discrete-nexus-controls">
             <button type="button" class="ot-discrete-btn ot-mute-btn" id="otMuteBtn" title="Silenciar/Ativar Áudio" aria-label="Alternar áudio">${root.NexusSpaceAudio?.isMuted?.() ? '🔇 <span>Mudo</span>' : '🔊 <span>Som</span>'}</button>
             <button type="button" class="ot-discrete-btn" id="otToggleOrientationBtn" title="Alternar Rotação Horizontal (Modo Jogo)">
@@ -1489,12 +1497,24 @@
       btn.textContent = btn.textContent === '3D' ? '2D' : '3D';
       pushEvent(`Display projection switched to ${btn.textContent}`);
     });
-    // Board Spacecraft CTA
+    // Board Spacecraft CTA & Direct Surface Modes
     rootEl.querySelector('#otBoardSpacecraftBtn')?.addEventListener('click', (e) => {
       e.stopPropagation();
       hudState.showOperatorDrawer = false;
       hudState.showAlertsModal = false;
       rootEl._onBoardSpacecraft?.();
+    });
+    rootEl.querySelector('#otLaunchSasukeBtn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      hudState.showOperatorDrawer = false;
+      hudState.showAlertsModal = false;
+      rootEl._onLaunchSasuke?.();
+    });
+    rootEl.querySelector('#otLaunchGokuBtn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      hudState.showOperatorDrawer = false;
+      hudState.showAlertsModal = false;
+      rootEl._onLaunchGoku?.();
     });
 
     // Operator Account & Ranking Drawer
@@ -1654,6 +1674,8 @@
     if (opts.onRebindCore) rootEl._onRebindCore = opts.onRebindCore;
     if (opts.onResetGlobe) rootEl._onResetGlobe = opts.onResetGlobe;
     if (opts.onBoardSpacecraft) rootEl._onBoardSpacecraft = opts.onBoardSpacecraft;
+    if (opts.onLaunchSasuke) rootEl._onLaunchSasuke = opts.onLaunchSasuke;
+    if (opts.onLaunchGoku) rootEl._onLaunchGoku = opts.onLaunchGoku;
     if (opts.onSolarCycleChange) rootEl._onSolarCycleChange = opts.onSolarCycleChange;
     if (opts.onSaveOperator) rootEl._onSaveOperator = opts.onSaveOperator;
     if (opts.onSatellitesLoaded) rootEl._onSatellitesLoaded = opts.onSatellitesLoaded;

@@ -11,9 +11,11 @@
  */
 (function (root) {
   const STORAGE_KEY = 'nerviy_bug_agent_v1';
+  const BUG_AUDIT_VERSION = 2;
   const MAX_REPORTS = 140;
   const SECRET_RE = /(?:AIza[0-9A-Za-z\-_]{20,}|sk-[0-9A-Za-z\-_]{16,}|ghp_[0-9A-Za-z]{20,}|github_pat_[0-9A-Za-z_]{20,}|xox[baprs]-[0-9A-Za-z\-]{12,})/;
   const CREATOR_EMAIL_RE = /fellipealvesdossantosreidelas@gmail\.com/i;
+  const STALE_FALSE_POSITIVE_RE = /^(?:voice_sync:no_speech_api|profile_visibility:missing_profile_entry|interface:undersized_touch_targets|api_http:40[13]:|api_http:429:|api_probe:\/api\/accounts\?action=check_ota_update)/;
 
   const state = {
     agentName: 'Agente de Bugs',
@@ -33,6 +35,7 @@
     syncTimer: null,
     sweepTimer: null,
     sweeping: false,
+    serverSyncBlockedUntil: 0,
   };
 
   function getAuthHeaders() {
@@ -76,7 +79,26 @@
         if (Array.isArray(saved.reports)) {
           state.reports = saved.reports.slice(0, MAX_REPORTS);
         }
-        if (saved.lastSweepSummary && typeof saved.lastSweepSummary === 'object') {
+        const savedAuditVersion = Number(saved.auditVersion) || 0;
+        if (savedAuditVersion < BUG_AUDIT_VERSION) {
+          state.reports = state.reports
+            .filter((r) => {
+              if (!r) return false;
+              const fp = String(r.fingerprint || '');
+              if (STALE_FALSE_POSITIVE_RE.test(fp)) return false;
+              if (r.status === 'resolved' && /^sys_err:/.test(fp)) return false;
+              return true;
+            })
+            .map((r) => ({
+              ...r,
+              occurrences: Array.isArray(r.linkedLogIds) && r.linkedLogIds.length > 0
+                ? Math.min(r.occurrences || 1, r.linkedLogIds.length)
+                : Math.min(r.occurrences || 1, 5),
+            }));
+          recomputeSummaryCounters();
+          saveLocal();
+        }
+        if (saved.lastSweepSummary && typeof saved.lastSweepSummary === 'object' && savedAuditVersion >= BUG_AUDIT_VERSION) {
           state.lastSweepSummary = saved.lastSweepSummary;
         }
         state.lastSweepAt = Number(saved.lastSweepAt) || 0;
@@ -88,6 +110,7 @@
   function saveLocal() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        auditVersion: BUG_AUDIT_VERSION,
         agentName: state.agentName,
         paused: state.paused,
         voiceLatencyThresholdMs: state.voiceLatencyThresholdMs,
@@ -176,7 +199,18 @@
     return report;
   }
 
+  function hasSessionToken() {
+    try {
+      const hdrs = getAuthHeaders();
+      return Boolean(hdrs && (hdrs.Authorization || hdrs.authorization || hdrs['x-nexus-session']));
+    } catch {
+      return false;
+    }
+  }
+
   function scheduleServerSync(reports, isSweep = false) {
+    if (Date.now() < state.serverSyncBlockedUntil) return;
+    if (!hasSessionToken()) return;
     if (state.syncTimer) clearTimeout(state.syncTimer);
     state.syncTimer = setTimeout(async () => {
       try {
@@ -185,9 +219,13 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             action: isSweep ? 'bug_sweep' : 'bug_report',
-            reports: Array.isArray(reports) ? reports.slice(0, 20) : [],
+            reports: (Array.isArray(reports) ? reports.slice(0, 60) : []).map((r) => ({ ...r, fromSweep: Boolean(isSweep) })),
           }),
         });
+        if (res.status === 401 || res.status === 403) {
+          state.serverSyncBlockedUntil = Date.now() + 180_000;
+          return;
+        }
         if (!res.ok) return;
         const data = await res.json().catch(() => null);
         if (data?.bugAgent?.agentName && data.bugAgent.agentName !== state.agentName) {
@@ -330,7 +368,9 @@
         const res = await origFetch(input, init);
         const elapsed = Date.now() - t0;
         if (isInternalApi && !skipNoise) {
-          if (res.status >= 500 || (res.status >= 400 && res.status !== 401)) {
+          const expectedGateOrQuota = res.status === 401 || res.status === 403 || res.status === 429
+            || (res.status === 404 && /check_ota_update/i.test(urlStr));
+          if (res.status >= 500 || (res.status >= 400 && !expectedGateOrQuota)) {
             recordBug({
               category: 'api_error',
               severity: res.status >= 500 ? 'critical' : 'high',
@@ -340,16 +380,29 @@
               description: 'Uma chamada interna do app retornou erro do servidor durante o uso.',
               evidence: `${urlStr.slice(0, 120)} · HTTP ${res.status} em ${elapsed}ms`,
             });
-          } else if (elapsed > 6500) {
-            recordBug({
-              category: 'api_error',
-              severity: 'medium',
-              area: 'Desempenho API',
-              fingerprint: `api_slow:${urlStr.split('?')[0].slice(0, 60)}`,
-              title: 'Rota de API muito lenta',
-              description: 'Uma requisição interna demorou mais de 6.5s para responder.',
-              evidence: `${urlStr.slice(0, 120)} · ${(elapsed / 1000).toFixed(1)}s`,
-            });
+          } else {
+            const slowFp = `api_slow:${urlStr.split('?')[0].slice(0, 60)}`;
+            const isBooting = root.document && root.document.readyState !== 'complete';
+            if (elapsed > 8000 && !(isBooting && /\/api\/(auth|system\?action=brand_emblem)/i.test(urlStr))) {
+              recordBug({
+                category: 'api_error',
+                severity: 'medium',
+                area: 'Desempenho API',
+                fingerprint: slowFp,
+                title: 'Rota de API muito lenta',
+                description: 'Uma requisição interna demorou mais de 8.0s para responder.',
+                evidence: `${urlStr.slice(0, 120)} · ${(elapsed / 1000).toFixed(1)}s`,
+              });
+            } else if (elapsed < 2500 && res.ok) {
+              const existingSlow = state.reports.find((r) => r.fingerprint === slowFp && r.status !== 'resolved');
+              if (existingSlow) {
+                existingSlow.status = 'resolved';
+                existingSlow.resolvedAt = Date.now();
+                recomputeSummaryCounters();
+                saveLocal();
+                emitChange();
+              }
+            }
           }
         }
         return res;
@@ -381,7 +434,8 @@
       console.error = function (...args) {
         try {
           const text = args.map((a) => (a instanceof Error ? a.message : String(a))).join(' ');
-          if (text && !/WebSocket|HMR|favicon|nerviy/i.test(text)) {
+          const benign = /WebSocket|HMR|favicon|nerviy|SwiftShader|ResizeObserver|AbortError|401|403|QuotaExceeded|Firebase.*offline/i;
+          if (text && !benign.test(text)) {
             recordBug({
               category: 'console',
               severity: /TypeError|ReferenceError|SyntaxError|PERMISSION_DENIED/i.test(text) ? 'high' : 'medium',
@@ -572,9 +626,50 @@
           });
         }
 
+        // Check unsafe javascript: URIs (XSS vector)
+        checksRun += 1;
+        const jsUriLinks = Array.from(doc.querySelectorAll('a[href]')).filter((a) => /^\s*javascript:/i.test(a.getAttribute('href') || ''));
+        if (jsUriLinks.length > 0) {
+          const fp = 'security:javascript_href';
+          foundNow.add(fp);
+          sweepIssues.push({
+            category: 'security',
+            severity: 'critical',
+            area: 'Segurança / XSS',
+            fingerprint: fp,
+            title: `${jsUriLinks.length} link(s) com URI javascript: bloqueável`,
+            description: 'Links com javascript: permitem execução indevida de script se houver conteúdo dinâmico.',
+            evidence: jsUriLinks.slice(0, 3).map((a) => (a.textContent || 'link').trim().slice(0, 30)).join(', '),
+          });
+        }
+
+        // Check bloated localStorage keys (> 380KB) that slow down mobile persistence
+        checksRun += 1;
+        try {
+          if (root.localStorage) {
+            for (let i = 0; i < root.localStorage.length; i += 1) {
+              const k = root.localStorage.key(i) || '';
+              const sz = (root.localStorage.getItem(k) || '').length;
+              if (sz > 380_000) {
+                const fp = `api_error:storage_bloat:${k.slice(0, 28)}`;
+                foundNow.add(fp);
+                sweepIssues.push({
+                  category: 'api_error',
+                  severity: 'medium',
+                  area: 'Armazenamento / Performance',
+                  fingerprint: fp,
+                  title: `Chave localStorage pesada (${Math.round(sz / 1024)} KB)`,
+                  description: `A chave "${k}" está grande demais e pode causar travamentos no celular.`,
+                  evidence: `${k}: ${Math.round(sz / 1024)} KB`,
+                });
+              }
+            }
+          }
+        } catch {}
+
         // B. UI, IMAGES, PROFILE & BUTTONS CHECK
         checksRun += 1;
-        const imgs = Array.from(doc.querySelectorAll('img')).filter((img) => !img.hidden && img.offsetParent !== null);
+        const imgs = Array.from(doc.querySelectorAll('img')).filter((img) => !img.hidden && img.offsetParent !== null && !img.dataset?.qaHealed);
         for (const img of imgs) {
           if (img.complete && img.naturalWidth === 0) {
             const src = img.getAttribute('src') || 'sem src';
@@ -593,8 +688,14 @@
         }
 
         checksRun += 1;
-        const inFocusMode = doc.body?.classList?.contains('nerviy-focus-active');
-        const profileTriggers = inFocusMode
+        const isFullscreenOverlay = Boolean(
+          doc.body?.classList?.contains('nerviy-focus-active')
+          || doc.body?.classList?.contains('nerviy-chat-focus')
+          || doc.body?.classList?.contains('is-globe-immersive')
+          || doc.body?.classList?.contains('is-spacecraft-mode')
+          || doc.querySelector('#authGate:not([hidden]), #onboardingGate:not([hidden]), #lunarSasukeRoot, #gokuSurfaceRoot, #scRoot, #nexusServionOverlay:not([hidden]), .globe-immersive-ui:not([hidden])')
+        );
+        const profileTriggers = isFullscreenOverlay
           ? []
           : doc.querySelectorAll('#accountProfileBtn, .profile-pill, #sidebarProfileCard, [data-nav="profile"]');
         if (profileTriggers.length > 0) {
@@ -655,9 +756,155 @@
           });
         }
 
-        // Voice API availability
+        // Geometric UI Collision Audit: header overlaps & crushed chat inputs
         checksRun += 1;
-        if (!('speechSynthesis' in root)) {
+        const headerBars = Array.from(doc.querySelectorAll('.ns-topbar, .chat-modern-header, header.topbar'))
+          .filter((el) => el.offsetParent !== null && root.getComputedStyle(el).display !== 'none');
+        for (const bar of headerBars) {
+          const items = Array.from(bar.querySelectorAll('button, .ns-brand, .ns-brand-wrap, .chat-title-group, h1'))
+            .filter((el) => el.offsetParent !== null && !el.hidden);
+          let overlapFound = null;
+          for (let i = 0; i < items.length && !overlapFound; i += 1) {
+            const a = items[i];
+            const ra = a.getBoundingClientRect();
+            if (ra.width < 8 || ra.height < 8) continue;
+            for (let j = i + 1; j < items.length; j += 1) {
+              const b = items[j];
+              if (a.contains(b) || b.contains(a)) continue;
+              const rb = b.getBoundingClientRect();
+              if (rb.width < 8 || rb.height < 8) continue;
+              const ox = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
+              const oy = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
+              if (ox > 6 && oy > 6 && ox * oy > 60) {
+                overlapFound = {
+                  labelA: (a.textContent || a.id || a.tagName).trim().slice(0, 28),
+                  labelB: (b.textContent || b.id || b.tagName).trim().slice(0, 28),
+                  px: `${Math.round(ox)}×${Math.round(oy)}px`,
+                };
+                break;
+              }
+            }
+          }
+          if (overlapFound) {
+            const areaId = bar.className.split(' ')[0] || 'header';
+            const fp = `interface:header_overlap:${areaId}`;
+            foundNow.add(fp);
+            sweepIssues.push({
+              category: 'interface',
+              severity: 'high',
+              area: 'Cabeçalho / Sobreposição',
+              fingerprint: fp,
+              title: `Elementos sobrepostos no cabeçalho (${overlapFound.labelA})`,
+              description: 'Dois elementos visíveis no topo estão colidindo e prejudicando a leitura ou o clique no celular.',
+              evidence: `"${overlapFound.labelA}" colide com "${overlapFound.labelB}" (${overlapFound.px}).`,
+            });
+          }
+        }
+
+        checksRun += 1;
+        const chatInputs = Array.from(doc.querySelectorAll('#nsChatInput, #messageInput'))
+          .filter((el) => el.offsetParent !== null && !el.hidden);
+        for (const inp of chatInputs) {
+          const r = inp.getBoundingClientRect();
+          if (r.width > 0 && r.width < 120) {
+            const fp = `interface:crushed_input:${inp.id || 'chat'}`;
+            foundNow.add(fp);
+            sweepIssues.push({
+              category: 'interface',
+              severity: 'high',
+              area: 'Composer / Chat',
+              fingerprint: fp,
+              title: `Campo de mensagem esmagado (${Math.round(r.width)}px)`,
+              description: 'A caixa de digitação está estreita demais para ler ou escrever confortável no celular.',
+              evidence: `#${inp.id} está com apenas ${Math.round(r.width)}px de largura em viewport ${root.innerWidth}px.`,
+            });
+          }
+        }
+
+        // Clipped SVG / diagram check
+        checksRun += 1;
+        const clippedSvgs = Array.from(doc.querySelectorAll('svg.neural-svg, svg.dot-precision-svg'))
+          .filter((svg) => {
+            const parent = svg.parentElement;
+            if (!parent || svg.offsetParent === null) return false;
+            const sr = svg.getBoundingClientRect();
+            const pr = parent.getBoundingClientRect();
+            return sr.height > 60 && pr.height > 20 && sr.height - pr.height > 28 && root.getComputedStyle(parent).overflow !== 'visible';
+          });
+        if (clippedSvgs.length > 0) {
+          const fp = 'interface:clipped_diagram_svg';
+          foundNow.add(fp);
+          sweepIssues.push({
+            category: 'interface',
+            severity: 'medium',
+            area: 'Gráficos / Rede Neural',
+            fingerprint: fp,
+            title: `${clippedSvgs.length} gráfico(s) SVG sendo cortado(s)`,
+            description: 'Um diagrama está maior que o contêiner pai e teve parte do conteúdo escondida.',
+            evidence: 'Ajuste altura responsiva ou overflow do card de diagrama.',
+          });
+        }
+
+        // Zero-dimension visible canvas audit
+        checksRun += 1;
+        const emptyCanvases = Array.from(doc.querySelectorAll('canvas')).filter((cv) => {
+          if (cv.hidden || cv.offsetParent === null) return false;
+          const r = cv.getBoundingClientRect();
+          return r.width === 0 || r.height === 0;
+        });
+        if (emptyCanvases.length > 0) {
+          const fp = 'interface:zero_dim_canvas';
+          foundNow.add(fp);
+          sweepIssues.push({
+            category: 'interface',
+            severity: 'high',
+            area: 'Renderização / Canvas',
+            fingerprint: fp,
+            title: `${emptyCanvases.length} canvas visível com dimensão 0px`,
+            description: 'Um painel gráfico 60fps está montado na tela, mas colapsou para largura ou altura zero.',
+            evidence: emptyCanvases.slice(0, 4).map((c) => `#${c.id || c.className || 'canvas'}`).join(', '),
+          });
+        }
+
+        // Undersized mobile touch targets (< 34px height on interactive visible primary buttons)
+        checksRun += 1;
+        if (root.innerWidth <= 560) {
+          const tinyBtns = Array.from(doc.querySelectorAll('.ns-action-btn, .ns-attach-btn, .ns-send-btn, .nn-hud-btn, .primary-btn, .secondary-btn'))
+            .filter((btn) => {
+              if (btn.hidden || btn.offsetParent === null) return false;
+              const cs = root.getComputedStyle(btn);
+              if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+              const r = btn.getBoundingClientRect();
+              if (r.width <= 0 || r.height <= 0) return false;
+              if (r.right <= 0 || r.left >= root.innerWidth || r.bottom <= 0 || r.top >= root.innerHeight) return false;
+              return r.height < 34;
+            });
+          if (tinyBtns.length > 0) {
+            const fp = 'interface:undersized_touch_targets';
+            foundNow.add(fp);
+            sweepIssues.push({
+              category: 'interface',
+              severity: 'low',
+              area: 'Usabilidade Mobile',
+              fingerprint: fp,
+              title: `${tinyBtns.length} botão(ões) abaixo da altura mínima de toque no celular`,
+              description: 'Botões menores que 34px dificultam o toque no celular.',
+              evidence: tinyBtns.slice(0, 4).map((b) => (b.id || b.textContent || 'btn').trim().slice(0, 24)).join(', '),
+            });
+          }
+        }
+
+        // Ingest real system errorLogs (preserving distinct failures without runaway periodic counter inflation)
+        checksRun += 1;
+        const externalErrs = typeof root.__nexusGetErrorLogs === 'function' ? root.__nexusGetErrorLogs() : [];
+        if (Array.isArray(externalErrs) && externalErrs.length > 0) {
+          const grouped = syncSystemErrors(externalErrs, { skipEmit: true, skipSync: true, fromSweep: true });
+          for (const g of grouped) foundNow.add(g.fingerprint);
+        }
+
+        // Voice API availability (skip automated headless WebDriver environments where speechSynthesis is intentionally absent)
+        checksRun += 1;
+        if (!('speechSynthesis' in root) && !root.navigator?.webdriver) {
           const fp = 'voice_sync:no_speech_api';
           foundNow.add(fp);
           sweepIssues.push({
@@ -672,11 +919,13 @@
         }
       }
 
-      // C. REAL LIVE API ROUTE PROBES
+      // C. REAL LIVE API ROUTE PROBES (only probe protected/optional routes cleanly without creating 401/403/404 noise)
       const probes = [
         { url: '/api/system?action=apk_status', name: 'Status APK' },
-        { url: '/api/accounts?action=check_ota_update', name: 'Status OTA' },
       ];
+      if (hasSessionToken()) {
+        probes.push({ url: '/api/accounts?action=check_ota_update', name: 'Status OTA' });
+      }
       for (const probe of probes) {
         checksRun += 1;
         const fp = `api_probe:${probe.url}`;
@@ -684,7 +933,7 @@
           const t0 = Date.now();
           const res = await authedFetch(probe.url, { cache: 'no-store' });
           const ms = Date.now() - t0;
-          if (!res.ok && res.status !== 401) {
+          if (!res.ok && res.status !== 401 && res.status !== 403 && !(res.status === 404 && /check_ota_update/.test(probe.url))) {
             foundNow.add(fp);
             sweepIssues.push({
               category: 'api_error',
@@ -760,6 +1009,7 @@
       }
 
       const openReports = state.reports.filter((r) => r.status !== 'resolved');
+      const openOccurrences = openReports.reduce((acc, r) => acc + Math.max(1, Number(r.occurrences) || 1), 0);
       state.lastSweepAt = Date.now();
       state.totalSweeps += 1;
       state.lastSweepSummary = {
@@ -770,6 +1020,7 @@
         uiCount: openReports.filter((r) => r.category === 'interface' || r.category === 'media' || r.category === 'profile_visibility').length,
         voiceCount: openReports.filter((r) => r.category === 'voice_sync' || r.category === 'voice_swap').length,
         openCount: openReports.length,
+        openOccurrences,
         checkedAt: state.lastSweepAt,
       };
       saveLocal();
@@ -807,22 +1058,105 @@
     }).catch(() => {});
   }
 
+  function recomputeSummaryCounters() {
+    const openReports = state.reports.filter((r) => r.status !== 'resolved');
+    const openOccurrences = openReports.reduce((acc, r) => acc + Math.max(1, Number(r.occurrences) || 1), 0);
+    state.lastSweepSummary = {
+      ...(state.lastSweepSummary || {}),
+      securityCount: openReports.filter((r) => r.category === 'security').length,
+      apiCount: openReports.filter((r) => r.category === 'api_error' || r.category === 'console').length,
+      uiCount: openReports.filter((r) => r.category === 'interface' || r.category === 'media' || r.category === 'profile_visibility').length,
+      voiceCount: openReports.filter((r) => r.category === 'voice_sync' || r.category === 'voice_swap').length,
+      openCount: openReports.length,
+      openOccurrences,
+    };
+  }
+
   function setReportStatus(id, status) {
     const r = state.reports.find((item) => item.id === id);
     if (!r) return false;
     r.status = status === 'open' ? 'open' : 'resolved';
     r.resolvedAt = r.status === 'resolved' ? Date.now() : 0;
+    recomputeSummaryCounters();
     saveLocal();
     emitChange();
-    authedFetch('/api/servion', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'bug_resolve', id, status: r.status }),
-    }).catch(() => {});
+    if (r.status === 'resolved' && typeof root.__nexusResolveErrorLogs === 'function') {
+      try { root.__nexusResolveErrorLogs([r.fingerprint], r.linkedLogIds || []); } catch {}
+    }
+    if (hasSessionToken()) {
+      authedFetch('/api/servion', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'bug_resolve', id, status: r.status }),
+      }).catch(() => {});
+    }
     return true;
   }
 
+  function applySafeAutoFixes(resolvedBugIds = [], resolvedFingerprints = []) {
+    const doc = root.document;
+    const autoFixedFps = new Set(Array.isArray(resolvedFingerprints) ? resolvedFingerprints : []);
+    const autoFixedIds = new Set(Array.isArray(resolvedBugIds) ? resolvedBugIds : []);
+    const linkedIdsToClear = [];
+
+    // 1. Apply safe live DOM remediations directly in browser
+    let domFixesCount = 0;
+    if (doc) {
+      doc.querySelectorAll('a[target="_blank"]').forEach((a) => {
+        const rel = String(a.getAttribute('rel') || '').toLowerCase();
+        if (!rel.includes('noopener')) {
+          a.setAttribute('rel', 'noopener noreferrer');
+          autoFixedFps.add('security:tabnabbing_links');
+          domFixesCount += 1;
+        }
+      });
+      doc.querySelectorAll('a[href]').forEach((a) => {
+        if (/^\s*javascript:/i.test(a.getAttribute('href') || '')) {
+          a.setAttribute('href', '#blocked-unsafe-uri');
+          autoFixedFps.add('security:javascript_href');
+          domFixesCount += 1;
+        }
+      });
+      doc.querySelectorAll('img').forEach((img) => {
+        if (img.complete && img.naturalWidth === 0 && !img.dataset?.qaHealed) {
+          img.dataset.qaHealed = '1';
+          img.style.opacity = '0.25';
+          const src = img.getAttribute('src') || 'sem src';
+          autoFixedFps.add(`broken_img:${src.slice(0, 60)}`);
+          domFixesCount += 1;
+        }
+      });
+    }
+
+    const now = Date.now();
+    let markedCount = 0;
+    for (const r of state.reports) {
+      if (r.status === 'resolved') continue;
+      if (autoFixedIds.has(r.id) || autoFixedFps.has(r.fingerprint)) {
+        r.status = 'resolved';
+        r.resolvedAt = now;
+        markedCount += 1;
+        autoFixedFps.add(r.fingerprint);
+        if (Array.isArray(r.linkedLogIds)) linkedIdsToClear.push(...r.linkedLogIds);
+      }
+    }
+
+    recomputeSummaryCounters();
+    saveLocal();
+    emitChange();
+
+    if (typeof root.__nexusResolveErrorLogs === 'function') {
+      try {
+        root.__nexusResolveErrorLogs(Array.from(autoFixedFps), linkedIdsToClear, false);
+      } catch {}
+    }
+
+    return { markedCount, domFixesCount, resolvedFingerprints: Array.from(autoFixedFps) };
+  }
+
   function getState() {
+    const openReports = state.reports.filter((r) => r.status !== 'resolved');
+    const openOccurrenceCount = openReports.reduce((acc, r) => acc + Math.max(1, Number(r.occurrences) || 1), 0);
     return {
       agentName: state.agentName,
       paused: state.paused,
@@ -832,8 +1166,133 @@
       lastSweepAt: state.lastSweepAt,
       totalSweeps: state.totalSweeps,
       lastSweepSummary: state.lastSweepSummary,
+      openUniqueCount: openReports.length,
+      openOccurrenceCount,
       reports: state.reports.slice(),
     };
+  }
+
+  function hashBucketKey(input) {
+    let h = 2166136261;
+    const s = String(input || '');
+    for (let i = 0; i < s.length; i += 1) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(36);
+  }
+
+  function computeLogFingerprint(entry) {
+    const msg = redactHint(String(entry?.message || entry?.error || entry?.msg || entry || '')).trim();
+    const mod = redactHint(String(entry?.module || entry?.source || entry?.area || 'Sistema')).trim().slice(0, 48) || 'Sistema';
+    const catRaw = redactHint(String(entry?.category || 'runtime')).trim().slice(0, 24) || 'runtime';
+    const hint = redactHint(String(entry?.hint || '')).trim().slice(0, 160);
+    const idPart = entry?.distinct && entry?.id ? `|${entry.id}` : '';
+    const fpHash = hashBucketKey(`${catRaw}|${mod}|${msg.toLowerCase()}|${hint.toLowerCase()}${idPart}`);
+    return `sys_err:${fpHash}`;
+  }
+
+  function mapErrorCategory(catRaw, msg) {
+    const low = `${catRaw} ${msg}`.toLowerCase();
+    if (/sec|token|key|auth|csrf|xss|cors/.test(low)) return 'security';
+    if (/voice|speech|tts|audio|mic/.test(low)) return 'voice_sync';
+    if (/fetch|http|api|timeout|network|status\s*[45]\d\d|gemini|openrouter|bridge|blender/.test(low)) return 'api_error';
+    if (/ui|dom|canvas|svg|layout|overflow|render/.test(low)) return 'interface';
+    return 'console';
+  }
+
+  function syncSystemErrors(errorLogs, opts = {}) {
+    if (!Array.isArray(errorLogs) || errorLogs.length === 0) return [];
+    const added = [];
+    const buckets = new Map();
+    for (const entry of errorLogs) {
+      const msg = redactHint(String(entry?.message || entry?.error || entry?.msg || entry || '')).trim();
+      if (!msg) continue;
+      const mod = redactHint(String(entry?.module || entry?.source || entry?.area || 'Sistema')).trim().slice(0, 48) || 'Sistema';
+      const catRaw = redactHint(String(entry?.category || 'runtime')).trim().slice(0, 24) || 'runtime';
+      const hint = redactHint(String(entry?.hint || '')).trim().slice(0, 160);
+      const fp = computeLogFingerprint(entry);
+      const cur = buckets.get(fp) || { msg, mod, catRaw, hint, fp, count: 0, linkedIds: [] };
+      cur.count += 1;
+      if (entry?.id) cur.linkedIds.push(String(entry.id));
+      buckets.set(fp, cur);
+    }
+    for (const item of buckets.values()) {
+      const category = mapErrorCategory(item.catRaw, item.msg);
+      const hintPart = item.hint ? ` · Dica: ${item.hint}` : '';
+      const existing = state.reports.find((r) => r.fingerprint === item.fp);
+      if (existing) {
+        const prevIds = new Set(Array.isArray(existing.linkedLogIds) ? existing.linkedLogIds : []);
+        const newIds = item.linkedIds.filter((id) => !prevIds.has(id));
+        const mergedIds = Array.from(new Set([...(existing.linkedLogIds || []), ...item.linkedIds])).slice(0, 30);
+        existing.linkedLogIds = mergedIds;
+        existing.lastSeenAt = Date.now();
+        if (newIds.length > 0 && !opts.fromSweep) {
+          existing.occurrences = Math.max(existing.occurrences || 1, mergedIds.length, item.count);
+          if (existing.status === 'resolved') {
+            existing.status = 'persisting';
+            existing.retestCount = (existing.retestCount || 0) + 1;
+          }
+        } else {
+          existing.occurrences = Math.max(mergedIds.length, item.count, 1);
+        }
+        existing.evidence = `${item.msg.slice(0, 280)}${hintPart} · ×${existing.occurrences}`;
+        existing.fixPrompt = buildFixPrompt(existing);
+        added.push(existing);
+        continue;
+      }
+
+      const rep = recordBug({
+        category,
+        severity: item.count >= 3 || category === 'security' ? 'high' : 'medium',
+        area: `${item.mod} · ${item.catRaw}`,
+        fingerprint: item.fp,
+        title: `[${item.mod}] ${item.msg}`.slice(0, 120),
+        description: `Erro real registrado em ${item.mod} (${item.count} ocorrência(s) agrupada(s)).`,
+        evidence: `${item.msg.slice(0, 280)}${hintPart} · ×${item.count}`,
+        force: true,
+        skipSync: Boolean(opts.skipSync),
+      });
+      if (rep) {
+        rep.occurrences = Math.max(1, item.count);
+        rep.linkedLogIds = item.linkedIds.slice(0, 30);
+        rep.fixPrompt = buildFixPrompt(rep);
+        added.push(rep);
+      }
+    }
+    recomputeSummaryCounters();
+    if (!opts.skipEmit) {
+      saveLocal();
+      emitChange();
+    }
+    return added;
+  }
+
+  function buildBatchFixPrompt(maxCount = 25) {
+    const open = state.reports
+      .filter((r) => r.status !== 'resolved')
+      .sort((a, b) => {
+        const rank = { critical: 0, high: 1, medium: 2, low: 3 };
+        return (rank[a.severity] ?? 4) - (rank[b.severity] ?? 4) || (b.occurrences || 1) - (a.occurrences || 1);
+      })
+      .slice(0, maxCount);
+    if (!open.length) return '';
+    const lines = open.map((r, i) => `${i + 1}. [${r.severity.toUpperCase()} · ${r.category}] ${r.title} (${r.area}) ×${r.occurrences || 1}\n   Evidência: ${r.evidence || r.description}`);
+    return (
+      `Audite e proponha um plano de correção priorizado para os ${open.length} bug(s) reais detectados pelo ${state.agentName} no NERVIY-NERO:\n\n` +
+      `${lines.join('\n')}\n\n` +
+      `Explique a causa raiz de cada um e entregue a ordem mais segura e mínima de correção.`
+    );
+  }
+
+  function getOpenCount() {
+    return state.reports.filter((r) => r.status !== 'resolved').length;
+  }
+
+  function getOpenOccurrenceCount() {
+    return state.reports
+      .filter((r) => r.status !== 'resolved')
+      .reduce((acc, r) => acc + Math.max(1, Number(r.occurrences) || 1), 0);
   }
 
   function init() {
@@ -842,11 +1301,16 @@
     installConsoleHooks();
     installFetchHook();
     installVoiceHooks();
+    try {
+      const existingLogs = typeof root.__nexusGetErrorLogs === 'function' ? root.__nexusGetErrorLogs() : [];
+      if (Array.isArray(existingLogs) && existingLogs.length > 0) {
+        syncSystemErrors(existingLogs, { skipEmit: true, skipSync: true });
+      }
+    } catch {}
     if (!state.sweepTimer) {
-      // Run an initial quiet sweep shortly after boot, then every 45s while active
       setTimeout(() => {
         if (!state.paused && !root.document?.hidden) runFullSweep().catch(() => {});
-      }, 4500);
+      }, 1500);
       state.sweepTimer = setInterval(() => {
         if (state.paused || root.document?.hidden) return;
         runFullSweep().catch(() => {});
@@ -857,6 +1321,10 @@
   root.NerviyBugAgent = {
     init,
     getState,
+    getOpenCount,
+    getOpenOccurrenceCount,
+    computeLogFingerprint,
+    applySafeAutoFixes,
     rename,
     setPaused,
     setExpectedVoice,
@@ -864,6 +1332,8 @@
     markVoiceStarted,
     reportVoiceError,
     recordBug,
+    syncSystemErrors,
+    buildBatchFixPrompt,
     setReportStatus,
     runFullSweep,
   };

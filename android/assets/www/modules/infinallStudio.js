@@ -27,6 +27,7 @@
 
   function createInfinallController() {
     let activeTab = 'workspace';
+    let showEmbedFrame = false;
     let statusData = null;
     let chatMessages = [];
     let selectedModel = 'infinall::auto';
@@ -55,24 +56,40 @@
               <span class="infinall-url-text">${esc(siteUrl)}</span>
             </div>
             <div class="infinall-url-actions">
-              <button class="secondary-btn btn-xs" type="button" id="infinallReloadFrameBtn" style="min-height:44px;">↻ Recarregar</button>
+              ${showEmbedFrame ? `<button class="secondary-btn btn-xs" type="button" id="infinallReloadFrameBtn" style="min-height:44px;">↻ Recarregar</button>` : ''}
+              <button class="secondary-btn btn-xs" type="button" id="infinallToggleFrameBtn" style="min-height:44px;">${showEmbedFrame ? 'Ocultar Janela' : 'Tentar Incorporar'}</button>
               <a class="primary-btn btn-xs" href="${esc(siteUrl)}" target="_blank" rel="noopener noreferrer" style="min-height:44px;display:inline-flex;align-items:center;text-decoration:none;">Abrir Site Infinall ↗</a>
             </div>
           </div>
 
-          <div class="infinall-frame-wrap">
-            <iframe
-              id="infinallWebFrame"
-              src="${esc(siteUrl)}"
-              title="Infinall IA Studio"
-              loading="lazy"
-              referrerpolicy="no-referrer-when-downgrade"
-              allow="clipboard-read; clipboard-write; microphone"
-            ></iframe>
-          </div>
+          ${showEmbedFrame ? `
+            <div class="infinall-frame-wrap">
+              <iframe
+                id="infinallWebFrame"
+                src="${esc(siteUrl)}"
+                title="Infinall IA Studio"
+                loading="lazy"
+                referrerpolicy="no-referrer-when-downgrade"
+                allow="clipboard-read; clipboard-write; microphone"
+              ></iframe>
+            </div>
+          ` : `
+            <div class="infinall-bridge-card" style="text-align:center;padding:28px 20px;">
+              <strong style="font-size:17px;color:#f8fafc;display:block;margin-bottom:8px;">Workspace Web · Infinall IA Studio</strong>
+              <p class="panel-note" style="max-width:560px;margin:0 auto 16px;line-height:1.55;">
+                Por proteção de segurança externa, o site <code>app.infinall.ai</code> costuma bloquear incorporação direta via iframe (HTTP 403).
+                Abra em nova guia para usar o site completo ou opere os agentes diretamente aqui pelo <strong>Chat IAs Infinall</strong>.
+              </p>
+              <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+                <a class="primary-btn" href="${esc(siteUrl)}" target="_blank" rel="noopener noreferrer" style="min-height:44px;display:inline-flex;align-items:center;text-decoration:none;">Abrir Site Infinall ↗</a>
+                <button class="secondary-btn" type="button" data-infinall-goto="chat" style="min-height:44px;">Ir para Chat IAs Infinall →</button>
+                <button class="secondary-btn" type="button" data-infinall-goto="bridge" style="min-height:44px;">Conectar URL &amp; API</button>
+              </div>
+            </div>
+          `}
 
           <div class="infinall-frame-note">
-            <span>Se o navegador ou provedor bloquear a incorporação direta da janela do site, use <strong>Abrir Site Infinall ↗</strong> acima ou conecte a URL OpenAI-compatível na aba <strong>Conectar URL &amp; API</strong> para rodar as IAs do Infinall dentro do NEXUS.</span>
+            <span>Conecte uma URL OpenAI-compatível na aba <strong>Conectar URL &amp; API</strong> para rodar as IAs do Infinall dentro do NEXUS sem bloqueios de navegador.</span>
             <button class="secondary-btn btn-xs" type="button" data-infinall-goto="chat" style="min-height:40px;white-space:nowrap;">Ir para Chat Infinall →</button>
           </div>
         </div>
@@ -243,6 +260,11 @@
           activeTab = btn.dataset.infinallGoto;
           render();
         };
+      });
+
+      mountedEl.querySelector('#infinallToggleFrameBtn')?.addEventListener('click', () => {
+        showEmbedFrame = !showEmbedFrame;
+        render();
       });
 
       mountedEl.querySelector('#infinallReloadFrameBtn')?.addEventListener('click', () => {

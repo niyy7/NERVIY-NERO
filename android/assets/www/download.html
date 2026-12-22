@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NERVIY-NERO · Baixar APK &amp; Release GitHub</title>
+  <meta name="description" content="Baixe o aplicativo Android APK do NERVIY-NERO, verifique o status ao vivo das Releases no GitHub ou instale a versão Web sempre atualizada.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23060910'/><text x='50' y='68' font-size='55' font-weight='bold' fill='%2338bdf8' text-anchor='middle' font-family='sans-serif'>N</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #060910;
+      --surface: #0c121d;
+      --surface-2: #111827;
+      --line: rgba(148, 163, 184, 0.14);
+      --line-strong: rgba(148, 163, 184, 0.24);
+      --text: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --accent: #38bdf8;
+      --accent-ink: #041019;
+      --ok: #22c55e;
+      --warn: #d97706;
+      --err: #ef4444;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    [hidden] { display: none !important; }
+    html, body { background: var(--bg); color: var(--text); }
+    body {
+      font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      line-height: 1.55;
+      letter-spacing: 0.008em;
+      overflow-x: hidden;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      padding: 18px 28px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(6, 9, 16, 0.92);
+    }
+    .wordmark {
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: 0.04em;
+      color: var(--text);
+      text-decoration: none;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .top-nav {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+    .top-nav a {
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      text-decoration: none;
+      white-space: nowrap;
+      transition: color 160ms ease;
+    }
+    .top-nav a:hover { color: var(--text); }
+    .top-cta {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 40px;
+      padding: 0 18px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent-ink);
+      background: var(--accent);
+      text-decoration: none;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: opacity 160ms ease, transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .top-cta:hover { opacity: 0.92; }
+    .top-cta:active { transform: scale(0.98); }
+
+    .page {
+      width: 100%;
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 56px 28px 72px;
+      flex: 1;
+    }
+
+    .hero {
+      max-width: 680px;
+      margin-bottom: 44px;
+    }
+    .meta-line {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      margin-bottom: 14px;
+      font-variant-numeric: tabular-nums;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .meta-sep { color: var(--text-muted); }
+    h1 {
+      font-size: clamp(28px, 4.2vw, 42px);
+      font-weight: 700;
+      line-height: 1.14;
+      letter-spacing: -0.025em;
+      text-wrap: balance;
+      margin-bottom: 14px;
+    }
+    .lead {
+      font-size: 15.5px;
+      color: var(--text-secondary);
+      max-width: 62ch;
+    }
+
+    .primary-panel {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 28px;
+      margin-bottom: 32px;
+    }
+    .panel-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+      padding-bottom: 22px;
+      border-bottom: 1px solid var(--line);
+      margin-bottom: 22px;
+    }
+    .panel-title {
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      margin-bottom: 4px;
+    }
+    .state-text {
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 12px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+    .state-text.ok { color: #4ade80; }
+    .state-text.warn { color: #fbbf24; }
+    .state-text.err { color: #f87171; }
+
+    .spec-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 20px;
+      margin-bottom: 26px;
+    }
+    .spec-item span {
+      display: block;
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+    .spec-item strong {
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+      overflow-wrap: anywhere;
+    }
+
+    .sha-line {
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      padding: 12px 14px;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      margin-bottom: 24px;
+      overflow-wrap: anywhere;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 0 20px;
+      border-radius: 8px;
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      white-space: nowrap;
+      border: 1px solid transparent;
+      transition: background 160ms ease, border-color 160ms ease, opacity 160ms ease, transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--accent);
+      color: var(--accent-ink);
+    }
+    .btn-primary:hover:not(:disabled) { opacity: 0.9; }
+    .btn-secondary {
+      background: transparent;
+      color: var(--text);
+      border-color: var(--line-strong);
+    }
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--surface-2);
+      border-color: rgba(148, 163, 184, 0.42);
+    }
+    .btn-ghost {
+      background: transparent;
+      color: var(--text-secondary);
+      padding: 0 12px;
+    }
+    .btn-ghost:hover:not(:disabled) { color: var(--text); }
+
+    .feedback {
+      margin-top: 16px;
+      font-size: 13px;
+      color: var(--text-secondary);
+      min-height: 20px;
+    }
+    .feedback.ok { color: #4ade80; }
+    .feedback.warn { color: #fbbf24; }
+    .feedback.err { color: #f87171; }
+
+    .section-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 28px;
+      padding-top: 28px;
+      border-top: 1px solid var(--line);
+    }
+    .info-block h2 {
+      font-size: 15px;
+      font-weight: 600;
+      margin-bottom: 10px;
+      color: var(--text);
+    }
+    .info-block p, .info-block li {
+      font-size: 13.5px;
+      color: var(--text-secondary);
+      line-height: 1.65;
+    }
+    .info-block ol {
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .footer {
+      width: 100%;
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 20px 28px 36px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+    .footer a { color: var(--text-secondary); text-decoration: none; }
+    .footer a:hover { color: var(--text); }
+
+    @media (max-width: 760px) {
+      .topbar { padding: 14px 18px; }
+      .top-nav { display: none; }
+      .page { padding: 36px 18px 56px; }
+      .primary-panel { padding: 20px; }
+      .spec-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+      .section-grid { grid-template-columns: 1fr; gap: 24px; }
+      .actions { flex-direction: column; align-items: stretch; }
+      .btn { width: 100%; }
+      .footer { padding: 18px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="wordmark" href="/niy">NERVIY-NERO</a>
+    <nav class="top-nav" aria-label="Navegação">
+      <a href="/niy">Abrir Web App</a>
+      <a id="navReleasesLink" href="https://github.com/niyy7/NERVIY-NERO/releases" target="_blank" rel="noopener noreferrer">Releases no GitHub</a>
+      <a id="navActionsLink" href="https://github.com/niyy7/NERVIY-NERO/actions/workflows/build-android-apk.yml" target="_blank" rel="noopener noreferrer">Build Android</a>
+    </nav>
+    <a class="top-cta" href="/niy">Entrar no app</a>
+  </header>
+
+  <main class="page">
+    <section class="hero">
+      <div class="meta-line">
+        <span>Android APK e Web App</span>
+        <span class="meta-sep" aria-hidden="true">·</span>
+        <span id="heroRepo">niyy7/NERVIY-NERO</span>
+        <span class="meta-sep" aria-hidden="true">·</span>
+        <span id="heroVersion">Verificando versão</span>
+      </div>
+      <h1>Baixe o NERVIY-NERO sempre com integridade verificada.</h1>
+      <p class="lead">Esta central verifica ao vivo se existe um APK local atualizado ou uma Release publicada no GitHub. Binários APK nunca ficam salvos dentro do código-fonte — apenas nas Releases oficiais.</p>
+    </section>
+
+    <section class="primary-panel" aria-live="polite">
+      <div class="panel-head">
+        <div>
+          <div class="panel-title" id="dlFileName">nerviy-nero-latest.apk</div>
+          <p class="meta-line" style="margin:0;" id="dlSubline">Consultando status local e GitHub Releases…</p>
+        </div>
+        <span class="state-text" id="dlStateText">Verificando…</span>
+      </div>
+
+      <div class="spec-grid">
+        <div class="spec-item">
+          <span>Versão</span>
+          <strong id="specVersion">—</strong>
+        </div>
+        <div class="spec-item">
+          <span>Tamanho</span>
+          <strong id="specSize">—</strong>
+        </div>
+        <div class="spec-item">
+          <span>Origem ativa</span>
+          <strong id="specSource">—</strong>
+        </div>
+        <div class="spec-item">
+          <span>GitHub Actions</span>
+          <strong id="specActions">—</strong>
+        </div>
+      </div>
+
+      <div class="sha-line" id="dlFileSha" hidden></div>
+
+      <div class="actions">
+        <a id="primaryActionBtn" href="/niy" class="btn btn-primary">Abrir Web App</a>
+        <a id="releasesBtn" href="https://github.com/niyy7/NERVIY-NERO/releases" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Abrir Releases no GitHub</a>
+        <button id="publishReleaseBtn" type="button" class="btn btn-secondary">Publicar Release no GitHub</button>
+        <a id="bridgeAddonBtn" href="/tools/blender-addon/nexus_blender_bridge.py" download="nexus_blender_bridge.py" class="btn btn-secondary">Add-on Blender (.py)</a>
+        <a id="mediafireDownloadBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" hidden>Link Oficial Externo</a>
+        <button id="copyLinkBtn" type="button" class="btn btn-ghost">Copiar link</button>
+      </div>
+
+      <p class="feedback" id="actionFeedback"></p>
+      <p style="margin-top:10px;font-size:12px;color:var(--text-muted);">Segurança: links temporários de preview nunca são publicados no GitHub nem copiados para compartilhamento externo. O link público oficial aponta sempre para <code>github.com/niyy7/NERVIY-NERO/releases/latest</code>.</p>
+    </section>
+
+    <section class="section-grid">
+      <div class="info-block">
+        <h2>Como gerar a primeira Release no GitHub</h2>
+        <ol>
+          <li>Clique em <strong>Publicar Release no GitHub</strong> acima (requer sessão do Criador e token no servidor) ou abra o link do workflow no GitHub Actions.</li>
+          <li>No GitHub Actions, execute o workflow <strong>Build Android APK &amp; Publish Release</strong> na branch <code>main</code>.</li>
+          <li>Em cerca de 2 a 4 minutos, a Release <code>latest</code> é criada com o APK assinado, o add-on do Blender e o checksum SHA-256.</li>
+        </ol>
+      </div>
+      <div class="info-block">
+        <h2>Instalação rápida e uso com Blender</h2>
+        <ol>
+          <li>Pelo navegador do celular, toque em <strong>Adicionar à tela inicial</strong> para usar o Web App sempre atualizado em tempo real.</li>
+          <li>Ao baixar o APK pela Release, habilite a instalação desta fonte e verifique o SHA-256 se desejar.</li>
+          <li>Para conectar o Blender Android 5.3.0, baixe o arquivo <code>nexus_blender_bridge.py</code> e ative em <em>Preferences → Add-ons</em>.</li>
+        </ol>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>NERVIY-NERO · Central de Distribuição</span>
+    <div>
+      <a href="/niy">Voltar ao aplicativo</a>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const $ = (id) => document.getElementById(id);
+      const feedback = (msg, tone = '') => {
+        const el = $('actionFeedback');
+        if (!el) return;
+        el.textContent = msg;
+        el.className = `feedback${tone ? ` ${tone}` : ''}`;
+      };
+
+      const SAFE_GITHUB_LATEST = 'https://github.com/niyy7/NERVIY-NERO/releases/latest';
+      const isPrivateOrPreviewOrigin = (origin) => {
+        try {
+          const parsed = new URL(origin);
+          if (parsed.protocol !== 'https:') return true;
+          const host = parsed.hostname.toLowerCase();
+          return (
+            /^ais-(?:dev|pre)-/i.test(host) ||
+            /(?:^|\.)run\.app$/i.test(host) ||
+            host === 'localhost' ||
+            host === '127.0.0.1' ||
+            host === '0.0.0.0' ||
+            /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(host)
+          );
+        } catch {
+          return true;
+        }
+      };
+
+      $('copyLinkBtn')?.addEventListener('click', async () => {
+        const previewMode = isPrivateOrPreviewOrigin(window.location.origin);
+        const url = previewMode ? SAFE_GITHUB_LATEST : `${window.location.origin}/download/nexus`;
+        try {
+          await navigator.clipboard.writeText(url);
+          feedback(
+            previewMode
+              ? 'Link seguro do GitHub Releases copiado (preview privado protegido e não compartilhado).'
+              : 'Link da central copiado para a área de transferência.',
+            'ok'
+          );
+        } catch {
+          feedback(`Copie manualmente: ${url}`, '');
+        }
+      });
+
+      let latestActionsUrl = 'https://github.com/niyy7/NERVIY-NERO/actions/workflows/build-android-apk.yml';
+
+      $('publishReleaseBtn')?.addEventListener('click', async () => {
+        const btn = $('publishReleaseBtn');
+        btn.disabled = true;
+        feedback('Solicitando build automático do APK no GitHub Actions…', '');
+        try {
+          const safePublicUrl = isPrivateOrPreviewOrigin(window.location.origin) ? '' : window.location.origin;
+          const res = await fetch('/api/system?action=trigger_github_apk_release', {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ publicServerUrl: safePublicUrl }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (data.actionsUrl) latestActionsUrl = data.actionsUrl;
+          if (res.ok && data.dispatched) {
+            feedback(data.message || 'Build disparado! A Release aparecerá em poucos minutos.', 'ok');
+            return;
+          }
+          if (res.status === 401 || res.status === 403) {
+            feedback('Entre com a conta do Criador no app para disparar o build automaticamente, ou abra o GitHub Actions.', 'warn');
+            return;
+          }
+          if (data.needsGithubToken) {
+            feedback('Nenhum token GitHub configurado no servidor. Abra o GitHub Actions e clique em "Run workflow" para publicar agora.', 'warn');
+            return;
+          }
+          feedback(data.error || 'Não foi possível disparar o build automaticamente.', 'err');
+        } catch {
+          feedback('Falha de rede ao solicitar publicação no GitHub.', 'err');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      async function loadStatus() {
+        const [apkRes, ghRes, linksRes] = await Promise.all([
+          fetch('/api/system?action=apk_status', { cache: 'no-store' }).catch(() => null),
+          fetch('/api/system?action=github_release_status', { cache: 'no-store' }).catch(() => null),
+          fetch('/api/system?action=app_links', { cache: 'no-store' }).catch(() => null),
+        ]);
+
+        const apk = apkRes && apkRes.ok ? await apkRes.json().catch(() => ({})) : {};
+        const gh = ghRes && ghRes.ok ? await ghRes.json().catch(() => ({})) : {};
+        const links = linksRes && linksRes.ok ? await linksRes.json().catch(() => ({})) : {};
+
+        if (gh.repo) $('heroRepo').textContent = gh.repo;
+        if (gh.actionsUrl) {
+          latestActionsUrl = gh.actionsUrl;
+          $('navActionsLink').href = gh.actionsUrl;
+        }
+        if (gh.releasesPageUrl) {
+          $('navReleasesLink').href = gh.releasesPageUrl;
+          $('releasesBtn').href = gh.hasRelease ? gh.latestReleaseUrl : gh.releasesPageUrl;
+        }
+        if (gh.bridgeAddonUrl) {
+          $('bridgeAddonBtn').href = gh.bridgeAddonUrl;
+        }
+
+        const vName = apk.versionName || '2.0.0';
+        const vCode = apk.versionCode || 200;
+        const hashShort = apk.webBuildHash ? String(apk.webBuildHash).slice(0, 10) : '';
+        $('heroVersion').textContent = `v${vName} · Build ${vCode}`;
+        $('specVersion').textContent = `v${vName} (${vCode})`;
+
+        if (links.mediafireApkUrl) {
+          const mf = $('mediafireDownloadBtn');
+          mf.href = links.mediafireApkUrl;
+          mf.hidden = false;
+        }
+
+        const primaryBtn = $('primaryActionBtn');
+        const stateEl = $('dlStateText');
+
+        if (apk.exists && !apk.apkBinaryStale && !apk.bundleStale && apk.downloadUrl) {
+          $('dlFileName').textContent = apk.fileName || 'nerviy-nero-latest.apk';
+          $('dlSubline').textContent = `Build local sincronizado com a versão web (${hashShort || 'atual'}).`;
+          $('specSize').textContent = apk.sizeLabel || 'APK pronto';
+          $('specSource').textContent = 'Servidor local';
+          stateEl.textContent = 'APK pronto';
+          stateEl.className = 'state-text ok';
+          if (apk.sha256) {
+            $('dlFileSha').textContent = `SHA-256: ${apk.sha256}`;
+            $('dlFileSha').hidden = false;
+          }
+          primaryBtn.href = apk.downloadUrl;
+          primaryBtn.setAttribute('download', 'nerviy-nero-latest.apk');
+          primaryBtn.textContent = `Baixar APK v${vName}`;
+        } else if (gh.hasRelease && gh.hasApkAsset && gh.downloadUrl) {
+          $('dlFileName').textContent = gh.assetName || 'nerviy-nero-latest.apk';
+          $('dlSubline').textContent = `Release ${gh.tagName || 'latest'} publicada no GitHub.`;
+          $('specSize').textContent = gh.assetSizeLabel || 'APK Release';
+          $('specSource').textContent = 'GitHub Releases';
+          stateEl.textContent = 'Release ativa';
+          stateEl.className = 'state-text ok';
+          primaryBtn.href = gh.downloadUrl;
+          primaryBtn.setAttribute('download', gh.assetName || 'nerviy-nero-latest.apk');
+          primaryBtn.textContent = `Baixar APK da Release`;
+        } else if (links.mediafireApkUrl) {
+          $('dlFileName').textContent = 'nerviy-nero-latest.apk';
+          $('dlSubline').textContent = 'Link oficial externo configurado pelo Criador.';
+          $('specSize').textContent = 'Externo';
+          $('specSource').textContent = 'Link oficial';
+          stateEl.textContent = 'Link externo';
+          stateEl.className = 'state-text ok';
+          primaryBtn.href = links.mediafireApkUrl;
+          primaryBtn.setAttribute('target', '_blank');
+          primaryBtn.setAttribute('rel', 'noopener noreferrer');
+          primaryBtn.textContent = 'Baixar APK Oficial';
+        } else {
+          $('dlFileName').textContent = 'Nenhuma Release APK publicada ainda';
+          $('dlSubline').textContent = gh.error || 'O APK binário é compilado automaticamente pelo GitHub Actions.';
+          $('specSize').textContent = 'Pendente';
+          $('specSource').textContent = 'GitHub Actions';
+          stateEl.textContent = 'Sem APK publicado';
+          stateEl.className = 'state-text warn';
+          primaryBtn.href = latestActionsUrl;
+          primaryBtn.setAttribute('target', '_blank');
+          primaryBtn.setAttribute('rel', 'noopener noreferrer');
+          primaryBtn.textContent = 'Gerar APK no GitHub Actions';
+        }
+
+        if (gh.latestRunStatus) {
+          const runLabel = gh.latestRunConclusion || gh.latestRunStatus;
+          $('specActions').textContent = runLabel;
+        } else {
+          $('specActions').textContent = gh.tokenConfigured ? 'Pronto p/ disparo' : 'Manual no GitHub';
+        }
+      }
+
+      loadStatus();
+    })();
+  </script>
+</body>
+</html>

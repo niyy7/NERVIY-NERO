@@ -260,9 +260,46 @@
     updateNotifBadge();
   }
 
+  window.__nexusGetErrorLogs = () => (Array.isArray(state.errorLogs) ? state.errorLogs : []);
+
+  window.__nexusResolveErrorLogs = (resolvedFingerprints = [], resolvedLogIds = [], clearAll = false) => {
+    if (!Array.isArray(state.errorLogs)) state.errorLogs = [];
+    if (clearAll) {
+      state.errorLogs = [];
+    } else {
+      const fpSet = new Set(Array.isArray(resolvedFingerprints) ? resolvedFingerprints : []);
+      const idSet = new Set(Array.isArray(resolvedLogIds) ? resolvedLogIds : []);
+      if (fpSet.size > 0 || idSet.size > 0) {
+        state.errorLogs = state.errorLogs.filter((entry) => {
+          if (entry?.id && idSet.has(entry.id)) return false;
+          if (entry?.fingerprint && fpSet.has(entry.fingerprint)) return false;
+          // Also match hashed sys_err fingerprint if NerviyBugAgent exposes computeLogFingerprint
+          if (typeof window.NerviyBugAgent?.computeLogFingerprint === 'function') {
+            const computed = window.NerviyBugAgent.computeLogFingerprint(entry);
+            if (fpSet.has(computed)) return false;
+          }
+          return true;
+        });
+      }
+    }
+    saveState();
+    renderNexusScore();
+    syncGlobeTelemetry();
+    try { window.dispatchEvent(new CustomEvent('nerviy:errors-updated', { detail: { count: state.errorLogs.length } })); } catch {}
+    return state.errorLogs.length;
+  };
+
   function logError(category, module, message, hint = '') {
-    state.errorLogs.unshift({ id: `e-${Date.now()}`, at: Date.now(), category, module, message, hint });
+    state.errorLogs.unshift({
+      id: `e-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      at: Date.now(),
+      category,
+      module,
+      message,
+      hint,
+    });
     state.errorLogs = state.errorLogs.slice(0, 80);
+    try { window.NerviyBugAgent?.syncSystemErrors?.(state.errorLogs); } catch {}
     addSignal(`Erro em ${module}`, message, 'important');
     saveState();
     renderNexusScore();
@@ -289,15 +326,19 @@
           }
         }
         if (state.valkyrieConfig && typeof state.valkyrieConfig === 'object') {
+          const rawPlacement = state.valkyrieConfig.placement;
+          const migratedPlacement = rawPlacement === 'wallpaper'
+            ? 'hidden'
+            : (rawPlacement === 'all' ? 'banner' : (rawPlacement || 'banner'));
           state.valkyrieConfig = {
             enabled: true,
-            placement: 'banner',
             fit: 'cover',
             glow: 'cyan-fire',
             opacity: 0.9,
             customUrl: '',
             bannerCollapsed: false,
             ...state.valkyrieConfig,
+            placement: migratedPlacement,
           };
         }
         if (window.NexusGraphicsCore) {
@@ -1019,27 +1060,26 @@
       customUrl: '',
       bannerCollapsed: false,
     };
-    const vcfg = isCreator ? (state.valkyrieConfig || defaultCfg) : defaultCfg;
+    const vcfg = isCreator ? { ...(state.valkyrieConfig || defaultCfg) } : { ...defaultCfg };
+    if (vcfg.placement === 'wallpaper') vcfg.placement = 'hidden';
+    if (vcfg.placement === 'all') vcfg.placement = 'banner';
     const artSrc = getValkyrieArtSrc();
     const customGlobal = getGlobalBrandEmblemUrl();
 
-    // 1. Wallpaper Layer
+    // 1. Background Wallpaper Layer permanently removed (pure dark space theme preserved)
     const wp = $('valkyrieWallpaper');
     if (wp) {
-      const showWp = vcfg.enabled && (vcfg.placement === 'wallpaper' || vcfg.placement === 'all');
-      wp.hidden = !showWp;
-      if (showWp) {
-        wp.style.backgroundImage = `url("${artSrc}")`;
-        wp.style.opacity = String(vcfg.opacity ?? 0.9);
-        wp.style.backgroundSize = vcfg.fit === 'contain' ? 'contain' : 'cover';
-      }
+      wp.hidden = true;
+      wp.style.display = 'none';
+      wp.style.backgroundImage = 'none';
+      wp.style.opacity = '0';
     }
 
     // 2. Sidebar Brand Logo
     const brandImg = $('appBrandLogoImg');
     const brandLetter = $('brandMarkLetter');
     if (brandImg && brandLetter) {
-      const showBrandLogo = Boolean(customGlobal) || (vcfg.enabled && (vcfg.placement === 'all' || vcfg.placement === 'icon-only' || vcfg.placement === 'banner'));
+      const showBrandLogo = Boolean(customGlobal) || (vcfg.enabled && (vcfg.placement === 'icon-only' || vcfg.placement === 'banner'));
       brandImg.src = customGlobal || artSrc;
       brandImg.hidden = !showBrandLogo;
       brandLetter.hidden = showBrandLogo;
@@ -1066,10 +1106,12 @@
     const container = $('nexusValkyrieBannerContainer');
     if (!container) return;
     const isCreator = Boolean(state.auth?.user?.isCreator);
-    const vcfg = isCreator
+    const rawVcfg = isCreator
       ? (state.valkyrieConfig || {})
       : { enabled: true, placement: 'banner', fit: 'cover', glow: 'cyan-fire', opacity: 0.9, bannerCollapsed: state.valkyrieConfig?.bannerCollapsed };
-    const showBanner = vcfg.enabled && (vcfg.placement === 'banner' || vcfg.placement === 'all');
+    const effectivePlacement = rawVcfg.placement === 'all' ? 'banner' : rawVcfg.placement;
+    const vcfg = { ...rawVcfg, placement: effectivePlacement };
+    const showBanner = vcfg.enabled && vcfg.placement === 'banner';
     if (!showBanner) {
       container.innerHTML = '';
       container.hidden = true;
@@ -1123,14 +1165,14 @@
     if (closeBtn) {
       closeBtn.onclick = () => {
         if (isCreator) {
-          state.valkyrieConfig.placement = 'wallpaper';
+          state.valkyrieConfig.placement = 'icon-only';
           saveState();
           applyValkyrieConfig();
           saveCreatorAppPhotoToServer(false);
         } else {
           container.hidden = true;
         }
-        showToast('Banner minimizado. Você pode reativar nas configurações.');
+        showToast('Banner recolhido. Tema espacial escuro preservado.');
       };
     }
     applyPhotoStudioStyles();
@@ -1324,6 +1366,10 @@
       if (padEl) padEl.value = String(pad);
       if (padVal) padVal.textContent = `${pad}%`;
     }
+    const tileLabel = $('cfgLauncherTileLabel');
+    if (tileLabel) {
+      tileLabel.textContent = String(state.appDisplayName || 'NERVIY-NERO').trim() || 'NERVIY-NERO';
+    }
   }
 
   async function saveLauncherIconToServer() {
@@ -1436,7 +1482,7 @@
       showToast('Apenas o Criador pode fixar o atalho personalizado com o ícone oficial.');
       return false;
     }
-    const label = String($('cfgAppDisplayNameInput')?.value || $('cpAppDisplayNameInput')?.value || state.appDisplayName || 'NEXUS AXIOM').trim() || 'NEXUS AXIOM';
+    const label = String($('cfgAppDisplayNameInput')?.value || $('cpAppDisplayNameInput')?.value || state.appDisplayName || 'NERVIY-NERO').trim() || 'NERVIY-NERO';
     const cfg = state.launcherIconConfig || {};
     let iconUrl = cfg.renderedPng192 || cfg.url || '';
     if (!iconUrl || !iconUrl.startsWith('data:image/png')) {
@@ -4614,6 +4660,7 @@
     integrations: 'INTEGRAÇÕES',
     infinall: 'INFINALL IA STUDIO',
     'blender-studio': 'BLENDER STUDIO · NEXUS 3D',
+    releases: 'LANÇAMENTOS & CRONOGRAMA',
     'earth-live': 'TERRA AO VIVO · MAHORAGA',
     solar: 'SISTEMA SOLAR 3D',
     maps: 'GOOGLE MAPS PLATFORM',
@@ -4733,6 +4780,8 @@
       p.classList.toggle('active', !p.hidden);
     });
     document.body.dataset.activeView = viewId;
+    document.body.classList.toggle('nerviy-chat-focus', viewId === 'chat');
+    if (viewId !== 'chat') closeChatMemoriesDrawer();
     document.querySelectorAll('.nav-item').forEach((n) => {
       n.classList.toggle('active', n.dataset.nav === viewId);
     });
@@ -4785,6 +4834,14 @@
       });
     }
     else if (viewId === 'blender-studio' && window.NexusBlenderStudio) window.NexusBlenderStudio.mount($('view-blender-studio'), createBridgeApi(), state.auth.user);
+    else if (viewId === 'releases' && window.NexusFeatureScheduler) {
+      window.NexusFeatureScheduler.mountEditor($('view-releases'), {
+        isCreator: Boolean(state.auth?.user?.isCreator),
+        apiFetch,
+        showToast,
+        onScheduleChanged: () => applyGuestControlLocks(),
+      });
+    }
     else if (viewId === 'earth-live' && window.NexusMahoraga) window.NexusMahoraga.mount($('view-earth-live'), createBridgeApi());
     else if (viewId === 'solar' && window.NexusSolarSystem) window.NexusSolarSystem.mount($('view-solar'), createBridgeApi());
     else if (viewId === 'maps' && window.NexusMapsView) window.NexusMapsView.mount($('view-maps'), createBridgeApi());
@@ -4826,6 +4883,8 @@
       }
     }
   }
+  window.NexusNavigate = navigate;
+  window.NexusShowToast = showToast;
 
   function closeSidebar() {
     if ($('sidebar')) $('sidebar').classList.remove('open');
@@ -5791,6 +5850,89 @@
       row.append(btn, del);
       list.append(row);
     }
+    renderChatMemoriesDrawer();
+  }
+
+  function closeChatMemoriesDrawer() {
+    const drawer = $('chatMemoriesDrawer');
+    const scrim = $('chatMemoriesScrim');
+    if (drawer) drawer.hidden = true;
+    if (scrim) scrim.hidden = true;
+  }
+
+  function openChatMemoriesDrawer() {
+    const drawer = $('chatMemoriesDrawer');
+    const scrim = $('chatMemoriesScrim');
+    if (!drawer) return;
+    renderChatMemoriesDrawer();
+    drawer.hidden = false;
+    if (scrim) scrim.hidden = false;
+  }
+
+  function renderChatMemoriesDrawer() {
+    const list = $('chatMemList');
+    if (!list) return;
+    const q = ($('chatMemSearchInput')?.value || '').trim().toLocaleLowerCase('pt-BR');
+    const allConvs = Array.isArray(state.conversations) ? state.conversations : [];
+    const filtered = allConvs.filter((c) => !q
+      || (c.title || '').toLocaleLowerCase('pt-BR').includes(q)
+      || (c.messages || []).some((m) => (m.text || '').toLocaleLowerCase('pt-BR').includes(q)));
+    if ($('chatMemCount')) $('chatMemCount').textContent = String(allConvs.length);
+
+    const userName = state.auth?.user?.displayName || state.auth?.user?.name || state.auth?.user?.email?.split('@')[0] || 'Conta Local';
+    if ($('chatMemUserName')) $('chatMemUserName').textContent = userName;
+    const av = $('chatMemUserAvatar');
+    if (av) {
+      const pic = state.auth?.user?.avatarUrl || '';
+      if (pic) {
+        av.innerHTML = `<img src="${esc(pic)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;">`;
+      } else {
+        av.textContent = (userName[0] || 'N').toUpperCase();
+      }
+    }
+
+    list.replaceChildren();
+    if (!filtered.length) {
+      const empty = document.createElement('div');
+      empty.className = 'chat-mem-empty';
+      empty.textContent = q ? 'Nenhuma conversa encontrada.' : 'Suas memórias de conversas aparecerão aqui.';
+      list.append(empty);
+      return;
+    }
+
+    for (const item of filtered) {
+      const row = document.createElement('div');
+      row.className = `chat-mem-row${item.id === state.activeId ? ' selected' : ''}`;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chat-mem-item';
+      const titleEl = document.createElement('span');
+      titleEl.className = 'chat-mem-item-title';
+      titleEl.textContent = item.title || 'Nova conversa';
+      const metaEl = document.createElement('small');
+      metaEl.className = 'chat-mem-item-meta';
+      const msgCount = (item.messages || []).length;
+      metaEl.textContent = msgCount > 0 ? `${msgCount} msg` : 'Vazia';
+      btn.append(titleEl, metaEl);
+      btn.onclick = () => {
+        state.activeId = item.id;
+        saveState();
+        renderConversationList();
+        renderChat();
+        closeChatMemoriesDrawer();
+      };
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'chat-mem-del';
+      del.textContent = '×';
+      del.setAttribute('aria-label', `Excluir ${titleEl.textContent}`);
+      del.onclick = (e) => {
+        e.stopPropagation();
+        deleteConversation(item.id);
+      };
+      row.append(btn, del);
+      list.append(row);
+    }
   }
 
   function getMergedAiAvatars() {
@@ -5898,6 +6040,15 @@
       }
 
       if (m.text) body.insertAdjacentHTML('beforeend', markdown(m.text));
+
+      if (m.role === 'assistant' && m.blenderBlueprint && window.NexusBlenderChatPreview?.mountInlinePreview) {
+        const bpWrap = document.createElement('div');
+        bpWrap.className = 'chat-blender-preview-mount';
+        body.append(bpWrap);
+        window.NexusBlenderChatPreview.mountInlinePreview(bpWrap, m.blenderBlueprint, {
+          onOpenStudio: () => navigate('blender-studio'),
+        });
+      }
 
       if (Array.isArray(m.sources) && m.sources.length > 0) {
         const srcDiv = document.createElement('div');
@@ -6276,6 +6427,11 @@
         activeTaskLookup[data.task.id] = data.task;
       }
 
+      const autoBlenderBp = (
+        window.NexusBlenderPreviewCore?.isBlenderBuildPrompt?.(fullText)
+        && window.NexusBlenderPreviewCore?.buildBlenderPreviewBlueprint
+      ) ? window.NexusBlenderPreviewCore.buildBlenderPreviewBlueprint(fullText) : null;
+
       addMessage('assistant', data.reply, [], {
         agentName: data.agent?.name || predicted.name,
         model: data.model || '',
@@ -6285,34 +6441,14 @@
         elapsedMs: data.elapsedMs,
         sources: data.groundingSources || [],
         accountProposal: isGuestSession() ? null : (data.accountProposal || null),
+        blenderBlueprint: data.blenderBlueprint || autoBlenderBp || null,
       });
       logActivity('Chat', `${data.agent?.name || predicted.name} respondeu em ${((data.elapsedMs || 0) / 1000).toFixed(1)}s.`);
       const replyId = activeConversation()?.messages?.length || Date.now();
       try { window.NerviyBugAgent?.markTextReady?.(`chat_${replyId}`, { expectVoice: Boolean(state.voiceEnabled) }); } catch {}
       speakText(data.reply);
 
-      // Non-blocking anonymized success distillation to teach NERVIY (server scrubs all secrets/PII)
-      if (!isGuestSession() && String(data.reply || '').length >= 220 && fullText.length >= 24) {
-        const distilledSkillKey = /c[óo]digo|script|luau|api|bug|fun[çc][ãa]o|erro/i.test(fullText)
-          ? 'codigo'
-          : /plano|arquitetura|roadmap|etapa/i.test(fullText)
-            ? 'planejamento'
-            : /ideia|conceito|design|criar/i.test(fullText)
-              ? 'ideias'
-              : 'falar';
-        const skillGains = { [distilledSkillKey]: 0.4, leitura: 0.2 };
-        apiFetch('/api/servion', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'distill_success',
-            sourceModel: data.model || data.provider || predicted.name || 'vault-ai',
-            title: fullText.slice(0, 80),
-            summary: `${fullText.slice(0, 140)} => ${String(data.reply).slice(0, 260)}`,
-            skillGains,
-          }),
-        }).catch(() => {});
-      }
+      // Ordinary chat does NOT grant NERVIY intelligence XP (real XP requires verified training/fixes)
     } catch (err) {
       if (paidGateShown) return;
       reqError = err.message;
@@ -7766,6 +7902,35 @@
     });
   }
 
+  function resumeOrbitGlobeAfterSubmode() {
+    if (document.body.classList.contains('is-globe-immersive')) {
+      globe?.resumeLoop?.();
+      setTimeout(() => globe?.onResize?.(), 60);
+    }
+  }
+
+  function launchLunarSasukeDirect() {
+    if (!window.NexusLunarSasukeMode?.open) return;
+    globe?.pauseLoop?.();
+    window.NexusLunarSasukeMode.open({
+      planet: 'moon',
+      returnLabel: 'Voltar ao Globo',
+      onReturnToShip: resumeOrbitGlobeAfterSubmode,
+      onExitAll: resumeOrbitGlobeAfterSubmode,
+    });
+  }
+
+  function launchGokuSurfaceDirect() {
+    if (!window.NexusGokuSurfaceMode?.open) return;
+    globe?.pauseLoop?.();
+    window.NexusGokuSurfaceMode.open({
+      planet: 'mars',
+      returnLabel: 'Voltar ao Globo',
+      onReturnToShip: resumeOrbitGlobeAfterSubmode,
+      onExitAll: resumeOrbitGlobeAfterSubmode,
+    });
+  }
+
   function enterImmersiveGlobe() {
     const launchStation = () => {
       document.body.classList.remove('is-globe-warping');
@@ -7784,6 +7949,8 @@
         onRebindCore: bindImmersiveGlobeControls,
         onResetGlobe: () => globe?.resetView?.(),
         onBoardSpacecraft: launchSpacecraftHangar,
+        onLaunchSasuke: launchLunarSasukeDirect,
+        onLaunchGoku: launchGokuSurfaceDirect,
         onSolarCycleChange: (cfg) => {
           globe?.setSolarCycleConfig?.(cfg);
         },
@@ -7842,6 +8009,8 @@
   }
 
   function exitImmersiveGlobe() {
+    window.NexusLunarSasukeMode?.close?.();
+    window.NexusGokuSurfaceMode?.close?.(false, true);
     window.NexusSpacecraftMode?.close?.();
     window.NexusOrbitTrackHud?.unmount?.();
     document.body.classList.remove('is-globe-immersive', 'is-globe-warping', 'is-spacecraft-mode', 'ot-forced-landscape');
@@ -8158,8 +8327,54 @@
     if ($('chatNewConvBtn')) $('chatNewConvBtn').onclick = createConversation;
     if ($('openChatHistoryDrawer')) {
       $('openChatHistoryDrawer').onclick = () => {
+        if (state.activeView === 'chat' && $('chatMemoriesDrawer')) {
+          openChatMemoriesDrawer();
+          return;
+        }
         if ($('sidebar')) $('sidebar').classList.add('open');
         if ($('scrim')) $('scrim').classList.add('show');
+      };
+    }
+    if ($('closeChatMemoriesDrawerBtn')) $('closeChatMemoriesDrawerBtn').onclick = closeChatMemoriesDrawer;
+    if ($('chatMemoriesScrim')) $('chatMemoriesScrim').onclick = closeChatMemoriesDrawer;
+    if ($('chatMemSearchInput')) $('chatMemSearchInput').oninput = renderChatMemoriesDrawer;
+    if ($('chatMemNewBtn')) {
+      $('chatMemNewBtn').onclick = () => {
+        createConversation();
+        closeChatMemoriesDrawer();
+      };
+    }
+    if ($('chatMemConnectorsBtn')) {
+      $('chatMemConnectorsBtn').onclick = () => {
+        closeChatMemoriesDrawer();
+        const mcpBtn = $('chatMcpBtn');
+        if (mcpBtn) mcpBtn.click();
+      };
+    }
+    if ($('chatMemProfileBtn')) {
+      $('chatMemProfileBtn').onclick = () => {
+        closeChatMemoriesDrawer();
+        navigate('settings');
+      };
+    }
+    document.querySelectorAll('[data-chat-mem-nav]').forEach((btn) => {
+      btn.onclick = () => {
+        const dest = btn.dataset.chatMemNav;
+        closeChatMemoriesDrawer();
+        if (dest) navigate(dest);
+      };
+    });
+    if ($('attachSkillsAction')) {
+      $('attachSkillsAction').onclick = () => {
+        if ($('attachMenu')) $('attachMenu').hidden = true;
+        navigate('skills');
+      };
+    }
+    if ($('attachConnectorsAction')) {
+      $('attachConnectorsAction').onclick = () => {
+        if ($('attachMenu')) $('attachMenu').hidden = true;
+        const mcpBtn = $('chatMcpBtn');
+        if (mcpBtn) mcpBtn.click();
       };
     }
     if ($('scrim')) $('scrim').onclick = closeSidebar;
@@ -8542,17 +8757,40 @@
           })),
       ];
 
-      agentPickerList.innerHTML = roles.map((r) => `
-        <button type="button" class="agent-role-option${r.id === currentVal ? ' active' : ''}" data-role-id="${esc(r.id)}" role="option" aria-selected="${r.id === currentVal ? 'true' : 'false'}">
+      const SHORT_SUBS = {
+        auto: 'Escolhe a melhor função automaticamente',
+        'nexus-prime': 'Comando geral e coordenação estratégica',
+        'orion-core': 'Conversa fluida, direta e raciocínio rápido',
+        'roblox-expert': 'Luau estrito, Studio e sistemas server-side',
+        coder: 'Código limpo, APIs e engenharia completa',
+        debugger: 'Diagnóstico preciso e correção de bugs',
+        architect: 'Arquitetura, escala e organização modular',
+        reviewer: 'Revisão de qualidade, segurança e performance',
+        researcher: 'Pesquisa profunda e síntese objetiva',
+        planner: 'Planos estruturados passo a passo',
+        arvion: 'Engenharia avançada e núcleo do criador',
+        'music-curator': 'Curadoria musical e áudio',
+      };
+      const cleanRoles = roles.map((r) => {
+        const cleanName = String(r.name || '')
+          .replace(/\s*\([^)]*\)\s*/g, '')
+          .trim() || r.name;
+        const shortSub = SHORT_SUBS[r.id] || String(r.role || r.desc || '').split(/[.;]/)[0].trim().slice(0, 52);
+        return { ...r, cleanName, shortSub };
+      });
+
+      agentPickerList.innerHTML = cleanRoles.map((r) => {
+        const active = r.id === currentVal;
+        return `
+        <button type="button" class="agent-role-option grok-mode-row${active ? ' active' : ''}" data-role-id="${esc(r.id)}" role="option" aria-selected="${active ? 'true' : 'false'}">
           <span class="agent-role-dot" style="background:${esc(r.color)};box-shadow:0 0 10px ${esc(r.color)}"></span>
           <span class="agent-role-copy">
-            <span class="agent-role-head">
-              <strong>${esc(r.name)}</strong>
-              <span class="agent-role-badge">${esc(r.role)}</span>
-            </span>
-            <small>${esc(r.desc)}</small>
+            <strong>${esc(r.cleanName)}</strong>
+            <small>${esc(r.shortSub)}</small>
           </span>
-        </button>`).join('');
+          <span class="agent-role-check" aria-hidden="true">${active ? '✓' : ''}</span>
+        </button>`;
+      }).join('');
 
       const chosen = roles.find((r) => r.id === currentVal) || roles[0];
       if ($('agentChipDot')) {
@@ -9136,18 +9374,17 @@
     }
     if ($('cfgValkyriePlacement')) {
       $('cfgValkyriePlacement').onchange = (e) => {
-        state.valkyrieConfig.placement = e.target.value;
+        const nextP = e.target.value === 'wallpaper' ? 'hidden' : (e.target.value === 'all' ? 'banner' : e.target.value);
+        state.valkyrieConfig.placement = nextP;
         applyValkyrieConfig();
         saveState();
         syncPreferencesToServer();
         const labels = {
           banner: 'Banner Destaque na Central',
-          wallpaper: 'Wallpaper de Fundo Holográfico',
-          all: 'Completo (Banner + Wallpaper + Ícone)',
           'icon-only': 'Apenas Ícone no Menu Lateral',
           hidden: 'Ocultar na Interface',
         };
-        showToast(`Exibição da imagem: ${labels[e.target.value] || e.target.value}.`);
+        showToast(`Exibição da imagem: ${labels[nextP] || nextP}.`);
       };
     }
     if ($('cfgValkyrieFit')) {
@@ -9493,6 +9730,28 @@
 
     if ($('cfgPinHomeShortcutBtn')) $('cfgPinHomeShortcutBtn').onclick = () => pinHomeShortcutWithBrand();
     if ($('cpPinHomeShortcutBtn')) $('cpPinHomeShortcutBtn').onclick = () => pinHomeShortcutWithBrand();
+    if ($('cfgDownloadApkIconPngBtn')) {
+      $('cfgDownloadApkIconPngBtn').onclick = async () => {
+        try {
+          const cfg = state.launcherIconConfig || {};
+          const srcUrl = cfg.url || '/assets/icon-512.png';
+          const png512 = await renderLauncherIconPng(srcUrl, 512, {
+            shape: cfg.shape || 'squircle',
+            bgColor: cfg.bgColor || '#02050b',
+            paddingPct: cfg.paddingPct ?? 8,
+          });
+          const a = document.createElement('a');
+          a.href = png512;
+          a.download = 'nerviy-nero-icon-512.png';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          showToast('⬇ PNG 512×512 baixado para recompilação do APK!');
+        } catch (err) {
+          showToast(err?.message || 'Erro ao gerar PNG 512×512 do ícone.');
+        }
+      };
+    }
 
     const saveCreatorAppDisplayName = async (sourceInputId) => {
       const val = ($(sourceInputId)?.value || '').trim();

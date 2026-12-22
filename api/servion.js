@@ -1,20 +1,18 @@
 /**
  * NERVIY-NERO — /api/servion
- * Backend API for NEXUS SERVION:
+ * Backend API for NEXUS SERVION (100% Native Trainable NERVIY Core — Zero Gemini):
  *  - Zeroed Intelligence overview & verified learning persistence
- *  - Multimodal tutorial image & chunked long-video analysis with rewind checks (@google/genai Interactions API)
- *  - Creator-only self-build planner (multi-IA safe plan & suggestions; GitHub niyy7 rules enforced)
- *  - Human QA Bug Agent persistence (voice sync latency, voice swap, DOM/UI, regressions)
- *  - Anonymized verified AI success distillation into NERVIY knowledge
+ *  - Native multimodal frame/video analysis with rewind checks & local training
+ *  - Creator-only NERVIY self-build planner + live plan execution on approval
+ *  - Human QA & Security Bug Agent persistence & synchronized resolution
+ *  - Trainable synaptic weights, epochs, accuracy & verified lesson distillation
  */
-const { GoogleGenAI } = require('@google/genai');
 const crypto = require('node:crypto');
 const Accounts = require('../lib/accountsCore');
 const ApiSecurity = require('../lib/apiSecurity');
 const ServionCore = require('../lib/nerviyServionCore');
+const NerviyNative = require('../lib/nerviyNativeAi');
 const { getCurrentUser, checkSameOrigin } = require('./auth');
-
-const GEMINI_MODEL = 'gemini-helium';
 
 function sendJson(res, status, body) {
   res.statusCode = status;
@@ -26,24 +24,19 @@ function sendJson(res, status, body) {
 function parseBody(req) {
   let body = req.body;
   if (typeof body === 'string') {
+    if (body.length > 18_000_000) {
+      return { error: 'Payload excede o limite máximo permitido.' };
+    }
     try {
       body = JSON.parse(body);
     } catch {
       return { error: 'JSON inválido.' };
     }
   }
-  return { data: body || {} };
-}
-
-function getGeminiClient() {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey.length < 10) {
-    throw new Error('GEMINI_API_KEY não configurada no servidor (Settings > Secrets).');
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { data: {} };
   }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-  });
+  return { data: body };
 }
 
 function extractImageBlocks(frames) {
@@ -55,17 +48,10 @@ function extractImageBlocks(frames) {
     if (!match) continue;
     const mime = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
     const b64 = match[2];
-    if (b64.length > 6_000_000) continue; // keep request compact
-    blocks.push({ type: 'image', mime_type: mime, data: b64 });
+    if (b64.length > 6_000_000) continue;
+    blocks.push({ type: 'image', mime_type: mime, data: b64, dataUrl });
   }
   return blocks;
-}
-
-function formatTime(sec) {
-  const s = Math.max(0, Math.floor(Number(sec) || 0));
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
 }
 
 module.exports = async function handler(req, res) {
@@ -126,7 +112,7 @@ module.exports = async function handler(req, res) {
     if (!isCreator) return sendJson(res, 403, { error: 'Somente o Criador pode registrar ou executar varreduras do Agente de Bugs.' });
     const items = Array.isArray(body.reports) ? body.reports : (body.report ? [body.report] : []);
     const saved = [];
-    for (const item of items.slice(0, 25)) {
+    for (const item of items.slice(0, 90)) {
       const rep = ServionCore.upsertBugReport(store, item);
       if (rep) saved.push(rep);
     }
@@ -148,32 +134,40 @@ module.exports = async function handler(req, res) {
     return sendJson(res, 200, { ok: true, report: target });
   }
 
-  // ---- Anonymized AI success distillation (safe for any authenticated user's verified task) ----
+  // ---- Block passive chat XP inflation & support verified intelligence reset ----
   if (postAction === 'distill_success') {
-    const title = ServionCore.scrubText(String(body.title || ''), 120);
-    const taskSummary = ServionCore.scrubText(String(body.summary || ''), 1500);
-    if (!title || taskSummary.length < 24) {
-      return sendJson(res, 400, { error: 'Resumo insuficiente para gerar lição verificada.' });
-    }
-    const result = ServionCore.applyVerifiedLesson(store, {
-      source: 'distilled_ai_success',
-      sourceModel: body.sourceModel || 'vault-ai',
-      title,
-      summary: taskSummary,
-      extraTip: body.extraTip || '',
-      skillGains: body.skillGains || { codigo: 0.4, planejamento: 0.3, ideias: 0.3 },
-      verified: true,
-      learned: true,
-    });
-    if (result.applied) ServionCore.writeStore(store);
-    return sendJson(res, 200, {
-      ok: true,
-      ...result,
+    return sendJson(res, 403, {
+      ok: false,
+      applied: false,
+      blocked: true,
+      error: 'Ganho de inteligência via chat comum está bloqueado. Use vídeos/imagens verificados ou correções reais no NEXUS SERVION.',
       profile: store.profile,
+      neuralModel: store.neuralModel,
     });
   }
 
-  // ---- Multimodal Video Chunk Analysis (with real rewind decision) ----
+  if (postAction === 'reset_unverified') {
+    if (!isCreator) return sendJson(res, 403, { error: 'Exclusivo do Criador.' });
+    const audit = ServionCore.auditAndResetUnverifiedIntelligence(store, { force: true });
+    ServionCore.writeStore(store);
+    return sendJson(res, 200, {
+      ok: true,
+      resetPerformed: audit.resetPerformed,
+      previousPoints: audit.previousPoints,
+      profile: store.profile,
+      neuralModel: store.neuralModel,
+      lessons: store.lessons,
+    });
+  }
+
+  if (postAction === 'train_nerviy') {
+    if (!isCreator) return sendJson(res, 403, { error: 'Treinamento direto exclusivo do Criador.' });
+    const out = NerviyNative.trainFromFeedback(store, body);
+    ServionCore.writeStore(store);
+    return sendJson(res, 200, out);
+  }
+
+  // ---- Native Multimodal Video/Image Chunk Analysis (Zero Gemini) ----
   if (postAction === 'analyze_video_chunk') {
     if (!isCreator) return sendJson(res, 403, { error: 'O treinamento de vídeos no NEXUS SERVION é exclusivo do Criador.' });
     const imageBlocks = extractImageBlocks(body.frames);
@@ -182,265 +176,195 @@ module.exports = async function handler(req, res) {
     }
     const startSec = Math.max(0, Number(body.startSec) || 0);
     const endSec = Math.max(startSec, Number(body.endSec) || startSec);
-    const durationSec = Math.max(endSec, Number(body.durationSec) || endSec);
     const chunkIndex = Math.max(0, Math.floor(Number(body.chunkIndex) || 0));
     const totalChunks = Math.max(1, Math.floor(Number(body.totalChunks) || 1));
     const attempt = Math.max(1, Math.floor(Number(body.attempt) || 1));
-    const userNote = ServionCore.scrubText(String(body.note || ''), 500);
-    const mediaTitle = ServionCore.scrubText(String(body.title || 'Tutorial em vídeo'), 120);
 
-    try {
-      const ai = getGeminiClient();
-      const promptText =
-        `Analise cuidadosamente os quadros visuais enviados do tutorial "${mediaTitle}" ` +
-        `referentes APENAS ao trecho ${formatTime(startSec)} até ${formatTime(endSec)} (duração total: ${formatTime(durationSec)}, bloco ${chunkIndex + 1}/${totalChunks}, tentativa ${attempt}).\n` +
-        (userNote ? `Observação do Criador: ${userNote}\n` : '') +
-        `Responda em português brasileiro com honestidade técnica:\n` +
-        `- Descreva apenas o que está REALMENTE visível nos quadros.\n` +
-        `- Avalie se esse trecho ficou claro (understood: true) ou se há código/tela cortada, borrada ou rápida demais que precisa ser revista (understood: false, needsRewind: true).\n` +
-        `- Se attempt >= 2, seja objetivo com o que conseguiu confirmar.\n` +
-        `- Liste conceitos técnicos reais aprendidos neste trecho e, em thoughtLine, uma frase curta estilo log de pensamento (ex.: "Observando menu de ParticleEmitter e valores de transparência").`;
+    const analysis = NerviyNative.analyzeMediaChunkNative(store, {
+      frames: imageBlocks,
+      startSec,
+      endSec,
+      attempt,
+      note: body.note,
+      title: body.title,
+      clientClarityScore: body.clientClarityScore,
+    });
+    ServionCore.writeStore(store);
 
-      const interaction = await ai.interactions.create({
-        model: GEMINI_MODEL,
-        system_instruction: 'Você é o módulo de visão e aprendizado real do NERVIY (NERVIY-NERO). Nunca finja ter entendido algo que não aparece nos quadros. Retorne exclusivamente o JSON solicitado.',
-        input: [...imageBlocks, { type: 'text', text: promptText }],
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: {
-            type: 'object',
-            properties: {
-              observedSummary: { type: 'string' },
-              thoughtLine: { type: 'string' },
-              keyConcepts: { type: 'array', items: { type: 'string' } },
-              understood: { type: 'boolean' },
-              needsRewind: { type: 'boolean' },
-              rewindReason: { type: 'string' },
-              clarityScore: { type: 'number' },
-            },
-            required: ['observedSummary', 'thoughtLine', 'keyConcepts', 'understood', 'needsRewind', 'clarityScore'],
-          },
-        },
-        generation_config: { thinking_level: 'low' },
-        store: false,
-      });
-
-      const raw = (interaction.output_text || '{}').trim();
-      const analysis = JSON.parse(raw);
-      return sendJson(res, 200, {
-        ok: true,
-        chunkIndex,
-        totalChunks,
-        startSec,
-        endSec,
-        attempt,
-        analysis: {
-          observedSummary: ServionCore.scrubText(String(analysis.observedSummary || ''), 800),
-          thoughtLine: ServionCore.scrubText(String(analysis.thoughtLine || ''), 240),
-          keyConcepts: Array.isArray(analysis.keyConcepts)
-            ? analysis.keyConcepts.slice(0, 6).map((c) => ServionCore.scrubText(String(c), 90)).filter(Boolean)
-            : [],
-          understood: Boolean(analysis.understood),
-          needsRewind: Boolean(analysis.needsRewind && attempt < 2),
-          rewindReason: ServionCore.scrubText(String(analysis.rewindReason || ''), 240),
-          clarityScore: Math.max(0, Math.min(100, Math.round(Number(analysis.clarityScore) || 0))),
-        },
-      });
-    } catch (err) {
-      return sendJson(res, 502, {
-        error: `Falha ao analisar o trecho ${formatTime(startSec)}–${formatTime(endSec)}: ${err?.message || 'verifique GEMINI_API_KEY em Settings > Secrets.'}`,
-      });
-    }
+    return sendJson(res, 200, {
+      ok: true,
+      chunkIndex,
+      totalChunks,
+      startSec,
+      endSec,
+      attempt,
+      metrics: analysis.metrics,
+      neuralModel: store.neuralModel,
+      analysis: {
+        observedSummary: analysis.observedSummary,
+        thoughtLine: analysis.thoughtLine,
+        keyConcepts: analysis.keyConcepts,
+        understood: analysis.understood,
+        needsRewind: analysis.needsRewind,
+        rewindReason: analysis.rewindReason,
+        clarityScore: analysis.clarityScore,
+      },
+    });
   }
 
-  // ---- Final Video / Image Synthesis (honest verdict + extra tip beyond the video + real Intelligence gain) ----
+  // ---- Native Final Video / Image Synthesis (Zero Gemini) ----
   if (postAction === 'finalize_tutorial') {
     if (!isCreator) return sendJson(res, 403, { error: 'Exclusivo do Criador.' });
-    const title = ServionCore.scrubText(String(body.title || 'Tutorial'), 120);
-    const source = body.source === 'tutorial_image' ? 'tutorial_image' : 'tutorial_video';
-    const durationSec = Math.max(0, Number(body.durationSec) || 0);
-    const rewindCount = Math.max(0, Math.floor(Number(body.rewindCount) || 0));
     const chunkNotes = Array.isArray(body.chunkNotes) ? body.chunkNotes.slice(0, 60) : [];
-    const userNote = ServionCore.scrubText(String(body.note || ''), 500);
-
     if (chunkNotes.length === 0) {
       return sendJson(res, 400, { error: 'Nenhum bloco observado foi enviado para síntese final.' });
     }
+    const synth = NerviyNative.finalizeMediaTrainingNative(store, body);
+    const session = {
+      id: `vs_${crypto.randomBytes(5).toString('hex')}`,
+      title: ServionCore.scrubText(String(body.title || 'Tutorial'), 120),
+      source: body.source === 'tutorial_image' ? 'tutorial_image' : 'tutorial_video',
+      durationSec: Math.max(0, Number(body.durationSec) || 0),
+      rewindCount: Math.max(0, Math.floor(Number(body.rewindCount) || 0)),
+      chunksCount: chunkNotes.length,
+      learned: synth.learned,
+      verdict: synth.verdict,
+      extraTip: synth.extraTip,
+      pointsAdded: synth.applied.pointsAdded || 0,
+      metrics: synth.metrics,
+      createdAt: Date.now(),
+    };
+    store.videoSessions.unshift(session);
+    if (store.videoSessions.length > 40) store.videoSessions = store.videoSessions.slice(0, 40);
+    ServionCore.writeStore(store);
 
-    const digest = chunkNotes
-      .map((n, i) => `Bloco ${i + 1} (${formatTime(n.startSec)}–${formatTime(n.endSec)}, clareza ${n.clarityScore ?? 0}%): ${ServionCore.scrubText(String(n.observedSummary || ''), 320)}`)
-      .join('\n');
-
-    try {
-      const ai = getGeminiClient();
-      const interaction = await ai.interactions.create({
-        model: GEMINI_MODEL,
-        system_instruction:
-          'Você é o NERVIY consolidando um tutorial recém-assistido. Só marque learned=true se realmente houve conteúdo técnico/prático verificável nos blocos observados. Além do resumo, sempre ofereça em extraTip uma técnica prática útil que o vídeo NÃO mostrou explicitamente.',
-        input:
-          `Tutorial: "${title}" (${source === 'tutorial_video' ? `vídeo de ${formatTime(durationSec)}, ${rewindCount} revisão(ões)` : 'imagem(ns)'})\n` +
-          (userNote ? `Foco pedido pelo Criador: ${userNote}\n` : '') +
-          `Notas cronológicas dos blocos observados:\n${digest}\n\n` +
-          `Produza o veredito final honesto e os ganhos reais (valores pequenos e proporcionais: 0.2 a 4.0 por habilidade).`,
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: {
-            type: 'object',
-            properties: {
-              learned: { type: 'boolean' },
-              verdict: { type: 'string' },
-              summary: { type: 'string' },
-              extraTip: { type: 'string' },
-              skillGains: {
-                type: 'object',
-                properties: {
-                  falar: { type: 'number' },
-                  homework: { type: 'number' },
-                  codigo: { type: 'number' },
-                  leitura: { type: 'number' },
-                  planejamento: { type: 'number' },
-                  ideias: { type: 'number' },
-                },
-                required: ['falar', 'homework', 'codigo', 'leitura', 'planejamento', 'ideias'],
-              },
-            },
-            required: ['learned', 'verdict', 'summary', 'extraTip', 'skillGains'],
-          },
-        },
-        generation_config: { thinking_level: 'low' },
-        store: false,
-      });
-
-      const synth = JSON.parse((interaction.output_text || '{}').trim());
-      const applied = ServionCore.applyVerifiedLesson(store, {
-        source,
-        sourceModel: GEMINI_MODEL,
-        title,
-        summary: synth.summary,
-        extraTip: synth.extraTip,
-        skillGains: synth.learned ? synth.skillGains : {},
-        verified: Boolean(synth.learned),
-        learned: Boolean(synth.learned),
-        durationSec,
-        rewindCount,
-      });
-
-      const session = {
-        id: `vs_${crypto.randomBytes(5).toString('hex')}`,
-        title,
-        source,
-        durationSec,
-        rewindCount,
-        chunksCount: chunkNotes.length,
-        learned: Boolean(synth.learned),
-        verdict: ServionCore.scrubText(String(synth.verdict || ''), 500),
-        extraTip: ServionCore.scrubText(String(synth.extraTip || ''), 1000),
-        pointsAdded: applied.pointsAdded || 0,
-        createdAt: Date.now(),
-      };
-      store.videoSessions.unshift(session);
-      if (store.videoSessions.length > 40) store.videoSessions = store.videoSessions.slice(0, 40);
-      ServionCore.writeStore(store);
-
-      return sendJson(res, 200, {
-        ok: true,
-        session,
-        lesson: applied.lesson || null,
-        pointsAdded: applied.pointsAdded || 0,
-        profile: store.profile,
-      });
-    } catch (err) {
-      return sendJson(res, 502, {
-        error: `Falha ao consolidar aprendizado do tutorial: ${err?.message || 'erro na API Gemini.'}`,
-      });
-    }
+    return sendJson(res, 200, {
+      ok: true,
+      session,
+      lesson: synth.applied.lesson || null,
+      pointsAdded: synth.applied.pointsAdded || 0,
+      profile: store.profile,
+      neuralModel: store.neuralModel,
+      metrics: synth.metrics,
+    });
   }
 
-  // ---- Creator-only NEXUS SERVION Self-Build Chat & Plan ----
+  // ---- Creator-only 100% Native NERVIY Chat & Self-Build Planner ----
   if (postAction === 'plan_chat') {
     if (!isCreator) return sendJson(res, 403, { error: 'O chat de auto-construção do NEXUS SERVION é exclusivo do Criador.' });
     const prompt = ServionCore.scrubText(String(body.prompt || ''), 2400);
-    if (!prompt) return sendJson(res, 400, { error: 'Digite um pedido ou ideia para o NERVIY analisar.' });
+    if (!prompt) return sendJson(res, 400, { error: 'Digite uma mensagem ou pedido para o NERVIY.' });
 
-    const recentLessonsText = store.lessons.slice(0, 6)
-      .map((l) => `- ${l.title}: ${l.summary.slice(0, 140)}`)
-      .join('\n') || '- Nenhuma lição verificada ainda (NERVIY está começando do zero).';
+    const nativeOut = NerviyNative.respondToServionMessage(store, prompt, {
+      clientErrors: Array.isArray(body.clientErrors) ? body.clientErrors : [],
+      clientOpenReports: Array.isArray(body.clientOpenReports) ? body.clientOpenReports : [],
+      notifiedBugIds: Array.isArray(body.notifiedBugIds) ? body.notifiedBugIds : [],
+    });
 
-    const openBugsText = store.bugAgent.reports.filter((b) => b.status !== 'resolved').slice(0, 5)
-      .map((b) => `- [${b.category}] ${b.title} (${b.area})`)
-      .join('\n') || '- Nenhum bug aberto.';
-
-    try {
-      const ai = getGeminiClient();
-      const interaction = await ai.interactions.create({
-        model: GEMINI_MODEL,
-        system_instruction:
-          `${ServionCore.CREATOR_GITHUB_GUARD_NOTE.body}\n` +
-          `Regras GitHub obrigatórias:\n${ServionCore.CREATOR_GITHUB_GUARD_NOTE.rules.map((r) => `- ${r}`).join('\n')}\n\n` +
-          `Você é o NERVIY operando no workspace NEXUS SERVION do Criador (fellipealvesdossantosreidelas@gmail.com).\n` +
-          `Analise o pedido, monte um plano claro e reversível (branch separada em niyy7/NERVIY-NERO, sem force-push, sem binários no Git), dê sugestões práticas e peça a opinião do Criador antes de executar qualquer mudança.\n` +
-          `Lições verificadas que o NERVIY já aprendeu:\n${recentLessonsText}\n` +
-          `Bugs abertos pelo ${store.bugAgent.agentName}:\n${openBugsText}`,
-        input: prompt,
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: {
-            type: 'object',
-            properties: {
-              thoughtSteps: { type: 'array', items: { type: 'string' } },
-              reply: { type: 'string' },
-              planTitle: { type: 'string' },
-              planSteps: { type: 'array', items: { type: 'string' } },
-              suggestions: { type: 'array', items: { type: 'string' } },
-              suggestedBranch: { type: 'string' },
-              askCreatorQuestion: { type: 'string' },
-              githubSafe: { type: 'boolean' },
-            },
-            required: ['thoughtSteps', 'reply', 'planTitle', 'planSteps', 'suggestions', 'suggestedBranch', 'askCreatorQuestion', 'githubSafe'],
-          },
-        },
-        generation_config: { thinking_level: 'low' },
-        store: false,
-      });
-
-      const data = JSON.parse((interaction.output_text || '{}').trim());
-      const plan = {
-        id: `plan_${crypto.randomBytes(5).toString('hex')}`,
-        prompt,
-        planTitle: ServionCore.scrubText(String(data.planTitle || 'Plano NERVIY'), 140),
-        reply: ServionCore.scrubText(String(data.reply || ''), 2000),
-        thoughtSteps: Array.isArray(data.thoughtSteps) ? data.thoughtSteps.slice(0, 8).map((s) => ServionCore.scrubText(String(s), 240)) : [],
-        planSteps: Array.isArray(data.planSteps) ? data.planSteps.slice(0, 10).map((s) => ServionCore.scrubText(String(s), 240)) : [],
-        suggestions: Array.isArray(data.suggestions) ? data.suggestions.slice(0, 6).map((s) => ServionCore.scrubText(String(s), 240)) : [],
-        suggestedBranch: String(data.suggestedBranch || 'feat/nerviy-update').replace(/[^a-zA-Z0-9/_\-]/g, '').slice(0, 64) || 'feat/nerviy-update',
-        askCreatorQuestion: ServionCore.scrubText(String(data.askCreatorQuestion || 'O que você acha deste plano? Deseja aprovar ou ajustar alguma etapa?'), 320),
-        githubSafe: Boolean(data.githubSafe !== false),
-        status: 'awaiting_feedback',
-        createdAt: Date.now(),
-      };
-      store.plans.unshift(plan);
-      if (store.plans.length > 60) store.plans = store.plans.slice(0, 60);
-      ServionCore.writeStore(store);
-
-      return sendJson(res, 200, { ok: true, plan, profile: store.profile });
-    } catch (err) {
-      return sendJson(res, 502, {
-        error: `Falha ao gerar plano no NEXUS SERVION: ${err?.message || 'verifique GEMINI_API_KEY em Settings > Secrets.'}`,
+    if (nativeOut.mode === 'blender_preview') {
+      return sendJson(res, 200, {
+        ok: true,
+        mode: 'blender_preview',
+        reply: nativeOut.reply,
+        blenderBlueprint: nativeOut.blenderBlueprint,
+        thoughtSteps: [],
+        plan: null,
+        profile: store.profile,
+        neuralModel: store.neuralModel,
+        bugAgent: store.bugAgent,
+        metrics: nativeOut.metrics,
       });
     }
+
+    if (nativeOut.mode === 'chat') {
+      ServionCore.writeStore(store);
+      return sendJson(res, 200, {
+        ok: true,
+        mode: 'chat',
+        reply: nativeOut.reply,
+        alertNotice: nativeOut.alertNotice || '',
+        newlyNotifiedBugIds: nativeOut.newlyNotifiedBugIds || [],
+        thoughtSteps: [],
+        plan: null,
+        profile: store.profile,
+        neuralModel: store.neuralModel,
+        bugAgent: store.bugAgent,
+        metrics: nativeOut.metrics,
+      });
+    }
+
+    const plan = {
+      id: `plan_${crypto.randomBytes(5).toString('hex')}`,
+      prompt,
+      domain: nativeOut.domain,
+      targetDomains: nativeOut.targetDomains,
+      targetBugIds: nativeOut.targetBugIds,
+      planTitle: ServionCore.scrubText(nativeOut.planTitle, 140),
+      reply: ServionCore.scrubText(nativeOut.reply, 2000),
+      thoughtSteps: nativeOut.thoughtSteps.slice(0, 8),
+      planSteps: nativeOut.planSteps.slice(0, 10),
+      suggestions: nativeOut.suggestions.slice(0, 6),
+      suggestedBranch: nativeOut.suggestedBranch,
+      askCreatorQuestion: nativeOut.askCreatorQuestion,
+      githubSafe: true,
+      status: 'awaiting_feedback',
+      metrics: nativeOut.metrics,
+      createdAt: Date.now(),
+    };
+    store.plans.unshift(plan);
+    if (store.plans.length > 60) store.plans = store.plans.slice(0, 60);
+    ServionCore.writeStore(store);
+
+    return sendJson(res, 200, {
+      ok: true,
+      mode: 'plan',
+      plan,
+      profile: store.profile,
+      neuralModel: store.neuralModel,
+      bugAgent: store.bugAgent,
+      metrics: nativeOut.metrics,
+    });
   }
 
-  if (postAction === 'plan_decision') {
+  // ---- Plan Approval -> Immediate Live Execution, Bug Resolution & NERVIY Training ----
+  if (postAction === 'plan_decision' || postAction === 'plan_execute') {
     if (!isCreator) return sendJson(res, 403, { error: 'Exclusivo do Criador.' });
-    const plan = store.plans.find((p) => p.id === body.planId);
+    const plan = store.plans.find((p) => p.id === body.planId) || (body.planSnapshot && typeof body.planSnapshot === 'object' ? {
+      id: String(body.planId || `plan_${crypto.randomBytes(4).toString('hex')}`),
+      prompt: ServionCore.scrubText(String(body.planSnapshot.prompt || 'Execução direta NERVIY'), 1200),
+      planTitle: ServionCore.scrubText(String(body.planSnapshot.planTitle || 'Plano NERVIY'), 140),
+      planSteps: (Array.isArray(body.planSnapshot.planSteps) ? body.planSnapshot.planSteps : (Array.isArray(body.planSnapshot.steps) ? body.planSnapshot.steps : [])).slice(0, 10).map((s) => ServionCore.scrubText(String(s), 240)),
+      targetBugIds: Array.isArray(body.planSnapshot.targetBugIds) ? body.planSnapshot.targetBugIds : [],
+      targetDomains: Array.isArray(body.planSnapshot.targetDomains) ? body.planSnapshot.targetDomains : ['general'],
+      suggestedBranch: String(body.planSnapshot.suggestedBranch || 'feat/nerviy-update').replace(/[^a-zA-Z0-9/_\-]/g, '').slice(0, 64),
+    } : null);
+
     if (!plan) return sendJson(res, 404, { error: 'Plano não encontrado.' });
-    const decision = body.decision === 'approved' ? 'approved' : (body.decision === 'rejected' ? 'rejected' : 'awaiting_feedback');
-    plan.status = decision;
+
+    const decision = postAction === 'plan_execute'
+      ? 'approved'
+      : (body.decision === 'approved' ? 'approved' : (body.decision === 'rejected' ? 'rejected' : 'awaiting_feedback'));
+
     plan.creatorNote = ServionCore.scrubText(String(body.note || ''), 500);
     plan.updatedAt = Date.now();
+
+    if (decision === 'approved') {
+      if (!store.plans.some((p) => p.id === plan.id)) {
+        store.plans.unshift(plan);
+      }
+      const execOut = NerviyNative.trainAndExecutePlan(store, plan, {
+        clientErrors: Array.isArray(body.clientErrors) ? body.clientErrors : [],
+        clientOpenReports: Array.isArray(body.clientOpenReports) ? body.clientOpenReports : [],
+        domFixesApplied: Math.max(0, Number(body.domFixesApplied) || 0),
+      });
+      ServionCore.writeStore(store);
+      return sendJson(res, 200, {
+        ...execOut,
+        bugAgent: store.bugAgent,
+      });
+    }
+
+    plan.status = decision;
     ServionCore.writeStore(store);
     return sendJson(res, 200, { ok: true, plan });
   }

@@ -8,6 +8,7 @@ const ApiSecurity = require('../lib/apiSecurity');
 const AppRuntimeCore = require('../lib/appRuntimeCore');
 const LanCore = require('../lib/lanServerCore');
 const AppRules = require('../lib/appRulesCore');
+const ArvionCore = require('../lib/arvionCore');
 const { isAuthorized, getAccessCode, getCurrentUser, checkSameOrigin, createLanPairToken, setLanPairCookie } = require('./auth');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
@@ -217,6 +218,25 @@ function computeWebBuildHash() {
   }
 }
 
+function detectLocalAndroidSdk() {
+  const candidates = [
+    process.env.ANDROID_HOME,
+    process.env.ANDROID_SDK_ROOT,
+    '/usr/lib/android-sdk',
+    '/opt/android-sdk',
+  ].filter(Boolean);
+  for (const sdkRoot of candidates) {
+    const platformsDir = path.join(sdkRoot, 'platforms');
+    try {
+      if (!fs.existsSync(platformsDir)) continue;
+      const entries = fs.readdirSync(platformsDir);
+      const hasJar = entries.some((dir) => fs.existsSync(path.join(platformsDir, dir, 'android.jar')));
+      if (hasJar) return { available: true, sdkRoot };
+    } catch {}
+  }
+  return { available: false, sdkRoot: '' };
+}
+
 function readApkStatus() {
   let versionName = '2.0.0';
   let versionCode = 200;
@@ -246,7 +266,12 @@ function readApkStatus() {
   const savedLinks = readAppLinks();
   const officialExternalUrl = savedLinks.mediafireApkUrl || '';
   const exists = fs.existsSync(APK_FILE);
-  const canRebuild = !IS_SERVERLESS && fs.existsSync(path.join(ROOT_DIR, 'scripts', 'build-apk.sh'));
+  const sdkStatus = detectLocalAndroidSdk();
+  const hasBuildScript = fs.existsSync(path.join(ROOT_DIR, 'scripts', 'build-apk.sh'));
+  const canRebuildLocal = !IS_SERVERLESS && hasBuildScript && sdkStatus.available;
+  const releasesPageUrl = 'https://github.com/niyy7/NERVIY-NERO/releases';
+  const latestReleaseUrl = 'https://github.com/niyy7/NERVIY-NERO/releases/latest';
+  const githubActionsUrl = 'https://github.com/niyy7/NERVIY-NERO/actions/workflows/build-android-apk.yml';
 
   if (!exists) {
     return {
@@ -256,20 +281,24 @@ function readApkStatus() {
       downloadUrl: officialExternalUrl || '',
       rawDownloadUrl: '',
       officialExternalUrl,
-      releasesPageUrl: 'https://github.com/niyy7/NERVIY-NERO/releases',
+      releasesPageUrl,
+      latestReleaseUrl,
+      githubActionsUrl,
       versionName,
       versionCode,
       webBuildHash,
       bundleWebHash,
       sizeBytes: 0,
-      sizeLabel: officialExternalUrl ? 'Link Oficial' : 'Aguardando Build',
+      sizeLabel: officialExternalUrl ? 'Link Oficial' : 'GitHub Releases Auto',
       sha256: '',
       updatedAt: 0,
       bundledAt,
       apkBinaryStale: true,
       bundleStale: true,
-      releaseNotes: 'NERVIY-NERO: versão web / PWA sempre atualizada. Quando um novo APK for compilado e publicado, aparecerá nas Releases de niyy7/NERVIY-NERO.',
-      canRebuild,
+      sdkInstalled: sdkStatus.available,
+      canRebuildLocal,
+      canRebuild: canRebuildLocal,
+      releaseNotes: 'NERVIY-NERO gera o APK automaticamente pelo workflow build-android-apk.yml nas Releases de niyy7/NERVIY-NERO (ou use a versão Web / PWA em tempo real).',
     };
   }
 
@@ -295,7 +324,9 @@ function readApkStatus() {
     downloadUrl: `/downloads/nexus-axiom-beta.apk?v=${encodeURIComponent(cacheBust)}`,
     rawDownloadUrl: '/downloads/nexus-axiom-beta.apk',
     officialExternalUrl,
-    releasesPageUrl: 'https://github.com/niyy7/NERVIY-NERO/releases',
+    releasesPageUrl,
+    latestReleaseUrl,
+    githubActionsUrl,
     versionName,
     versionCode,
     webBuildHash,
@@ -308,11 +339,141 @@ function readApkStatus() {
     bundledAt,
     bundleStale,
     apkBinaryStale,
+    sdkInstalled: sdkStatus.available,
+    canRebuildLocal,
+    canRebuild: canRebuildLocal,
     releaseNotes: apkBinaryStale
-      ? `Há mudanças mais novas na web (${webBuildHash}) do que no APK (${bundleWebHash || 'versão anterior'}). Recompile o APK no servidor para evitar baixar versão antiga.`
+      ? `Há mudanças mais novas na web (${webBuildHash}) do que no APK (${bundleWebHash || 'versão anterior'}). Gere um novo APK via GitHub Actions Releases.`
       : `APK sincronizado com a versão web atual (${webBuildHash}).`,
-    canRebuild,
   };
+}
+
+function getServerGithubConfig() {
+  let owner = 'niyy7';
+  let repo = 'NERVIY-NERO';
+  let branch = 'main';
+  let token = (process.env.GITHUB_TOKEN || '').trim();
+  try {
+    const store = typeof ArvionCore.readStore === 'function' ? ArvionCore.readStore() : null;
+    const gh = store?.connectors?.github;
+    if (gh?.owner) owner = String(gh.owner).trim();
+    if (gh?.repo) repo = String(gh.repo).trim();
+    if (gh?.defaultBranch) branch = String(gh.defaultBranch).trim();
+    if (!token && gh?.tokenEnc && typeof ArvionCore.decryptSecret === 'function') {
+      token = String(ArvionCore.decryptSecret(gh.tokenEnc) || '').trim();
+    }
+  } catch {}
+  return { owner, repo, branch, token, tokenConfigured: Boolean(token) };
+}
+
+let ghReleaseCache = { ts: 0, data: null };
+
+async function fetchGithubReleaseStatus({ force = false } = {}) {
+  const cfg = getServerGithubConfig();
+  const baseUrls = {
+    repo: `${cfg.owner}/${cfg.repo}`,
+    releasesPageUrl: `https://github.com/${cfg.owner}/${cfg.repo}/releases`,
+    latestReleaseUrl: `https://github.com/${cfg.owner}/${cfg.repo}/releases/latest`,
+    actionsUrl: `https://github.com/${cfg.owner}/${cfg.repo}/actions/workflows/build-android-apk.yml`,
+    tokenConfigured: cfg.tokenConfigured,
+  };
+  if (!force && ghReleaseCache.data && Date.now() - ghReleaseCache.ts < 60_000) {
+    return { ...ghReleaseCache.data, tokenConfigured: cfg.tokenConfigured };
+  }
+
+  const headers = {
+    Accept: 'application/vnd.github+json',
+    'User-Agent': 'NERVIY-NERO-ReleaseChecker/1.0',
+    'X-GitHub-Api-Version': '2022-11-28',
+  };
+  if (cfg.token) headers.Authorization = `Bearer ${cfg.token}`;
+
+  const out = {
+    ok: true,
+    ...baseUrls,
+    hasRelease: false,
+    hasApkAsset: false,
+    tagName: '',
+    releaseName: '',
+    publishedAt: null,
+    assetName: '',
+    assetSizeBytes: 0,
+    assetSizeLabel: '',
+    downloadUrl: '',
+    sha256Url: '',
+    bridgeAddonUrl: '',
+    latestRunStatus: '',
+    latestRunConclusion: '',
+    latestRunUrl: '',
+    rateLimited: false,
+    checkedAt: Date.now(),
+    error: '',
+  };
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6500);
+    const relRes = await fetch(`https://api.github.com/repos/${cfg.owner}/${cfg.repo}/releases/latest`, {
+      headers,
+      signal: controller.signal,
+    }).finally(() => clearTimeout(timer));
+
+    if (relRes.status === 200) {
+      const rel = await relRes.json();
+      out.hasRelease = true;
+      out.tagName = String(rel.tag_name || 'latest');
+      out.releaseName = String(rel.name || rel.tag_name || 'Release');
+      out.publishedAt = rel.published_at || null;
+      const assets = Array.isArray(rel.assets) ? rel.assets : [];
+      const apkAsset = assets.find((a) => /\.apk$/i.test(String(a?.name || '')));
+      const shaAsset = assets.find((a) => /\.sha256$/i.test(String(a?.name || '')));
+      const pyAsset = assets.find((a) => /nexus_blender_bridge\.py$/i.test(String(a?.name || '')));
+      if (apkAsset) {
+        out.hasApkAsset = true;
+        out.assetName = String(apkAsset.name || 'nerviy-nero-latest.apk');
+        out.assetSizeBytes = Number(apkAsset.size || 0);
+        out.assetSizeLabel = out.assetSizeBytes >= 1024 * 1024
+          ? `${(out.assetSizeBytes / (1024 * 1024)).toFixed(2)} MB`
+          : `${Math.max(1, Math.round(out.assetSizeBytes / 1024))} KB`;
+        out.downloadUrl = String(apkAsset.browser_download_url || '');
+      }
+      if (shaAsset) out.sha256Url = String(shaAsset.browser_download_url || '');
+      if (pyAsset) out.bridgeAddonUrl = String(pyAsset.browser_download_url || '');
+    } else if (relRes.status === 404) {
+      out.hasRelease = false;
+      out.error = cfg.tokenConfigured
+        ? 'Nenhuma Release publicada ainda no GitHub. Clique em Publicar Release para compilar automaticamente.'
+        : 'Repositório privado ou nenhuma Release publicada ainda. Dispare o workflow no GitHub Actions ou configure GITHUB_TOKEN no servidor.';
+    } else if (relRes.status === 403 || relRes.status === 429) {
+      out.rateLimited = true;
+      out.error = 'Limite da API do GitHub atingido temporariamente.';
+    } else {
+      out.error = `GitHub respondeu HTTP ${relRes.status}.`;
+    }
+
+    if (cfg.token) {
+      const c2 = new AbortController();
+      const t2 = setTimeout(() => c2.abort(), 5000);
+      const runRes = await fetch(`https://api.github.com/repos/${cfg.owner}/${cfg.repo}/actions/workflows/build-android-apk.yml/runs?per_page=1`, {
+        headers,
+        signal: c2.signal,
+      }).finally(() => clearTimeout(t2)).catch(() => null);
+      if (runRes && runRes.ok) {
+        const rd = await runRes.json().catch(() => ({}));
+        const latestRun = Array.isArray(rd.workflow_runs) ? rd.workflow_runs[0] : null;
+        if (latestRun) {
+          out.latestRunStatus = String(latestRun.status || '');
+          out.latestRunConclusion = String(latestRun.conclusion || '');
+          out.latestRunUrl = String(latestRun.html_url || '');
+        }
+      }
+    }
+  } catch (err) {
+    out.error = err?.name === 'AbortError' ? 'Tempo limite ao consultar o GitHub.' : 'Não foi possível consultar a API do GitHub agora.';
+  }
+
+  ghReleaseCache = { ts: Date.now(), data: out };
+  return out;
 }
 
 function isUsableSecret(val) {
@@ -384,6 +545,10 @@ module.exports = async function handler(req, res) {
   }
   if (action === 'apk_status' && req.method === 'GET') {
     return sendJson(res, 200, readApkStatus());
+  }
+  if (action === 'github_release_status' && req.method === 'GET') {
+    const status = await fetchGithubReleaseStatus({ force: req.url?.includes('refresh=1') });
+    return sendJson(res, 200, status);
   }
 
   if (!isAuthorized(req)) {
@@ -538,21 +703,106 @@ module.exports = async function handler(req, res) {
       return sendJson(res, 405, { error: 'Método não permitido.' });
     }
     if (!currentUser || !Accounts.isVerifiedCreatorUser(currentUser)) {
-      return sendJson(res, 403, { error: 'Apenas o Criador verificado pode recompilar o APK na preview.' });
+      return sendJson(res, 403, { error: 'Apenas o Criador verificado pode recompilar o APK.' });
     }
     if (!checkSameOrigin(req)) {
       return sendJson(res, 403, { error: 'Origem da solicitação não permitida.' });
     }
     const buildScript = path.join(ROOT_DIR, 'scripts', 'build-apk.sh');
-    if (IS_SERVERLESS || !fs.existsSync(buildScript)) {
-      return sendJson(res, 400, { error: 'Recompilação local indisponível em ambiente serverless; execute npm run build:apk no servidor host.' });
+    const sdkStatus = detectLocalAndroidSdk();
+    if (IS_SERVERLESS || !fs.existsSync(buildScript) || !sdkStatus.available) {
+      return sendJson(res, 400, {
+        ok: false,
+        needsGithubActions: true,
+        releasesPageUrl: 'https://github.com/niyy7/NERVIY-NERO/releases/latest',
+        githubActionsUrl: 'https://github.com/niyy7/NERVIY-NERO/actions/workflows/build-android-apk.yml',
+        error: 'Este ambiente web não possui Android SDK instalado. O APK é compilado automaticamente via GitHub Actions na aba Releases de niyy7/NERVIY-NERO.',
+      });
     }
     return execFile('bash', [buildScript], { cwd: ROOT_DIR, timeout: 120000 }, (err, _stdout, stderr) => {
       if (err) {
-        return sendJson(res, 500, { error: `Falha ao compilar APK: ${stderr ? stderr.slice(0, 240) : err.message}` });
+        return sendJson(res, 500, {
+          ok: false,
+          needsGithubActions: true,
+          releasesPageUrl: 'https://github.com/niyy7/NERVIY-NERO/releases/latest',
+          githubActionsUrl: 'https://github.com/niyy7/NERVIY-NERO/actions/workflows/build-android-apk.yml',
+          error: `Falha ao compilar APK localmente: ${stderr ? stderr.slice(0, 220) : err.message}`,
+        });
       }
       return sendJson(res, 200, { ok: true, rebuilt: true, apk: readApkStatus() });
     });
+  }
+
+  if (action === 'trigger_github_apk_release') {
+    if (req.method !== 'POST') {
+      res.setHeader('Allow', 'POST');
+      return sendJson(res, 405, { error: 'Método não permitido.' });
+    }
+    if (!currentUser || !Accounts.isVerifiedCreatorUser(currentUser)) {
+      return sendJson(res, 403, { error: 'Apenas o Criador verificado pode publicar Releases no GitHub.' });
+    }
+    if (!checkSameOrigin(req)) {
+      return sendJson(res, 403, { error: 'Origem da solicitação não permitida.' });
+    }
+    const cfg = getServerGithubConfig();
+    const actionsUrl = `https://github.com/${cfg.owner}/${cfg.repo}/actions/workflows/build-android-apk.yml`;
+    const releasesPageUrl = `https://github.com/${cfg.owner}/${cfg.repo}/releases`;
+    if (!cfg.token) {
+      return sendJson(res, 400, {
+        ok: false,
+        needsGithubToken: true,
+        actionsUrl,
+        releasesPageUrl,
+        error: 'Nenhum GITHUB_TOKEN configurado no servidor. Configure no ARVION Dev (ou variável GITHUB_TOKEN) ou abra o GitHub Actions e clique em "Run workflow" para gerar a Release.',
+      });
+    }
+    let body = req.body;
+    if (typeof body === 'string') {
+      try { body = JSON.parse(body); } catch { body = {}; }
+    }
+    const publicServerUrl = ApiSecurity.sanitizePublicServerUrl(body?.publicServerUrl || process.env.APP_URL || process.env.NEXUS_PUBLIC_SERVER_URL || '');
+    try {
+      const dispRes = await fetch(`https://api.github.com/repos/${cfg.owner}/${cfg.repo}/actions/workflows/build-android-apk.yml/dispatches`, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/vnd.github+json',
+          Authorization: `Bearer ${cfg.token}`,
+          'Content-Type': 'application/json',
+          'User-Agent': 'NERVIY-NERO-ReleaseDispatcher/1.0',
+          'X-GitHub-Api-Version': '2022-11-28',
+        },
+        body: JSON.stringify({
+          ref: cfg.branch || 'main',
+          inputs: { public_server_url: publicServerUrl },
+        }),
+      });
+      if (dispRes.status === 204) {
+        ghReleaseCache = { ts: 0, data: null };
+        return sendJson(res, 200, {
+          ok: true,
+          dispatched: true,
+          repo: `${cfg.owner}/${cfg.repo}`,
+          branch: cfg.branch || 'main',
+          actionsUrl,
+          releasesPageUrl,
+          message: 'Build do APK disparado no GitHub Actions. Em cerca de 2–4 minutos a Release aparecerá automaticamente em Releases.',
+        });
+      }
+      const errTxt = await dispRes.text().catch(() => '');
+      return sendJson(res, dispRes.status >= 400 ? dispRes.status : 502, {
+        ok: false,
+        actionsUrl,
+        releasesPageUrl,
+        error: `GitHub não aceitou o disparo (HTTP ${dispRes.status}). ${errTxt ? errTxt.slice(0, 140) : 'Verifique se o token possui permissão actions:write e contents:write.'}`,
+      });
+    } catch (err) {
+      return sendJson(res, 502, {
+        ok: false,
+        actionsUrl,
+        releasesPageUrl,
+        error: `Falha ao conectar ao GitHub Actions: ${err.message}`,
+      });
+    }
   }
 
   if (action === 'storage_quota') {
@@ -693,7 +943,7 @@ module.exports = async function handler(req, res) {
       .some((k) => isUsableSecret(process.env[k]));
     const activeModel = openaiConfigured ? process.env.OPENAI_MODEL.trim() : 'nexus-neural-free';
 
-    const prodUrl = (process.env.APP_URL || process.env.NEXUS_PUBLIC_SERVER_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).trim();
+    const prodUrl = ApiSecurity.sanitizePublicServerUrl(process.env.APP_URL || process.env.NEXUS_PUBLIC_SERVER_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : ''));
     return sendJson(res, 200, {
       ok: true,
       version: '2.3.0',

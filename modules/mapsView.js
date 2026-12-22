@@ -180,7 +180,23 @@
         return;
       }
 
-      statusEl.textContent = 'Inicializando Google Maps Platform (Vector Map + Places New)…';
+      const canUseVector = (() => {
+        try {
+          const probe = document.createElement('canvas');
+          const gl = probe.getContext('webgl2');
+          if (!gl) return false;
+          const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+          const renderer = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : '';
+          gl.getExtension('WEBGL_lose_context')?.loseContext();
+          return !/SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(renderer);
+        } catch {
+          return false;
+        }
+      })();
+
+      statusEl.textContent = canUseVector
+        ? 'Inicializando Google Maps Platform (Vector Map + Places New)…'
+        : 'Inicializando Google Maps Platform (Raster Map + Places New)…';
       await ensureMapsBootstrap(cfg.apiKey, cfg.region, cfg.language);
 
       const [{ Map, InfoWindow }, { AdvancedMarkerElement }, { PlaceAutocompleteElement }] = await Promise.all([
@@ -199,7 +215,7 @@
         zoom: target ? 11 : 12,
         mapId: 'DEMO_MAP_ID',
         mapTypeId: target?.mapTypeId || 'roadmap',
-        renderingType: 'VECTOR',
+        renderingType: canUseVector ? 'VECTOR' : 'RASTER',
         gestureHandling: 'greedy',
         internalUsageAttributionIds: [ATTRIBUTION_ID],
       });

@@ -34,9 +34,11 @@
     updatedAt: 0,
   };
 
+  let uiFilter = 'all';
+  let uiQuery = '';
   let tickerId = null;
   let lastLockSnapshot = {};
-  let mountContainer = null;
+  const mountedContainers = new Set();
   let mountCtx = null;
   const unlockListeners = new Set();
 
@@ -44,6 +46,254 @@
     return String(v ?? '').replace(/[&<>"']/g, (c) => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
     })[c]);
+  }
+
+  function injectSchedulerStyles() {
+    if (typeof document === 'undefined' || document.getElementById('nexusReleaseSchedulerStyles')) return;
+    const style = document.createElement('style');
+    style.id = 'nexusReleaseSchedulerStyles';
+    style.textContent = `
+      .nrs-shell {
+        width: 100%;
+        max-width: 1040px;
+        margin: 0 auto;
+        color: #f1f5f9;
+        font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+        letter-spacing: 0.008em;
+      }
+      .nrs-header {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 20px;
+        flex-wrap: wrap;
+        padding-bottom: 20px;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+        margin-bottom: 22px;
+      }
+      .nrs-title {
+        font-size: clamp(20px, 2.4vw, 26px);
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        margin: 0 0 6px;
+        color: #f8fafc;
+        text-wrap: balance;
+      }
+      .nrs-subtitle {
+        font-size: 13.5px;
+        color: #94a3b8;
+        margin: 0;
+        max-width: 60ch;
+        line-height: 1.5;
+      }
+      .nrs-summary {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        font-family: "JetBrains Mono", ui-monospace, monospace;
+        font-size: 12px;
+        color: #94a3b8;
+        font-variant-numeric: tabular-nums;
+      }
+      .nrs-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 16px;
+      }
+      .nrs-filter-group {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px;
+        background: #0c121d;
+        border: 1px solid rgba(148, 163, 184, 0.14);
+        border-radius: 10px;
+        overflow-x: auto;
+        max-width: 100%;
+      }
+      .nrs-tab {
+        border: none;
+        background: transparent;
+        color: #94a3b8;
+        font-family: inherit;
+        font-size: 12.5px;
+        font-weight: 500;
+        padding: 7px 13px;
+        border-radius: 7px;
+        cursor: pointer;
+        white-space: nowrap;
+        flex-shrink: 0;
+        min-height: 36px;
+        transition: background 150ms ease, color 150ms ease;
+      }
+      .nrs-tab:hover { color: #f1f5f9; }
+      .nrs-tab.active {
+        background: rgba(56, 189, 248, 0.14);
+        color: #f8fafc;
+        font-weight: 600;
+      }
+      .nrs-search-wrap {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex: 1 1 220px;
+        max-width: 320px;
+      }
+      .nrs-input, .nrs-select {
+        width: 100%;
+        min-height: 40px;
+        background: #0c121d;
+        color: #f1f5f9;
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        border-radius: 8px;
+        padding: 0 12px;
+        font-family: inherit;
+        font-size: 13px;
+        outline: none;
+        transition: border-color 150ms ease;
+      }
+      .nrs-input:focus, .nrs-select:focus {
+        border-color: #38bdf8;
+      }
+      .nrs-list {
+        border-top: 1px solid rgba(148, 163, 184, 0.14);
+      }
+      .nrs-row {
+        padding: 18px 4px;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+        transition: background 150ms ease;
+      }
+      .nrs-row:hover {
+        background: rgba(148, 163, 184, 0.03);
+      }
+      .nrs-row-top {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+        margin-bottom: 12px;
+      }
+      .nrs-row-title {
+        font-size: 14.5px;
+        font-weight: 600;
+        color: #f8fafc;
+      }
+      .nrs-row-meta {
+        font-size: 12px;
+        color: #64748b;
+        margin-top: 2px;
+      }
+      .nrs-status-text {
+        font-family: "JetBrains Mono", ui-monospace, monospace;
+        font-size: 12px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .nrs-status-text.ok { color: #4ade80; }
+      .nrs-status-text.dev { color: #fbbf24; }
+      .nrs-status-text.sched { color: #38bdf8; }
+      .nrs-controls {
+        display: grid;
+        grid-template-columns: minmax(190px, 1.1fr) minmax(190px, 1fr) minmax(180px, 1.4fr) auto;
+        gap: 10px;
+        align-items: end;
+      }
+      .nrs-field label {
+        display: block;
+        font-size: 11.5px;
+        color: #64748b;
+        margin-bottom: 5px;
+      }
+      .nrs-field .nrs-input.mono {
+        font-family: "JetBrains Mono", ui-monospace, monospace;
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+      }
+      .nrs-quick-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 10px;
+      }
+      .nrs-quick-btn {
+        background: transparent;
+        border: 1px solid rgba(148, 163, 184, 0.16);
+        color: #94a3b8;
+        font-family: "JetBrains Mono", ui-monospace, monospace;
+        font-size: 11.5px;
+        padding: 4px 10px;
+        min-height: 30px;
+        border-radius: 6px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: color 150ms ease, border-color 150ms ease;
+      }
+      .nrs-quick-btn:hover {
+        color: #f8fafc;
+        border-color: rgba(56, 189, 248, 0.5);
+      }
+      .nrs-btn-primary {
+        min-height: 40px;
+        padding: 0 18px;
+        border: none;
+        border-radius: 8px;
+        background: #38bdf8;
+        color: #041019;
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: opacity 150ms ease, transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      .nrs-btn-primary:hover:not(:disabled) { opacity: 0.9; }
+      .nrs-btn-primary:active { transform: scale(0.98); }
+      .nrs-btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+      .nrs-btn-ghost {
+        min-height: 40px;
+        padding: 0 14px;
+        border: 1px solid rgba(148, 163, 184, 0.22);
+        border-radius: 8px;
+        background: transparent;
+        color: #cbd5e1;
+        font-family: inherit;
+        font-size: 12.5px;
+        font-weight: 500;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .nrs-btn-ghost:hover { border-color: rgba(148, 163, 184, 0.45); color: #fff; }
+      .nrs-empty {
+        padding: 36px 16px;
+        text-align: center;
+        font-size: 13.5px;
+        color: #64748b;
+      }
+      @media (max-width: 820px) {
+        .nrs-controls {
+          grid-template-columns: 1fr 1fr;
+        }
+        .nrs-controls .nrs-save-wrap {
+          grid-column: 1 / -1;
+        }
+        .nrs-controls .nrs-btn-primary {
+          width: 100%;
+          min-height: 44px;
+        }
+      }
+      @media (max-width: 520px) {
+        .nrs-controls { grid-template-columns: 1fr; }
+        .nrs-input, .nrs-select { min-height: 44px; }
+        .nrs-quick-btn { min-height: 36px; padding: 6px 12px; }
+      }
+    `;
+    document.head.appendChild(style);
   }
 
   function getAdjustedNow() {
@@ -177,9 +427,9 @@
       const itemId = el.getAttribute('data-schedule-clock') || '';
       const ev = evaluateClientAccess(itemId, isCreator, now);
       if (ev.state === 'countdown' && ev.remainingMs > 0) {
-        el.textContent = formatCountdown(ev.remainingMs);
+        el.textContent = `Libera em ${formatCountdown(ev.remainingMs)}`;
       } else if (ev.state === 'in_dev') {
-        el.textContent = 'EM DEV';
+        el.textContent = 'Em desenvolvimento · Só Criador';
       }
     });
 
@@ -203,6 +453,17 @@
     tickerId = setInterval(tickCountdowns, 1000);
   }
 
+  function rerenderMounted() {
+    if (!mountCtx) return;
+    for (const el of Array.from(mountedContainers)) {
+      if (el && el.isConnected) {
+        mountEditor(el, mountCtx);
+      } else {
+        mountedContainers.delete(el);
+      }
+    }
+  }
+
   async function fetchSchedule(apiFetchFn, user = null) {
     if (typeof apiFetchFn !== 'function') return scheduleState;
     try {
@@ -224,7 +485,7 @@
           lastLockSnapshot[item.id] = evaluateClientAccess(item.id, scheduleState.isCreator).state;
         }
         ensureTicker();
-        if (mountContainer && mountCtx) mountEditor(mountContainer, mountCtx);
+        rerenderMounted();
       }
     } catch {}
     return scheduleState;
@@ -262,8 +523,9 @@
 
   function mountEditor(container, ctx = {}) {
     if (!container) return;
-    mountContainer = container;
-    mountCtx = ctx;
+    injectSchedulerStyles();
+    mountedContainers.add(container);
+    mountCtx = { ...(mountCtx || {}), ...ctx };
     const isCreator = Boolean(ctx.isCreator ?? scheduleState.isCreator);
     scheduleState.isCreator = isCreator;
     container.hidden = !isCreator;
@@ -272,71 +534,137 @@
       return;
     }
 
-    const entries = getCombinedCatalog();
+    const allEntries = getCombinedCatalog();
     const now = getAdjustedNow();
+    const counts = { available: 0, in_dev: 0, countdown: 0 };
+    for (const e of allEntries) {
+      const ev = evaluateClientAccess(e.id, false, now);
+      if (ev.state === 'in_dev') counts.in_dev += 1;
+      else if (ev.state === 'countdown') counts.countdown += 1;
+      else counts.available += 1;
+    }
+
+    const qNorm = uiQuery.trim().toLowerCase();
+    const filtered = allEntries.filter((entry) => {
+      const ev = evaluateClientAccess(entry.id, false, now);
+      const effState = ev.state === 'unlocked' ? 'available' : ev.state;
+      if (uiFilter !== 'all' && effState !== uiFilter) return false;
+      if (qNorm && !`${entry.label} ${entry.target} ${entry.kind}`.toLowerCase().includes(qNorm)) return false;
+      return true;
+    });
+
     container.innerHTML = `
-      <div class="panel-head-row">
-        <div>
-          <h3>Central de Liberação, Em Desenvolvimento &amp; Cronômetros</h3>
-          <p class="panel-note">Defina quais módulos ou IAs ficam em desenvolvimento só para você ou com contagem regressiva pública até a liberação automática com animação.</p>
+      <div class="nrs-shell">
+        <header class="nrs-header">
+          <div>
+            <h2 class="nrs-title">Cronograma de Lançamentos</h2>
+            <p class="nrs-subtitle">Controle o que já está aberto para todos, o que segue em desenvolvimento exclusivo para você ou defina uma data exata com liberação automática.</p>
+          </div>
+          <div class="nrs-summary">
+            <span>${counts.available} liberados</span>
+            <span aria-hidden="true">·</span>
+            <span>${counts.in_dev} em dev</span>
+            <span aria-hidden="true">·</span>
+            <span>${counts.countdown} agendados</span>
+          </div>
+        </header>
+
+        <div class="nrs-toolbar">
+          <div class="nrs-filter-group" role="tablist" aria-label="Filtrar por status">
+            <button class="nrs-tab ${uiFilter === 'all' ? 'active' : ''}" type="button" data-nrs-filter="all">Todos (${allEntries.length})</button>
+            <button class="nrs-tab ${uiFilter === 'available' ? 'active' : ''}" type="button" data-nrs-filter="available">Disponíveis (${counts.available})</button>
+            <button class="nrs-tab ${uiFilter === 'in_dev' ? 'active' : ''}" type="button" data-nrs-filter="in_dev">Em desenvolvimento (${counts.in_dev})</button>
+            <button class="nrs-tab ${uiFilter === 'countdown' ? 'active' : ''}" type="button" data-nrs-filter="countdown">Agendados (${counts.countdown})</button>
+          </div>
+          <div class="nrs-search-wrap">
+            <input class="nrs-input" id="nrsSearchInput" type="search" value="${esc(uiQuery)}" placeholder="Buscar módulo ou IA…" aria-label="Buscar módulo ou IA">
+            <button class="nrs-btn-ghost" id="schedRefreshBtn" type="button">Atualizar</button>
+          </div>
         </div>
-        <button class="secondary-btn btn-xs" id="schedRefreshBtn" type="button">↻ Atualizar Agenda</button>
-      </div>
-      <div class="rules-list-stack" style="margin-top:12px;">
-        ${entries.map((entry) => {
-          const cur = scheduleState.items?.[entry.id] || { state: 'available', releaseAt: null, note: '' };
-          const ev = evaluateClientAccess(entry.id, false, now);
-          const badgeHtml = ev.state === 'in_dev'
-            ? '<span class="schedule-dev-pill">🔒 Em Dev (Só Criador)</span>'
-            : (ev.state === 'countdown'
-              ? `<span class="schedule-timer-pill" data-schedule-clock="${esc(entry.id)}">${formatCountdown(ev.remainingMs)}</span>`
-              : '<span class="badge-chip tone-ok">✔ Liberado a Todos</span>');
-          return `
-            <article class="rule-card-item" data-sched-row="${esc(entry.id)}">
-              <div class="panel-head-row">
-                <div>
-                  <strong>${esc(entry.label)}</strong>
-                  <small class="tone-muted" style="margin-left:6px">(${esc(entry.kind === 'ai' ? 'Modelo de IA' : 'Módulo NEXUS')})</small>
-                </div>
-                ${badgeHtml}
-              </div>
-              <div class="form-grid" style="margin-top:8px;">
-                <label>Visibilidade
-                  <select class="sched-state-sel">
-                    <option value="available" ${cur.state === 'available' ? 'selected' : ''}>Disponível para todos</option>
-                    <option value="in_dev" ${cur.state === 'in_dev' ? 'selected' : ''}>Em Desenvolvimento (Só Criador)</option>
-                    <option value="countdown" ${cur.state === 'countdown' ? 'selected' : ''}>Agendado com Cronômetro</option>
-                  </select>
-                </label>
-                <label>Liberar em (Data/Hora)
-                  <input class="sched-date-input" type="datetime-local" value="${esc(toDatetimeLocalValue(cur.releaseAt))}">
-                </label>
-              </div>
-              <div class="inline-btns" style="margin-top:8px;flex-wrap:wrap;">
-                <button class="chip-btn" type="button" data-sched-quick="0.0028" title="Cronômetro de 10 segundos para testar a animação">+10s Teste</button>
-                <button class="chip-btn" type="button" data-sched-quick="0.0417">+1 hora</button>
-                <button class="chip-btn" type="button" data-sched-quick="1">+1 dia</button>
-                <button class="chip-btn" type="button" data-sched-quick="7">+7 dias</button>
-              </div>
-              <div class="form-grid" style="margin-top:8px;align-items:end;">
-                <label>Mensagem para usuários enquanto bloqueado
-                  <input class="sched-note-input" type="text" maxlength="160" value="${esc(cur.note || '')}" placeholder="Ex: Liberando no grande update de sexta!">
-                </label>
-                <button class="primary-btn btn-xs sched-save-btn" type="button" style="min-height:44px">💾 Salvar Regra</button>
-              </div>
-            </article>
-          `;
-        }).join('')}
+
+        <div class="nrs-list">
+          ${filtered.length === 0
+            ? `<div class="nrs-empty">Nenhum recurso encontrado neste filtro.</div>`
+            : filtered.map((entry) => {
+                const cur = scheduleState.items?.[entry.id] || { state: 'available', releaseAt: null, note: '' };
+                const ev = evaluateClientAccess(entry.id, false, now);
+                const statusHtml = ev.state === 'in_dev'
+                  ? `<span class="nrs-status-text dev">Em desenvolvimento · Só Criador</span>`
+                  : (ev.state === 'countdown'
+                    ? `<span class="nrs-status-text sched" data-schedule-clock="${esc(entry.id)}">Libera em ${formatCountdown(ev.remainingMs)}</span>`
+                    : `<span class="nrs-status-text ok">Disponível para todos</span>`);
+                return `
+                  <article class="nrs-row" data-sched-row="${esc(entry.id)}">
+                    <div class="nrs-row-top">
+                      <div>
+                        <div class="nrs-row-title">${esc(entry.label)}</div>
+                        <div class="nrs-row-meta">${esc(entry.kind === 'ai' ? 'Modelo de IA' : 'Módulo do sistema')} · ${esc(entry.target)}</div>
+                      </div>
+                      ${statusHtml}
+                    </div>
+                    <div class="nrs-controls">
+                      <div class="nrs-field">
+                        <label>Visibilidade</label>
+                        <select class="nrs-select sched-state-sel">
+                          <option value="available" ${cur.state === 'available' ? 'selected' : ''}>Disponível para todos</option>
+                          <option value="in_dev" ${cur.state === 'in_dev' ? 'selected' : ''}>Em desenvolvimento (só eu)</option>
+                          <option value="countdown" ${cur.state === 'countdown' ? 'selected' : ''}>Agendar data e hora</option>
+                        </select>
+                      </div>
+                      <div class="nrs-field">
+                        <label>Data de liberação</label>
+                        <input class="nrs-input mono sched-date-input" type="datetime-local" value="${esc(toDatetimeLocalValue(cur.releaseAt))}">
+                      </div>
+                      <div class="nrs-field">
+                        <label>Nota pública opcional</label>
+                        <input class="nrs-input sched-note-input" type="text" maxlength="160" value="${esc(cur.note || '')}" placeholder="Ex.: Em testes finais">
+                      </div>
+                      <div class="nrs-save-wrap">
+                        <button class="nrs-btn-primary sched-save-btn" type="button">Salvar</button>
+                      </div>
+                    </div>
+                    <div class="nrs-quick-row">
+                      <button class="nrs-quick-btn" type="button" data-sched-dev="1">Só Criador agora</button>
+                      <button class="nrs-quick-btn" type="button" data-sched-quick="0.0417">+1 hora</button>
+                      <button class="nrs-quick-btn" type="button" data-sched-quick="1">+1 dia</button>
+                      <button class="nrs-quick-btn" type="button" data-sched-quick="7">+7 dias</button>
+                      <button class="nrs-quick-btn" type="button" data-sched-quick="0.0028">Teste 10s</button>
+                    </div>
+                  </article>
+                `;
+              }).join('')}
+        </div>
       </div>
     `;
 
     ensureTicker();
-    const apiFetchFn = ctx.apiFetch;
-    const toastFn = ctx.showToast || (() => {});
+    const apiFetchFn = mountCtx.apiFetch;
+    const toastFn = mountCtx.showToast || (() => {});
 
     container.querySelector('#schedRefreshBtn')?.addEventListener('click', () => {
-      fetchSchedule(apiFetchFn, { isCreator }).then(() => toastFn('Agenda atualizada.'));
+      fetchSchedule(apiFetchFn, { isCreator }).then(() => toastFn('Agenda sincronizada com o servidor.'));
     });
+
+    container.querySelectorAll('[data-nrs-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        uiFilter = btn.getAttribute('data-nrs-filter') || 'all';
+        mountEditor(container, mountCtx);
+      });
+    });
+
+    const searchInput = container.querySelector('#nrsSearchInput');
+    if (searchInput) {
+      searchInput.addEventListener('input', (ev) => {
+        uiQuery = ev.target.value;
+        const pos = ev.target.selectionStart;
+        mountEditor(container, mountCtx);
+        const refocused = container.querySelector('#nrsSearchInput');
+        if (refocused) {
+          refocused.focus();
+          try { refocused.setSelectionRange(pos, pos); } catch {}
+        }
+      });
+    }
 
     container.querySelectorAll('[data-sched-row]').forEach((row) => {
       const id = row.getAttribute('data-sched-row');
@@ -344,6 +672,10 @@
       const dateInput = row.querySelector('.sched-date-input');
       const noteInput = row.querySelector('.sched-note-input');
       const saveBtn = row.querySelector('.sched-save-btn');
+
+      row.querySelector('[data-sched-dev]')?.addEventListener('click', () => {
+        stateSel.value = 'in_dev';
+      });
 
       row.querySelectorAll('[data-sched-quick]').forEach((qBtn) => {
         qBtn.onclick = () => {
@@ -358,10 +690,11 @@
         const chosenState = stateSel.value;
         const parsedTs = chosenState === 'countdown' ? Date.parse(dateInput.value) : null;
         if (chosenState === 'countdown' && (!Number.isFinite(parsedTs) || parsedTs <= Date.now() + 1000)) {
-          toastFn('Escolha uma data/hora futura para o cronômetro.');
+          toastFn('Escolha uma data e hora futuras para agendar.');
           return;
         }
         saveBtn.disabled = true;
+        saveBtn.textContent = 'Salvando…';
         try {
           await saveScheduleUpdates([{
             id,
@@ -369,13 +702,13 @@
             releaseAt: parsedTs,
             note: noteInput.value.trim(),
           }], apiFetchFn);
-          toastFn('Cronograma salvo! A visibilidade dos usuários já foi atualizada.');
-          ctx.onScheduleChanged?.();
-          mountEditor(container, ctx);
+          toastFn('Regra salva e aplicada em todo o app.');
+          mountCtx.onScheduleChanged?.();
+          rerenderMounted();
         } catch (err) {
           toastFn(err.message || 'Erro ao salvar cronograma.');
-        } finally {
           saveBtn.disabled = false;
+          saveBtn.textContent = 'Salvar';
         }
       };
     });

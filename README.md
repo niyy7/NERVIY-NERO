@@ -7,6 +7,16 @@
 
 ---
 
+## Baixar APK Seguro (GitHub Releases)
+
+> **Link público seguro oficial:** [`https://github.com/niyy7/NERVIY-NERO/releases/latest`](https://github.com/niyy7/NERVIY-NERO/releases/latest)
+
+- **Integridade verificada:** cada Release publica o `nerviy-nero-latest.apk`, o arquivo de checksum `nerviy-nero-latest.apk.sha256` e o add-on `nexus_blender_bridge.py`.
+- **Proteção contra links de preview:** URLs temporárias de desenvolvimento (`ais-dev` / `ais-pre` / `*.run.app`) são **automaticamente bloqueadas** no servidor, no app e no workflow do GitHub Actions — nunca publique ou compartilhe esses links.
+- **Como gerar a primeira Release:** acesse [`Build Android APK & Publish Release`](https://github.com/niyy7/NERVIY-NERO/actions/workflows/build-android-apk.yml) no GitHub Actions e clique em **Run workflow** (ou faça push na branch `main`). Em cerca de 2–4 minutos a Release `latest` fica pronta para download.
+
+---
+
 ## Diretrizes de Segurança & GitHub (`niyy7`)
 
 - **Modo Visitante Seguro**: Visitantes iniciam sem credenciais embutidas ou acesso a funções do Criador.

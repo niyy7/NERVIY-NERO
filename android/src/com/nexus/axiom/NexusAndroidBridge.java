@@ -42,7 +42,7 @@ public class NexusAndroidBridge {
 
     @JavascriptInterface
     public String getAppVersion() {
-        return "1.0.9";
+        return "2.0.0";
     }
 
     @JavascriptInterface
@@ -730,54 +730,75 @@ public class NexusAndroidBridge {
 
     @JavascriptInterface
     public String probeLocalBlenderPortsJson() {
+        final int[] ports = new int[] { 8765, 8766, 9876, 5300 };
+        final JSONObject[] items = new JSONObject[ports.length];
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(ports.length);
+        final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(ports.length);
+        for (int idx = 0; idx < ports.length; idx++) {
+            final int i = idx;
+            final int port = ports[idx];
+            pool.execute(new Runnable() {
+                @Override
+                public void run() {
+                    JSONObject item = new JSONObject();
+                    java.net.HttpURLConnection conn = null;
+                    try {
+                        item.put("port", port);
+                        item.put("url", "http://127.0.0.1:" + port);
+                        java.net.URL url = new java.net.URL("http://127.0.0.1:" + port + "/health");
+                        conn = (java.net.HttpURLConnection) url.openConnection();
+                        conn.setRequestMethod("GET");
+                        conn.setConnectTimeout(550);
+                        conn.setReadTimeout(650);
+                        int code = conn.getResponseCode();
+                        item.put("statusCode", code);
+                        item.put("ok", code >= 200 && code < 500);
+                        java.io.InputStream is = (code >= 200 && code < 400) ? conn.getInputStream() : conn.getErrorStream();
+                        if (is != null) {
+                            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                            byte[] buf = new byte[1024];
+                            int n;
+                            int total = 0;
+                            while ((n = is.read(buf)) != -1 && total < 4096) {
+                                bos.write(buf, 0, n);
+                                total += n;
+                            }
+                            is.close();
+                            String bodyStr = new String(bos.toByteArray(), java.nio.charset.StandardCharsets.UTF_8).trim();
+                            if (bodyStr.startsWith("{")) {
+                                JSONObject parsed = new JSONObject(bodyStr);
+                                item.put("bridge", parsed.optString("bridge", ""));
+                                item.put("blenderVersion", parsed.optString("blenderVersion", ""));
+                                item.put("supportsBatch", parsed.optBoolean("supportsBatch", false));
+                                item.put("requiresToken", parsed.optBoolean("requiresToken", false));
+                                item.put("authorized", parsed.optBoolean("authorized", false));
+                            }
+                        }
+                    } catch (Exception e) {
+                        try {
+                            item.put("ok", false);
+                            item.put("statusCode", 0);
+                            item.put("error", e.getMessage() != null ? e.getMessage() : "Offline");
+                        } catch (Exception ignored) {}
+                    } finally {
+                        if (conn != null) {
+                            try { conn.disconnect(); } catch (Exception ignored) {}
+                        }
+                        items[i] = item;
+                        latch.countDown();
+                    }
+                }
+            });
+        }
+        try {
+            latch.await(1500, java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ignored) {
+        } finally {
+            pool.shutdownNow();
+        }
         JSONArray results = new JSONArray();
-        int[] ports = new int[] { 8765, 8766, 9876, 5300 };
-        for (int port : ports) {
-            JSONObject item = new JSONObject();
-            java.net.HttpURLConnection conn = null;
-            try {
-                item.put("port", port);
-                item.put("url", "http://127.0.0.1:" + port);
-                java.net.URL url = new java.net.URL("http://127.0.0.1:" + port + "/health");
-                conn = (java.net.HttpURLConnection) url.openConnection();
-                conn.setRequestMethod("GET");
-                conn.setConnectTimeout(900);
-                conn.setReadTimeout(900);
-                int code = conn.getResponseCode();
-                item.put("statusCode", code);
-                item.put("ok", code >= 200 && code < 500);
-                java.io.InputStream is = (code >= 200 && code < 400) ? conn.getInputStream() : conn.getErrorStream();
-                if (is != null) {
-                    java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
-                    byte[] buf = new byte[1024];
-                    int n;
-                    int total = 0;
-                    while ((n = is.read(buf)) != -1 && total < 4096) {
-                        bos.write(buf, 0, n);
-                        total += n;
-                    }
-                    is.close();
-                    String bodyStr = new String(bos.toByteArray(), java.nio.charset.StandardCharsets.UTF_8).trim();
-                    if (bodyStr.startsWith("{")) {
-                        JSONObject parsed = new JSONObject(bodyStr);
-                        item.put("bridge", parsed.optString("bridge", ""));
-                        item.put("blenderVersion", parsed.optString("blenderVersion", ""));
-                        item.put("requiresToken", parsed.optBoolean("requiresToken", false));
-                        item.put("authorized", parsed.optBoolean("authorized", false));
-                    }
-                }
-            } catch (Exception e) {
-                try {
-                    item.put("ok", false);
-                    item.put("statusCode", 0);
-                    item.put("error", e.getMessage() != null ? e.getMessage() : "Offline");
-                } catch (Exception ignored) {}
-            } finally {
-                if (conn != null) {
-                    try { conn.disconnect(); } catch (Exception ignored) {}
-                }
-            }
-            results.put(item);
+        for (int i = 0; i < ports.length; i++) {
+            if (items[i] != null) results.put(items[i]);
         }
         return results.toString();
     }
@@ -825,6 +846,12 @@ public class NexusAndroidBridge {
     public void blenderSendCommandAsync(String requestId, String commandJson) {
         NexusBlenderConnector c = activity.getBlenderConnector();
         if (c != null) c.sendCommandAsync(requestId, commandJson);
+    }
+
+    @JavascriptInterface
+    public void blenderSendBatchAsync(String requestId, String batchJson) {
+        NexusBlenderConnector c = activity.getBlenderConnector();
+        if (c != null) c.sendBatchAsync(requestId, batchJson);
     }
 
     @JavascriptInterface

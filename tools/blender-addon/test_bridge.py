@@ -13,11 +13,16 @@ sys.path.insert(0, os.path.dirname(__file__))
 import nexus_blender_bridge as bridge  # noqa: E402
 
 
+class FakeChildrenCollection(dict):
+    def link(self, col):
+        self[col.name] = col
+
+
 class FakeCollection:
     def __init__(self, name):
         self.name = name
         self.objects = []
-        self.children = {}
+        self.children = FakeChildrenCollection()
 
 
 class FakePolygon:
@@ -317,6 +322,72 @@ class BlenderBridgeTests(unittest.TestCase):
         for p in (blend_path, glb_path):
             if os.path.exists(p):
                 os.remove(p)
+
+    def test_batch_pipeline_http_and_tcp_with_security_gate(self):
+        # 1. Batch with destructive command without confirmation must abort cleanly (409) before mutating scene
+        s_block, d_block = self._req(
+            "/batch",
+            method="POST",
+            body={
+                "commands": [
+                    {"action": "create_mesh", "target": "ShouldNotExist", "params": {"shape": "cube"}},
+                    {"action": "delete_object", "target": "ShouldNotExist"},
+                ]
+            },
+        )
+        self.assertEqual(s_block, 409)
+        self.assertTrue(d_block["requiresConfirmation"])
+        self.assertIsNone(self.fake_bpy.data.objects.get("ShouldNotExist"))
+
+        # 2. Batch with forbidden action must block (403) before mutating scene
+        s_forb, _ = self._req(
+            "/batch",
+            method="POST",
+            body={
+                "commands": [
+                    {"action": "create_mesh", "target": "BlockedObj", "params": {"shape": "cube"}},
+                    {"action": "run_custom_python_script", "code": "print(1)"},
+                ]
+            },
+        )
+        self.assertEqual(s_forb, 403)
+        self.assertIsNone(self.fake_bpy.data.objects.get("BlockedObj"))
+
+        # 3. Optimized single-roundtrip HTTP /batch build + sceneSnapshot
+        s_ok, d_ok = self._req(
+            "/batch",
+            method="POST",
+            body={
+                "inspectAfter": True,
+                "commands": [
+                    {"action": "organize_collection", "target": "BatchSword"},
+                    {"action": "create_mesh", "target": "BatchBlade", "params": {"shape": "cube", "location": [0, 0, 1.0]}},
+                    {"action": "add_modifier", "target": "BatchBlade", "params": {"type": "BEVEL", "segments": 3}},
+                    {"action": "set_material", "target": "BatchMat", "params": {"objectName": "BatchBlade", "color": "#2ac8ff", "metalness": 0.9}},
+                ],
+            },
+        )
+        self.assertEqual(s_ok, 200)
+        self.assertTrue(d_ok["ok"])
+        self.assertEqual(d_ok["executedCount"], 4)
+        self.assertEqual(d_ok["sceneSnapshot"]["scene"]["objectCount"], 1)
+
+        # 4. TCP JSON-lines batch pipelining
+        tcp_batch = self._tcp_req({
+            "id": "batch_tcp_1",
+            "type": "batch",
+            "token": "test-pair-token-123",
+            "payload": {
+                "inspectAfter": True,
+                "commands": [
+                    {"action": "create_mesh", "target": "TcpBatchCrystal", "params": {"shape": "cone", "location": [1.5, 0, 0]}},
+                    {"action": "set_material", "target": "CrystalMat", "params": {"objectName": "TcpBatchCrystal", "color": "#34d399"}},
+                ],
+            },
+        })
+        self.assertTrue(tcp_batch["ok"])
+        self.assertEqual(tcp_batch["executedCount"], 2)
+        self.assertEqual(tcp_batch["sceneSnapshot"]["scene"]["objectCount"], 2)
 
 
 if __name__ == "__main__":

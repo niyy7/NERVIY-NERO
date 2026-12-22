@@ -1146,6 +1146,7 @@ async function saveServionSnapshot() {
     const bugReportsJson = JSON.stringify(reports).slice(0, 119000);
 
     await idbSet('nerviyServion', {
+      intelligenceAuditVersion: 2,
       intelligencePoints: Math.max(0, Number(profileObj.intelligencePoints || 0)),
       generation: Math.max(0, Number(profileObj.generation || 0)),
       percent: Math.max(0, Math.min(100, Number(profileObj.percent || 0))),
@@ -1170,6 +1171,7 @@ async function saveServionSnapshot() {
     const ref = doc(firebaseDb, 'nerviyServion', 'state');
     const basePayload = {
       updatedByUid: uid,
+      intelligenceAuditVersion: 2,
       intelligencePoints: Math.max(0, Math.min(10000000, Number(profileObj.intelligencePoints || 0))),
       generation: Math.max(0, Math.min(10000, Number(profileObj.generation || 0))),
       percent: Math.max(0, Math.min(100, Number(profileObj.percent || 0))),
@@ -1204,12 +1206,28 @@ async function loadServionSnapshot() {
       if (snap.exists()) cloudSnap = snap.data();
     } catch {}
   }
-  if (cloudSnap && localSnap) {
-    return (Number(cloudSnap.clientUpdatedMs) || 0) >= (Number(localSnap.clientUpdatedMs) || 0)
-      ? cloudSnap
-      : localSnap;
+  const sanitizeSnap = (snap) => {
+    if (!snap || typeof snap !== 'object') return null;
+    if ((Number(snap.intelligenceAuditVersion) || 0) < 2) {
+      return {
+        ...snap,
+        intelligenceAuditVersion: 2,
+        intelligencePoints: 0,
+        generation: 0,
+        percent: 0,
+        profileJson: '',
+      };
+    }
+    return snap;
+  };
+  const cleanCloud = sanitizeSnap(cloudSnap);
+  const cleanLocal = sanitizeSnap(localSnap);
+  if (cleanCloud && cleanLocal) {
+    return (Number(cleanCloud.clientUpdatedMs) || 0) >= (Number(cleanLocal.clientUpdatedMs) || 0)
+      ? cleanCloud
+      : cleanLocal;
   }
-  return cloudSnap || localSnap || null;
+  return cleanCloud || cleanLocal || null;
 }
 
 function scheduleServionAutoSync() {

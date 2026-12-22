@@ -47,13 +47,16 @@ function main() {
 
   // Core HTML/CSS/JS/Manifest
   ['index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'nexus-runtime-config.js'].forEach((f) => copyFile(f));
+  if (fs.existsSync(path.join(ROOT, 'public', 'download.html'))) {
+    copyFile('public/download.html', 'download.html');
+  }
 
   // Inject optional build-time public cloud backend URL into www/nexus-runtime-config.js (never preview URLs or private LAN IPs)
   const rawBuildUrl = String(process.env.NEXUS_PUBLIC_SERVER_URL || process.env.APP_URL || '').trim().replace(/\/+$/, '');
   const isPrivateLanBuildUrl = /^https?:\/\/(?:localhost|127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/i.test(rawBuildUrl);
   const isInvalidBuildUrl = !/^https?:\/\//i.test(rawBuildUrl)
     || isPrivateLanBuildUrl
-    || /ais-(?:dev|pre)-|nexus-axiom\.app|nexus-axiom\.local|appassets\.androidplatform\.net/i.test(rawBuildUrl);
+    || /ais-(?:dev|pre)-|\.run\.app|nexus-axiom\.app|nexus-axiom\.local|appassets\.androidplatform\.net/i.test(rawBuildUrl);
   const safeBuildUrl = isInvalidBuildUrl ? '' : rawBuildUrl;
   fs.writeFileSync(
     path.join(WWW_DIR, 'nexus-runtime-config.js'),

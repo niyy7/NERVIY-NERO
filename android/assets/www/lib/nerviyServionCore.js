@@ -61,6 +61,8 @@ function scrubText(raw, maxLen = 1200) {
     .slice(0, maxLen);
 }
 
+const INTELLIGENCE_AUDIT_VERSION = 2;
+
 function createZeroedProfile() {
   const skills = {};
   for (const key of SKILL_KEYS) {
@@ -74,6 +76,7 @@ function createZeroedProfile() {
     };
   }
   return {
+    intelligenceAuditVersion: INTELLIGENCE_AUDIT_VERSION,
     intelligencePoints: 0,
     previousPoints: 0,
     generation: 0,
@@ -91,11 +94,75 @@ function createZeroedProfile() {
   };
 }
 
+function createDefaultNeuralModel() {
+  const synapticWeights = {};
+  for (const key of SKILL_KEYS) {
+    synapticWeights[key] = 1.0;
+  }
+  return {
+    modelId: 'nerviy-core-v2',
+    engineLabel: 'NERVIY Neural Core (Próprio)',
+    epoch: 0,
+    accuracyPct: 54.0,
+    loss: 0.68,
+    samplesTrained: 0,
+    vocabularyCount: 64,
+    synapticWeights,
+    domainConfidence: {
+      security: 0.58,
+      api_error: 0.56,
+      interface: 0.55,
+      voice_sync: 0.52,
+      blender_3d: 0.54,
+      roblox_luau: 0.54,
+      general: 0.60,
+    },
+    learnedPatterns: [],
+    trainingHistory: [{ epoch: 0, accuracy: 54.0, loss: 0.68, ts: 0, label: 'Base NERVIY' }],
+  };
+}
+
+function normalizeNeuralModel(raw) {
+  const base = createDefaultNeuralModel();
+  if (!raw || typeof raw !== 'object') return base;
+  const synapticWeights = { ...base.synapticWeights };
+  for (const key of SKILL_KEYS) {
+    const val = Number(raw.synapticWeights?.[key]);
+    if (Number.isFinite(val)) {
+      synapticWeights[key] = Number(Math.max(0.5, Math.min(8.0, val)).toFixed(3));
+    }
+  }
+  const domainConfidence = { ...base.domainConfidence };
+  for (const dom of Object.keys(domainConfidence)) {
+    const val = Number(raw.domainConfidence?.[dom]);
+    if (Number.isFinite(val)) {
+      domainConfidence[dom] = Number(Math.max(0.1, Math.min(0.995, val)).toFixed(3));
+    }
+  }
+  return {
+    modelId: 'nerviy-core-v2',
+    engineLabel: 'NERVIY Neural Core (Próprio)',
+    epoch: Math.max(0, Math.floor(Number(raw.epoch) || 0)),
+    accuracyPct: Number(Math.max(10, Math.min(99.6, Number(raw.accuracyPct) || base.accuracyPct)).toFixed(2)),
+    loss: Number(Math.max(0.02, Math.min(1.5, Number(raw.loss) || base.loss)).toFixed(4)),
+    samplesTrained: Math.max(0, Math.floor(Number(raw.samplesTrained) || 0)),
+    vocabularyCount: Math.max(64, Math.floor(Number(raw.vocabularyCount) || base.vocabularyCount)),
+    synapticWeights,
+    domainConfidence,
+    learnedPatterns: Array.isArray(raw.learnedPatterns) ? raw.learnedPatterns.slice(0, 80) : [],
+    trainingHistory: Array.isArray(raw.trainingHistory) && raw.trainingHistory.length > 0
+      ? raw.trainingHistory.slice(-40)
+      : base.trainingHistory,
+  };
+}
+
 function createDefaultStore() {
   return {
     version: 1,
+    intelligenceAuditVersion: INTELLIGENCE_AUDIT_VERSION,
     updatedAt: Date.now(),
     profile: createZeroedProfile(),
+    neuralModel: createDefaultNeuralModel(),
     lessons: [],
     videoSessions: [],
     plans: [],
@@ -124,6 +191,67 @@ function ensureDataDir() {
   } catch {}
 }
 
+function auditAndResetUnverifiedIntelligence(store, opts = {}) {
+  if (!store || typeof store !== 'object') return { resetPerformed: false, store };
+  const force = Boolean(opts.force);
+  const currentVersion = Number(store.intelligenceAuditVersion || store.profile?.intelligenceAuditVersion || 0);
+  if (!force && currentVersion >= INTELLIGENCE_AUDIT_VERSION) {
+    return { resetPerformed: false, store };
+  }
+
+  const prevPaused = Boolean(store.profile?.paused);
+  const prevPoints = Math.max(0, Number(store.profile?.intelligencePoints) || 0);
+  const realLessons = (Array.isArray(store.lessons) ? store.lessons : [])
+    .filter((l) => l && l.verified === true && l.learned === true && (l.source === 'tutorial_video' || l.source === 'tutorial_image'))
+    .slice()
+    .reverse();
+
+  store.profile = createZeroedProfile();
+  store.profile.paused = prevPaused;
+  store.lessons = [];
+
+  for (const lesson of realLessons) {
+    applyVerifiedLesson(store, {
+      source: lesson.source,
+      sourceModel: lesson.sourceModel || 'nerviy-core-v2',
+      title: lesson.title,
+      summary: lesson.summary,
+      extraTip: lesson.extraTip || '',
+      skillGains: lesson.skillGains || {},
+      verified: true,
+      learned: true,
+      durationSec: lesson.durationSec || 0,
+      rewindCount: lesson.rewindCount || 0,
+    });
+  }
+
+  if (realLessons.length === 0) {
+    store.neuralModel = createDefaultNeuralModel();
+  }
+
+  // Also purge stale pre-v2 QA false positives and occurrence-loop bloat
+  if (store.bugAgent && Array.isArray(store.bugAgent.reports)) {
+    const staleFpRe = /^(?:voice_sync:no_speech_api|profile_visibility:missing_profile_entry|interface:undersized_touch_targets|api_http:40[13]:|api_http:429:)/;
+    store.bugAgent.reports = store.bugAgent.reports.filter((r) => {
+      if (!r || staleFpRe.test(String(r.fingerprint || ''))) return false;
+      if (r.status === 'resolved' && /^sys_err:/.test(String(r.fingerprint || ''))) return false;
+      return true;
+    }).map((r) => ({
+      ...r,
+      occurrences: Math.min(Math.max(1, Number(r.occurrences) || 1), 12),
+    }));
+  }
+
+  store.intelligenceAuditVersion = INTELLIGENCE_AUDIT_VERSION;
+  store.profile.intelligenceAuditVersion = INTELLIGENCE_AUDIT_VERSION;
+  return {
+    resetPerformed: true,
+    previousPoints: prevPoints,
+    auditedPoints: store.profile.intelligencePoints,
+    store,
+  };
+}
+
 function readStore() {
   try {
     if (!fs.existsSync(SERVION_FILE)) {
@@ -144,12 +272,14 @@ function readStore() {
         };
       }
     }
-    return {
+    const loaded = {
       ...base,
       ...parsed,
+      intelligenceAuditVersion: Number(parsed.intelligenceAuditVersion || parsed.profile?.intelligenceAuditVersion || 0),
       profile: {
         ...base.profile,
         ...(parsed.profile || {}),
+        intelligenceAuditVersion: Number(parsed.profile?.intelligenceAuditVersion || parsed.intelligenceAuditVersion || 0),
         intelligencePoints: Math.max(0, Number(parsed.profile?.intelligencePoints) || 0),
         previousPoints: Math.max(0, Number(parsed.profile?.previousPoints) || 0),
         generation: Math.max(0, Math.floor(Number(parsed.profile?.generation) || 0)),
@@ -159,6 +289,7 @@ function readStore() {
           ? parsed.profile.historyCurve.slice(-60)
           : base.profile.historyCurve,
       },
+      neuralModel: normalizeNeuralModel(parsed.neuralModel),
       lessons: Array.isArray(parsed.lessons) ? parsed.lessons.slice(0, 120) : [],
       videoSessions: Array.isArray(parsed.videoSessions) ? parsed.videoSessions.slice(0, 40) : [],
       plans: Array.isArray(parsed.plans) ? parsed.plans.slice(0, 60) : [],
@@ -175,6 +306,11 @@ function readStore() {
         defaultBranch: 'main',
       },
     };
+    const auditRes = auditAndResetUnverifiedIntelligence(loaded);
+    if (auditRes.resetPerformed) {
+      writeStore(loaded);
+    }
+    return loaded;
   } catch {
     return createDefaultStore();
   }
@@ -285,7 +421,7 @@ function applyVerifiedLesson(store, input) {
     title,
     summary,
     extraTip,
-    sourceModel: scrubText(String(input.sourceModel || 'gemini-helium'), 64),
+    sourceModel: scrubText(String(input.sourceModel || 'nerviy-core-v2'), 64),
     skillGains: gains,
     pointsAdded,
     verified: true,
@@ -323,7 +459,11 @@ function upsertBugReport(store, rawBug) {
 
   if (existing) {
     existing.lastSeenAt = Date.now();
-    existing.occurrences = (existing.occurrences || 1) + 1;
+    if (rawBug?.fromSweep && Number.isFinite(Number(rawBug?.occurrences))) {
+      existing.occurrences = Math.max(existing.occurrences || 1, Math.min(50, Number(rawBug.occurrences)));
+    } else {
+      existing.occurrences = (existing.occurrences || 1) + 1;
+    }
     existing.evidence = evidence || existing.evidence;
     if (existing.status === 'resolved' && rawBug?.status !== 'resolved') {
       existing.status = 'persisting';
@@ -348,7 +488,7 @@ function upsertBugReport(store, rawBug) {
     description,
     evidence,
     status: rawBug?.status === 'resolved' ? 'resolved' : 'open',
-    occurrences: 1,
+    occurrences: Math.max(1, Math.min(50, Number(rawBug?.occurrences) || 1)),
     retestCount: 0,
     fixPrompt,
     createdAt: Date.now(),
@@ -365,8 +505,10 @@ function upsertBugReport(store, rawBug) {
 function getPublicOverview(store, { isCreator = false } = {}) {
   return {
     ok: true,
+    intelligenceAuditVersion: Number(store.intelligenceAuditVersion || INTELLIGENCE_AUDIT_VERSION),
     updatedAt: store.updatedAt,
     profile: store.profile,
+    neuralModel: store.neuralModel || createDefaultNeuralModel(),
     recentLessons: store.lessons.slice(0, 24),
     recentVideoSessions: store.videoSessions.slice(0, 12),
     plans: isCreator ? store.plans.slice(0, 20) : [],
@@ -385,14 +527,74 @@ function getPublicOverview(store, { isCreator = false } = {}) {
   };
 }
 
+function hashBucketKey(input) {
+  let h = 2166136261;
+  const s = String(input || '');
+  for (let i = 0; i < s.length; i += 1) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36);
+}
+
+function bucketSystemErrorLogs(errorLogs) {
+  if (!Array.isArray(errorLogs) || errorLogs.length === 0) return [];
+  const buckets = new Map();
+  for (const entry of errorLogs) {
+    const msg = scrubText(String(entry?.message || entry?.error || entry?.msg || entry || ''), 360);
+    if (!msg) continue;
+    const mod = scrubText(String(entry?.module || entry?.source || entry?.area || 'Sistema'), 48) || 'Sistema';
+    const catRaw = scrubText(String(entry?.category || 'runtime'), 24) || 'runtime';
+    const hint = scrubText(String(entry?.hint || ''), 160);
+    const rawKey = `${catRaw}|${mod}|${msg.toLowerCase()}|${hint.toLowerCase().slice(0, 64)}`;
+    const hash = hashBucketKey(rawKey);
+    const cur = buckets.get(hash) || {
+      hash,
+      fingerprint: `sys_err:${hash}`,
+      msg,
+      module: mod,
+      category: catRaw,
+      hint,
+      count: 0,
+    };
+    cur.count += 1;
+    buckets.set(hash, cur);
+  }
+  return Array.from(buckets.values());
+}
+
+function extractInteractionMetrics(interaction, startedAtMs, modelUsed) {
+  const latencyMs = Math.max(1, Math.round(Date.now() - (Number(startedAtMs) || Date.now())));
+  const usage = interaction?.usage || {};
+  const inputTokens = Math.max(0, Number(usage.total_input_tokens ?? usage.input_tokens ?? 0));
+  const outputTokens = Math.max(0, Number(usage.total_output_tokens ?? usage.output_tokens ?? 0));
+  const thoughtTokens = Math.max(0, Number(usage.total_thought_tokens ?? usage.thought_tokens ?? 0));
+  const totalTokens = Math.max(
+    inputTokens + outputTokens + thoughtTokens,
+    Number(usage.total_tokens ?? 0),
+  );
+  return {
+    model: String(modelUsed || 'nerviy-core-v2'),
+    latencyMs,
+    totalTokens,
+    inputTokens,
+    outputTokens,
+    thoughtTokens,
+  };
+}
+
 module.exports = {
+  INTELLIGENCE_AUDIT_VERSION,
   CREATOR_GITHUB_GUARD_NOTE,
   SKILL_KEYS,
   SKILL_META,
   MILESTONES,
   scrubText,
   createZeroedProfile,
+  createDefaultNeuralModel,
+  normalizeNeuralModel,
   createDefaultStore,
+  auditAndResetUnverifiedIntelligence,
   readStore,
   writeStore,
   recomputeMilestones,
@@ -400,4 +602,6 @@ module.exports = {
   applyVerifiedLesson,
   upsertBugReport,
   getPublicOverview,
+  bucketSystemErrorLogs,
+  extractInteractionMetrics,
 };

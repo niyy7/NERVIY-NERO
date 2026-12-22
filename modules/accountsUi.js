@@ -668,6 +668,9 @@
               <p id="authError" class="tone-err" role="alert"></p>
               <button class="primary-btn full-btn" type="submit">Desbloquear Servidor</button>
             </form>
+            <div style="margin-top:14px;display:flex;justify-content:center;">
+              <a class="secondary-btn full-btn" id="authAccessDownloadApkBtn" href="/download/nexus" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;border-color:rgba(56,189,248,0.45);color:#e0f2fe;font-weight:600;white-space:nowrap;">↓ Baixar APK Android</a>
+            </div>
           </section>
         `;
         container.querySelector('#authAccessForm').onsubmit = async (e) => {
@@ -813,6 +816,10 @@
             <button class="secondary-btn full-btn" id="enterGuestBtn" type="button">Entrar como Convidado (Acesso Limitado)</button>
             <p class="auth-guest-note">Sem login, você pode explorar Central, Chat básico, Sistema Solar 3D, Google Maps e Terra ao Vivo.</p>
           `}
+          <div style="margin-top:14px;padding-top:14px;border-top:1px solid rgba(148,163,184,0.16);display:flex;flex-direction:column;gap:8px;align-items:stretch;">
+            <a class="secondary-btn full-btn" id="authDownloadApkBtn" href="/download/nexus" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border-color:rgba(56,189,248,0.52);background:rgba(56,189,248,0.08);color:#e0f2fe;font-weight:600;white-space:nowrap;">↓ Baixar APK Android (Link Seguro)</a>
+            <small style="text-align:center;color:#94a3b8;font-size:11.5px;">Distribuição oficial via GitHub Releases · sem links de preview privados.</small>
+          </div>
           ${window.NexusRuntime?.isInstalledAppMode?.() ? `
             <div style="margin-top:10px;display:flex;justify-content:center;">
               <button class="secondary-btn btn-xs" id="authInstallHubBtn" type="button">📶 Central do App / Wi-Fi Local</button>
@@ -3177,11 +3184,16 @@
 
         const apkMeta = container.__apkMeta || null;
         const quotaMeta = container.__quotaMeta || null;
-        const apkVer = apkMeta?.versionName || '1.0.9';
-        const apkBuild = apkMeta?.versionCode || 109;
-        const apkSize = apkMeta?.sizeLabel || 'Carregando…';
-        const apkSha = apkMeta?.sha256 ? `${apkMeta.sha256.slice(0, 16)}…${apkMeta.sha256.slice(-8)}` : 'Calculando SHA-256…';
-        const apkHref = apkMeta?.downloadUrl || '/downloads/nexus-axiom-beta.apk?v=109';
+        const apkVer = apkMeta?.versionName || '2.0.0';
+        const apkBuild = apkMeta?.versionCode || 200;
+        const apkSize = apkMeta?.sizeLabel || 'GitHub Releases Auto';
+        const apkSha = apkMeta?.sha256 ? `${apkMeta.sha256.slice(0, 16)}…${apkMeta.sha256.slice(-8)}` : 'Gerado no build do GitHub Actions';
+        const hasLocalApk = Boolean(apkMeta?.exists && !apkMeta?.apkBinaryStale && !apkMeta?.bundleStale && apkMeta?.downloadUrl);
+        const downloadPageHref = '/download/nexus';
+        const releasesHref = apkMeta?.latestReleaseUrl || apkMeta?.releasesPageUrl || 'https://github.com/niyy7/NERVIY-NERO/releases';
+        const actionsHref = apkMeta?.githubActionsUrl || 'https://github.com/niyy7/NERVIY-NERO/actions/workflows/build-android-apk.yml';
+        const apkWhen = apkMeta?.builtAtLabel
+          || (apkMeta?.builtAt ? new Date(apkMeta.builtAt).toLocaleString('pt-BR') : (apkMeta?.updatedAt ? new Date(apkMeta.updatedAt).toLocaleString('pt-BR') : 'Automático via GitHub Actions Releases'));
 
         const qUsed = quotaMeta?.usedLabel || '0 KB';
         const qCap = quotaMeta?.capLabel || '28.00 GB';
@@ -3194,12 +3206,14 @@
             <div class="beta-view-toolbar">
               <div>
                 <p class="eyebrow">CENTRAL DE CONTROLE DE APK · PACOTE AUTÔNOMO</p>
-                <h3>NEXUS AXIOM Android (v${esc(apkVer)} · Build ${esc(String(apkBuild))})</h3>
-                <p class="panel-note">Aplicativo Android 100% independente com servidor Wi-Fi embarcado no celular, motor local e limite máximo de 28 GB por arquivo/app/ativos 3D.</p>
+                <h3>NERVIY-NERO Android (v${esc(apkVer)} · Build ${esc(String(apkBuild))})</h3>
+                <p class="panel-note">Aplicativo Android 100% independente com servidor Wi-Fi embarcado no celular, Blender 5.3.0 Bridge otimizada e build automático via GitHub Actions Releases.</p>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
                 <button class="secondary-btn btn-sm" id="btnRefreshApkMeta" type="button" style="min-height:44px;">↻ Atualizar Status</button>
-                ${apkMeta?.canRebuild !== false ? `<button class="primary-btn btn-sm" id="btnRebuildApkNow" type="button" style="min-height:44px;">🔄 Recompilar APK Agora</button>` : ''}
+                ${apkMeta?.canRebuildLocal === true
+                  ? `<button class="primary-btn btn-sm" id="btnRebuildApkNow" type="button" style="min-height:44px;">🔄 Recompilar APK Agora</button>`
+                  : `<a class="primary-btn btn-sm" href="${esc(actionsHref)}" target="_blank" rel="noopener noreferrer" style="min-height:44px;text-decoration:none;display:inline-flex;align-items:center;gap:6px;">⚙ Gerar APK no GitHub Actions ↗</a>`}
               </div>
             </div>
 
@@ -3210,23 +3224,31 @@
                   ${renderBrandMarkHtml()}
                 </div>
                 <div class="apk-info-col">
-                  <h4>nexus-axiom-beta.apk</h4>
-                  <p class="tabular-nums">Versão <strong>${esc(apkVer)}</strong> (Build ${esc(String(apkBuild))}) · Tamanho <strong>${esc(apkSize)}</strong> · Gerado: ${esc(apkWhen)}</p>
+                  <h4>nerviy-nero-latest.apk</h4>
+                  <p class="tabular-nums">Versão <strong>${esc(apkVer)}</strong> (Build ${esc(String(apkBuild))}) · Status <strong>${esc(apkSize)}</strong> · Build: ${esc(apkWhen)}</p>
                   <div style="margin:8px 0;padding:8px 10px;border-radius:8px;background:rgba(2,6,23,0.75);border:1px solid rgba(56,189,248,0.22);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
                     <code class="tabular-nums" style="font-size:11px;color:#7dd3fc;">SHA-256: ${esc(apkSha)}</code>
                     ${apkMeta?.sha256 ? `<button class="secondary-btn btn-xs" id="btnCopyApkSha" type="button">Copiar SHA</button>` : ''}
                   </div>
                   <div class="apk-meta-tags">
-                    <span>Blender 5.3.0 Bridge</span>
+                    <span>Blender 5.3.0 Batch Bridge</span>
                     <span>Wi-Fi Server Auto</span>
                     <span>Limite Arquivos 28 GB</span>
-                    <span>Display 120Hz/165Hz</span>
+                    <span>GitHub Releases Auto</span>
                   </div>
                   <div style="margin-top:14px;display:flex;flex-wrap:wrap;gap:8px;">
-                    <a class="primary-btn btn-sm" href="${esc(apkHref)}" download="nexus-axiom-beta.apk" style="min-height:44px;position:relative;z-index:99;pointer-events:auto;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px;">
-                      ⬇ Baixar APK Mais Recente (${esc(apkSize)})
+                    ${hasLocalApk ? `
+                      <a class="primary-btn btn-sm" id="btnDirectLocalApk" href="${esc(apkMeta.downloadUrl)}" download="nerviy-nero-latest.apk" style="min-height:44px;text-decoration:none;display:inline-flex;align-items:center;gap:6px;">
+                        ⬇ Baixar APK v${esc(apkVer)} (${esc(apkSize)})
+                      </a>
+                    ` : ''}
+                    <button class="${hasLocalApk ? 'secondary-btn' : 'primary-btn'} btn-sm" id="btnOpenDownloadTab" type="button" data-dl-href="${esc(downloadPageHref)}" style="min-height:44px;">
+                      ⬇ Abrir Central de Download
+                    </button>
+                    <a class="secondary-btn btn-sm" href="${esc(releasesHref)}" target="_blank" rel="noopener noreferrer" style="min-height:44px;text-decoration:none;display:inline-flex;align-items:center;gap:6px;">
+                      📦 Baixar APK nas Releases ↗
                     </a>
-                    <button class="secondary-btn btn-sm" type="button" onclick="window.NexusOpenInstallModal?.('wifi')" style="min-height:44px;position:relative;z-index:99;pointer-events:auto;cursor:pointer;">
+                    <button class="secondary-btn btn-sm" type="button" onclick="window.NexusOpenInstallModal?.('wifi')" style="min-height:44px;">
                       📶 Configurar Wi-Fi / IAs / Blender
                     </button>
                   </div>
@@ -3740,6 +3762,16 @@
         };
       }
 
+      const openDownloadTabBtn = container.querySelector('#btnOpenDownloadTab');
+      if (openDownloadTabBtn) {
+        openDownloadTabBtn.onclick = () => {
+          const targetHref = openDownloadTabBtn.dataset.dlHref || '/download/nexus';
+          const modalHost = document.getElementById('betaAdminModal');
+          if (modalHost) modalHost.hidden = true;
+          window.location.assign(targetHref);
+        };
+      }
+
       const rebuildApkBtn = container.querySelector('#btnRebuildApkNow');
       if (rebuildApkBtn) {
         rebuildApkBtn.onclick = async () => {
@@ -3752,9 +3784,17 @@
               body: JSON.stringify({}),
             });
             const data = await res.json().catch(() => ({}));
-            if (!res.ok) throw new Error(data.error || 'Falha ao recompilar APK.');
+            if (!res.ok) {
+              if (data.needsGithubActions) {
+                api.toast?.(data.error || 'Use o GitHub Actions Releases para compilar o APK.');
+                await loadLiveApkAndStorageMeta();
+                render();
+                return;
+              }
+              throw new Error(data.error || 'Falha ao recompilar APK.');
+            }
             if (data.apk) container.__apkMeta = data.apk;
-            api.toast?.(`✅ APK v${data.apk?.versionName || '1.0.9'} recompilado e pronto para download!`);
+            api.toast?.(`✅ APK v${data.apk?.versionName || '2.0.0'} recompilado e pronto para download!`);
             render();
           } catch (err) {
             api.toast?.(err.message || 'Erro ao recompilar APK.');

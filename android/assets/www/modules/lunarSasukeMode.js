@@ -350,6 +350,7 @@
     const LunarCore = root.NexusLunarSasukeCore;
     const Physics = root.NexusSpacecraftPhysicsCore;
     const audio = root.NexusSpaceAudio;
+    const returnLabel = String(opts.returnLabel || 'Voltar à Nave');
     const onReturnToShip = typeof opts.onReturnToShip === 'function' ? opts.onReturnToShip : () => {};
     const onExitAll = typeof opts.onExitAll === 'function' ? opts.onExitAll : onReturnToShip;
     const shipConfig = opts.shipConfig || {};
@@ -375,7 +376,7 @@
         </div>
         <div class="ls-top-actions">
           <button type="button" class="sc-top-btn" id="lsMuteBtn">${audio?.isMuted?.() ? 'Mudo' : 'Som'}</button>
-          <button type="button" class="sc-top-btn" id="lsReturnBtn">Voltar à Nave</button>
+          <button type="button" class="sc-top-btn" id="lsReturnBtn">${returnLabel}</button>
           <button type="button" class="sc-top-btn sc-btn-exit" id="lsExitBtn">Sair</button>
         </div>
       </header>

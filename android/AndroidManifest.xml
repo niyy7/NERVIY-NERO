@@ -23,6 +23,8 @@
 
     <queries>
         <package android:name="org.blender.blender" />
+        <package android:name="org.blender.android" />
+        <package android:name="com.blender.blender" />
         <package android:name="org.blender.blender.alpha" />
         <package android:name="org.blender.blender.beta" />
         <package android:name="com.openai.chatgpt" />

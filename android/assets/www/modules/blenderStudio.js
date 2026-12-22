@@ -819,6 +819,75 @@ async function sendRawBridgeCommand(cmdPayload) {
   }
 }
 
+async function sendRawBridgeBatch(batchPayload) {
+  if (hasNativeBlenderConnector() && typeof window.NexusAndroid.blenderSendBatchAsync === 'function') {
+    const reqId = `batch_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        pendingNativeRequests.delete(reqId);
+        studioState.bridgeState = 'ERROR';
+        studioState.blenderInfo.lastError = 'Timeout aguardando lote no conector Android Blender.';
+        reject(new Error('Timeout aguardando lote no conector Android.'));
+      }, 22_000);
+      pendingNativeRequests.set(reqId, { resolve, reject, timer });
+      window.NexusAndroid.blenderSendBatchAsync(reqId, JSON.stringify(batchPayload));
+    });
+  }
+
+  if (!studioState.blenderConnected || !studioState.bridgeAuthorized) {
+    throw new Error('Conecte o Blender Bridge com token válido antes de enviar lotes.');
+  }
+
+  const url = String(studioState.companionUrl || 'http://127.0.0.1:8765').trim().replace(/\/+$/, '');
+  studioState.bridgeState = 'PROCESSING';
+  refreshUiSafely();
+
+  try {
+    const r = await fetch(`${url}/batch`, {
+      method: 'POST',
+      headers: getBridgeHeaders(),
+      body: JSON.stringify(batchPayload),
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (r.status === 404) {
+      // Backward compatibility for add-on v1.0 / v1.1 without /batch
+      const cmds = Array.isArray(batchPayload?.commands) ? batchPayload.commands : [];
+      const results = [];
+      const t0 = performance.now();
+      for (const sub of cmds) {
+        const subRes = await sendRawBridgeCommand({
+          ...sub,
+          confirmDestructive: Boolean(batchPayload.confirmDestructive || sub.confirmDestructive),
+        });
+        results.push(subRes);
+        if (!subRes?.ok) return subRes;
+      }
+      const inspect = batchPayload.inspectAfter !== false ? await inspectLiveBlenderScene({ silent: true }).catch(() => null) : null;
+      return {
+        ok: true,
+        action: 'batch_commands',
+        executedCount: results.length,
+        totalCount: cmds.length,
+        elapsedMs: Math.max(1, Math.round(performance.now() - t0)),
+        results,
+        sceneSnapshot: inspect,
+      };
+    }
+
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || data.ok === false) {
+      studioState.bridgeState = 'CONNECTED';
+      throw Object.assign(new Error(data.error || `HTTP ${r.status}`), { status: r.status, data });
+    }
+    studioState.bridgeState = 'CONNECTED';
+    studioState.blenderInfo.lastSyncAt = Date.now();
+    if (data.sceneSnapshot) applySceneInspectionPayload(data.sceneSnapshot);
+    return data;
+  } finally {
+    refreshUiSafely();
+  }
+}
+
 async function executeGuardedBridgeCommand(cmdPayload, options = {}) {
   const check = getCore().validateBlenderCommand(cmdPayload, options);
   if (!check.valid) {
@@ -1127,6 +1196,42 @@ function startProgressiveBuild(container) {
   const parts = studioState.plan.parts || [];
   render(container, currentApi);
 
+  // Fire single optimized /batch call to Blender Mobile instead of N sequential roundtrips
+  let bridgeBatchPromise = null;
+  if (studioState.blenderConnected && studioState.bridgeAuthorized) {
+    const batchPayload = getCore().buildOptimizedBlenderBatch
+      ? getCore().buildOptimizedBlenderBatch(studioState.plan, {
+          confirmDestructive: Boolean(studioState.confirmDestructive),
+          autoRestorePoint: true,
+        })
+      : {
+          commands: ops.map((op) => ({
+            action: op.action,
+            target: op.target,
+            params: op.params || {},
+            confirmDestructive: Boolean(studioState.confirmDestructive),
+          })),
+          confirmDestructive: Boolean(studioState.confirmDestructive),
+          inspectAfter: true,
+        };
+    bridgeBatchPromise = sendRawBridgeBatch(batchPayload)
+      .then((res) => {
+        if (res?.ok) {
+          logStudioOp(
+            `Lote 3D executado (${res.executedCount}/${res.totalCount} ops em ${res.elapsedMs || '?'}ms)`,
+            'ok',
+            `Blender ${studioState.bridgeTransport.toUpperCase()}`,
+          );
+        }
+        return res;
+      })
+      .catch((err) => {
+        logStudioOp(`Erro lote Blender: ${err.message}`, 'warn', 'Blender Bridge');
+        currentApi?.toast?.(`Erro no Blender: ${err.message}`);
+        return null;
+      });
+  }
+
   ops.forEach((op, idx) => {
     const timer = setTimeout(async () => {
       studioState.completedSteps = idx + 1;
@@ -1141,36 +1246,21 @@ function startProgressiveBuild(container) {
         addPartToScene(parts[partIdx]);
       }
 
-      let targetLabel = 'Three.js Preview (Local)';
-      if (studioState.blenderConnected && studioState.bridgeAuthorized) {
-        try {
-          const res = await sendRawBridgeCommand({
-            action: op.action,
-            target: op.target,
-            params: op.params || {},
-            confirmDestructive: Boolean(studioState.confirmDestructive),
-          });
-          if (res?.ok) targetLabel = `Blender Bridge (${studioState.bridgeTransport.toUpperCase()})`;
-          else targetLabel = `Erro Bridge: ${res?.error || 'bloqueado'}`;
-        } catch (e) {
-          targetLabel = `Falha Bridge: ${e.message}`;
-        }
-      }
-
+      const targetLabel = (studioState.blenderConnected && studioState.bridgeAuthorized)
+        ? `Blender Batch (${studioState.bridgeTransport.toUpperCase()})`
+        : 'Three.js Preview (Local)';
       logStudioOp(op.label, 'ok', targetLabel);
 
       if (idx === ops.length - 1) {
+        if (bridgeBatchPromise) await bridgeBatchPromise;
         studioState.buildRunning = false;
         studioState.confirmDestructive = false;
-        if (studioState.blenderConnected) {
-          inspectLiveBlenderScene({ silent: true }).catch(() => {});
-        }
         currentApi?.toast?.(`Live Build concluído: ${studioState.plan.title}`);
       }
       if (studioState.tab === 'studio') {
         updateLiveBuildQueueDom(container);
       }
-    }, (idx + 1) * 340);
+    }, (idx + 1) * 180);
     stepTimers.push(timer);
   });
 }
@@ -1313,6 +1403,7 @@ function renderBridgeTab() {
             <button type="button" class="primary-btn" id="bridgeConnectBtn">${st === 'CONNECTING' ? 'Conectando…' : 'Conectar'}</button>
             <button type="button" class="secondary-btn" id="bridgeDisconnectBtn">Desconectar</button>
             <button type="button" class="secondary-btn" id="bridgeInspectBtn" ${disabledAttr}>↻ Sync Cena</button>
+            <button type="button" class="secondary-btn" id="bridgeDiagnoseBtn">⚡ Ping &amp; Portas</button>
             <button type="button" class="secondary-btn" id="bridgeLaunchBlenderBtn">Abrir Blender APK</button>
           </div>
 
@@ -1924,6 +2015,24 @@ function bindBridgeTabEvents(container, api) {
       api.toast?.(e.message);
     }
   });
+  container.querySelector('#bridgeDiagnoseBtn')?.addEventListener('click', async () => {
+    if (hasNativeBlenderConnector() && typeof window.NexusAndroid.probeLocalBlenderPortsJson === 'function') {
+      try {
+        const scanned = JSON.parse(window.NexusAndroid.probeLocalBlenderPortsJson() || '[]');
+        const alive = scanned.filter((x) => x.ok);
+        if (alive.length > 0) {
+          studioState.companionUrl = alive[0].url;
+          logStudioOp(`Blender detectado em ${alive[0].url}`, 'ok', alive[0].blenderVersion || 'APK Probe');
+          await connectBlenderBridge(container);
+        } else {
+          api.toast?.('Nenhuma porta do Blender (8765/8766/9876/5300) respondeu no aparelho. Abra o Blender e inicie o Add-on NEXUS Bridge.');
+          logStudioOp('Varredura 127.0.0.1: 0 portas abertas', 'warn', 'APK Probe');
+        }
+        return;
+      } catch {}
+    }
+    await connectBlenderBridge(container);
+  });
   container.querySelector('#bridgeLaunchBlenderBtn')?.addEventListener('click', () => launchBlenderAndroidWithPermission(container));
   container.querySelector('#bridgeDownloadAddonPyBtn')?.addEventListener('click', () => downloadBridgeAddon(api, 'py'));
   container.querySelector('#bridgeDownloadManifestBtn')?.addEventListener('click', () => downloadBridgeAddon(api, 'toml'));
@@ -2138,26 +2247,40 @@ function bindBridgeTabEvents(container, api) {
   });
 
   container.querySelector('#bridgeAiExecuteBtn')?.addEventListener('click', async () => {
-    const ops = studioState.plan?.operations || [];
-    if (!ops.length) return;
+    if (!studioState.plan || !(studioState.plan.operations || []).length) return;
+    const batchPayload = getCore().buildOptimizedBlenderBatch
+      ? getCore().buildOptimizedBlenderBatch(studioState.plan, { confirmDestructive: Boolean(studioState.confirmDestructive), autoRestorePoint: true })
+      : {
+          commands: studioState.plan.operations.map((op) => ({ action: op.action, target: op.target, params: op.params || {} })),
+          inspectAfter: true,
+        };
+
+    if (batchPayload.requiresDestructiveConfirmation && !studioState.confirmDestructive) {
+      const checkRes = await executeGuardedBridgeCommand(
+        { action: 'clear_scene', target: 'Scene' },
+        { confirmMessage: `O plano "${studioState.plan.title}" contém ação destrutiva. Autorizar execução do lote no Blender?` },
+      );
+      if (!checkRes?.ok && !checkRes?.cancelled) return;
+      if (checkRes?.cancelled) return;
+      batchPayload.confirmDestructive = true;
+    }
+
     studioState.completedSteps = 0;
-    for (let i = 0; i < ops.length; i += 1) {
-      const op = ops[i];
-      try {
-        const r = await executeGuardedBridgeCommand(
-          { action: op.action, target: op.target, params: op.params || {} },
-          { skipInspectAfter: i < ops.length - 1 },
+    try {
+      const res = await sendRawBridgeBatch(batchPayload);
+      if (res?.ok) {
+        studioState.completedSteps = (studioState.plan.operations || []).length;
+        logStudioOp(
+          `Plano executado em lote (${res.executedCount}/${res.totalCount} ops · ${res.elapsedMs || '?'}ms)`,
+          'ok',
+          `Bridge (${studioState.bridgeTransport.toUpperCase()})`,
         );
-        if (!r?.ok) {
-          if (r?.cancelled) api.toast?.('Execução interrompida pelo usuário.');
-          break;
-        }
-        studioState.completedSteps = i + 1;
-        logStudioOp(op.label, 'ok', `Bridge (${studioState.bridgeTransport.toUpperCase()})`);
-      } catch (e) {
-        api.toast?.(`Falha na etapa ${i + 1}: ${e.message}`);
-        break;
+        api.toast?.(`Construído no Blender em ${res.elapsedMs || '?'}ms!`);
+      } else {
+        api.toast?.(res?.error || 'Falha ao executar lote no Blender.');
       }
+    } catch (e) {
+      api.toast?.(`Falha no lote: ${e.message}`);
     }
     render(container, api);
   });
