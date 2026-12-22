@@ -65,12 +65,6 @@ public class NexusAndroidBridge {
     }
 
     @JavascriptInterface
-    public String getLocalLanPairToken() {
-        NexusLocalWifiServer srv = activity.getLocalWifiServer();
-        return srv != null ? srv.getLocalLanPairToken() : "";
-    }
-
-    @JavascriptInterface
     public String getNetworkStatusJson() {
         JSONObject out = new JSONObject();
         try {
