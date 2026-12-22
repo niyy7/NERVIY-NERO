@@ -910,4 +910,4 @@ async function handler(req, res) {
   return sendJson(res, 400, { error: 'Ação POST desconhecida.' });
 }
 
-module.exports = (req, res) => DurableApi.runDurableHandler(req, res, ['accounts'], handler);
+module.exports = (req, res) => DurableApi.runDurableHandler(req, res, ['accounts', 'feature_schedule'], handler);
