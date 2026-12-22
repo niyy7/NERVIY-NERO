@@ -7571,7 +7571,7 @@
   function exportBackupBundle(opts = { conversations: true, memory: true, projects: true, missions: true, archive: true }) {
     const bundle = {
       app: 'NERVIY-NERO',
-      version: '2.0.0',
+      version: '2.0.2',
       exportedAt: new Date().toISOString(),
     };
     if (opts.conversations) bundle.conversations = state.conversations;
@@ -7583,7 +7583,7 @@
     bundle.valkyrieConfig = state.valkyrieConfig;
     state.lastBackupAt = Date.now();
     saveState();
-    downloadJson(`nexus-orion-backup-${Date.now()}.json`, bundle);
+    downloadJson(`nerviy-nero-backup-${Date.now()}.json`, bundle);
     logActivity('Backup Protocol', 'Backup completo exportado.');
     showToast('Backup exportado!');
   }
