@@ -19126,6 +19126,7 @@ html {
 }
 .topbar-account-wrap,
 .topbar-user-btn { flex-shrink: 0; }
+.topbar-user-label { display: none; }
 .app-update-banner {
   position: sticky;
   top: 0;
@@ -19162,6 +19163,16 @@ html {
   #topbarAccountMount .topbar-user-btn .nx-avatar {
     width: 29px !important;
     height: 29px !important;
+  }
+  #topbarAccountMount .topbar-user-label {
+    display: inline-block;
+    max-width: 54px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 10px;
+    font-weight: 650;
+    color: #d8efff;
   }
   #topbarDownloadApkLink,
   #pwaInstallBtn,
