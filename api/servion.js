@@ -10,6 +10,7 @@
 const crypto = require('node:crypto');
 const Accounts = require('../lib/accountsCore');
 const ApiSecurity = require('../lib/apiSecurity');
+const DurableApi = require('../lib/durableApi');
 const ServionCore = require('../lib/nerviyServionCore');
 const NerviyNative = require('../lib/nerviyNativeAi');
 const { getCurrentUser, checkSameOrigin } = require('./auth');
@@ -54,7 +55,7 @@ function extractImageBlocks(frames) {
   return blocks;
 }
 
-module.exports = async function handler(req, res) {
+async function handler(req, res) {
   if (ApiSecurity.applyApiSecurityHeaders(req, res)) return;
   const url = new URL(req.url || '/api/servion', 'http://localhost');
   const action = String(url.searchParams.get('action') || 'overview');
@@ -370,4 +371,6 @@ module.exports = async function handler(req, res) {
   }
 
   return sendJson(res, 400, { error: 'Ação POST desconhecida.' });
-};
+}
+
+module.exports = (req, res) => DurableApi.runDurableHandler(req, res, ['accounts', 'servion'], handler);
