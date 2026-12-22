@@ -721,7 +721,7 @@
 
         checksRun += 1;
         const overflowPx = Math.round(doc.documentElement.scrollWidth - root.innerWidth);
-        if (overflowPx > 24 && root.innerWidth >= 360) {
+        if (overflowPx > 24 && root.innerWidth >= 320) {
           const fp = 'interface:horizontal_overflow';
           foundNow.add(fp);
           sweepIssues.push({
@@ -843,6 +843,63 @@
             description: 'Um diagrama está maior que o contêiner pai e teve parte do conteúdo escondida.',
             evidence: 'Ajuste altura responsiva ou overflow do card de diagrama.',
           });
+        }
+
+        // Chat bubble content clipping: catches narrow cards/long code blocks that hide the assistant response.
+        checksRun += 1;
+        const clippedChatBodies = Array.from(doc.querySelectorAll(
+          '#messages .message-body, #messages .message, .chat-message .message-body'
+        )).filter((el) => {
+          if (el.hidden || el.offsetParent === null) return false;
+          const rect = el.getBoundingClientRect();
+          if (rect.width < 80 || rect.height < 20) return false;
+          const style = root.getComputedStyle(el);
+          const clipped = ['hidden', 'clip', 'auto', 'scroll'].includes(style.overflowX);
+          return clipped && (el.scrollWidth - el.clientWidth) > 36;
+        });
+        if (clippedChatBodies.length > 0) {
+          const fp = 'interface:chat_bubble_overflow';
+          foundNow.add(fp);
+          sweepIssues.push({
+            category: 'interface',
+            severity: 'high',
+            area: 'Chat / Renderização da resposta',
+            fingerprint: fp,
+            title: 'Conteúdo da resposta está sendo cortado no chat',
+            description: 'Um balão de mensagem possui conteúdo horizontal maior que a área visível; código, tabelas ou texto longo podem ficar escondidos.',
+            evidence: clippedChatBodies.slice(0, 4).map((el) => {
+              const rect = el.getBoundingClientRect();
+              return `${el.id || el.className || el.tagName}: +${Math.round(el.scrollWidth - el.clientWidth)}px em ${Math.round(rect.width)}px`;
+            }).join(' · '),
+          });
+        }
+
+        // Critical chat controls must remain visible and tappable on narrow mobile viewports.
+        checksRun += 1;
+        if (root.innerWidth <= 420) {
+          const criticalControls = ['#messageInput', '#sendButton', '#stopButton']
+            .map((selector) => doc.querySelector(selector))
+            .filter((el) => el && !el.hidden && el.offsetParent !== null);
+          const offscreenControls = criticalControls.filter((el) => {
+            const rect = el.getBoundingClientRect();
+            return rect.width < 1 || rect.height < 1
+              || rect.right < 0 || rect.left > root.innerWidth
+              || rect.bottom < 0 || rect.top > root.innerHeight;
+          });
+          if (offscreenControls.length > 0) {
+            const fp = 'interface:chat_control_offscreen';
+            foundNow.add(fp);
+            sweepIssues.push({
+              category: 'interface',
+              severity: 'high',
+              area: 'Chat / Controles Mobile',
+              fingerprint: fp,
+              title: 'Controle essencial do chat fora da área visível',
+              description: 'Campo de mensagem ou botão de envio/interrupção está fora da viewport do celular.',
+              evidence: offscreenControls.map((el) => `#${el.id}`).join(', ')
+                + ` · viewport ${root.innerWidth}×${root.innerHeight}px`,
+            });
+          }
         }
 
         // Zero-dimension visible canvas audit
