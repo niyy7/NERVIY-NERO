@@ -983,7 +983,10 @@ module.exports = (req, res) => {
   if (req.method === 'OPTIONS') return handler(req, res);
   const url = new URL(req.url || '/api/system', 'http://localhost');
   const action = String(url.searchParams.get('action') || req.query?.action || '');
-  const namespaces = ['accounts'];
-  if (action === 'app_rules') namespaces.push('app_rules');
-  return DurableApi.runDurableHandler(req, res, namespaces, handler);
+  if (action === 'app_rules') {
+    return DurableApi.runDurableHandler(req, res, ['accounts', 'app_rules'], handler);
+  }
+  // Other system operations use getCurrentUserAsync's short account lookup;
+  // do not hold a database transaction during diagnostics or file checks.
+  return handler(req, res);
 };
