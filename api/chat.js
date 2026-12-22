@@ -1,5 +1,7 @@
 const OrionCore = require('../lib/orionCore');
 const Accounts = require('../lib/accountsCore');
+const DurableState = require('../lib/durableStateStore');
+const DurableApi = require('../lib/durableApi');
 const ApiSecurity = require('../lib/apiSecurity');
 const AiVault = require('../lib/aiVaultCore');
 const FeatureSchedule = require('../lib/featureScheduleCore');
@@ -922,7 +924,7 @@ function parseReqBody(req) {
   return { data: body || {} };
 }
 
-module.exports = async function handler(req, res) {
+async function handler(req, res) {
   if (ApiSecurity.applyApiSecurityHeaders(req, res)) return;
   const url = new URL(req.url || '/api/chat', 'http://localhost');
   const queryAction = url.searchParams.get('action') || '';
@@ -930,7 +932,14 @@ module.exports = async function handler(req, res) {
   const scheduleStore = FeatureSchedule.readScheduleStore();
   const providers = getProviderStatus(vault);
   const accessCodeRequired = Boolean(getAccessCode());
-  const currentUser = getCurrentUser(req);
+  let currentUser = null;
+  try {
+    currentUser = DurableState.isDatabaseRequired()
+      ? await DurableState.withStateTransaction(['accounts'], async () => getCurrentUser(req))
+      : getCurrentUser(req);
+  } catch {
+    return DurableApi.sendPersistenceUnavailable(res);
+  }
 
   if (req.method === 'GET') {
     if (queryAction === 'vault_status') {
@@ -1275,12 +1284,23 @@ module.exports = async function handler(req, res) {
         permissionBlocked: betaCheck.permissionBlocked,
       });
     }
-    const acctStore = Accounts.readStore();
-    const quotaCheck = Accounts.consumeDailyAiMessageQuota(acctStore, currentUser.id);
+    let quotaCheck;
+    try {
+      const consumeQuota = () => {
+        const acctStore = Accounts.readStore();
+        const result = Accounts.consumeDailyAiMessageQuota(acctStore, currentUser.id);
+        if (result.allowed) Accounts.writeStore(acctStore);
+        return result;
+      };
+      quotaCheck = DurableState.isDatabaseRequired()
+        ? await DurableState.withStateTransaction(['accounts'], consumeQuota)
+        : consumeQuota();
+    } catch {
+      return DurableApi.sendPersistenceUnavailable(res);
+    }
     if (!quotaCheck.allowed) {
       return sendJson(res, 429, { error: quotaCheck.error, quotaExceeded: true, limit: quotaCheck.limit, used: quotaCheck.used });
     }
-    Accounts.writeStore(acctStore);
   }
 
   const appRulesStore = AppRules.readRulesStore();
@@ -1684,4 +1704,6 @@ module.exports = async function handler(req, res) {
     const mapped = mapProviderError(error);
     return sendJson(res, mapped.status, mapped.body);
   }
-};
+}
+
+module.exports = handler;
