@@ -468,7 +468,7 @@ public class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptCookie(true);
 
         String defaultUa = settings.getUserAgentString();
-        settings.setUserAgentString(defaultUa + " NexusAxiomAndroid/2.0.0 (Linux; Android; Standalone)");
+        settings.setUserAgentString(defaultUa + " NexusAxiomAndroid/2.0.2 (Linux; Android; Standalone)");
 
         webView.setBackgroundColor(Color.parseColor("#030812"));
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
