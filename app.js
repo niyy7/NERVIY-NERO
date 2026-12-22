@@ -3312,9 +3312,45 @@
       });
     };
 
+    const renderPhoneRustudioStatus = () => {
+      const status = $('rustudioBridgeStatus');
+      const badge = $('rustudioInstallBadge');
+      const packageLine = $('rustudioPackageLine');
+      const openBtn = $('rustudioOpenBtn');
+      const importBtn = $('rustudioSelectProjectBtn');
+      const core = window.NexusRustudioBridgeCore;
+      const native = Boolean(window.NexusAndroid && typeof window.NexusAndroid.isAndroidNative === 'function'
+        && window.NexusAndroid.isAndroidNative());
+      let installed = false;
+      try {
+        installed = native && typeof window.NexusAndroid.isRustudioInstalled === 'function'
+          ? Boolean(window.NexusAndroid.isRustudioInstalled())
+          : false;
+      } catch {}
+
+      if (packageLine) packageLine.textContent = core?.PACKAGE_NAME || 'io.github.rippelz.rustudio';
+      if (badge) {
+        badge.className = `badge-chip ${installed ? 'tone-ok' : (native ? 'tone-muted' : 'tone-cyan')}`;
+        badge.textContent = installed ? 'Instalado' : (native ? 'Não instalado' : 'Abrir no Android');
+      }
+      if (status) {
+        status.style.color = installed ? '#6ee7b7' : (native ? '#fbbf24' : '#7dd3fc');
+        status.textContent = installed
+          ? '✅ Rustudio detectado neste aparelho. Você pode abrir o editor ou importar um projeto Roblox compatível.'
+          : (native
+            ? 'Rustudio não foi encontrado neste aparelho. Instale a versão oficial e toque em Reverificar.'
+            : 'A importação direta exige o APK do NERVIY. No navegador, você pode abrir a versão Web do Rustudio.');
+      }
+      if (openBtn) openBtn.disabled = false;
+      if (importBtn) importBtn.disabled = !installed || !native
+        || typeof window.NexusAndroid?.shareProjectToRustudio !== 'function';
+      return { native, installed };
+    };
+
     window.NexusRefreshDeviceBridgeLists = () => {
       renderPhoneAiBridgeList();
       renderPhoneBlenderScanList();
+      renderPhoneRustudioStatus();
     };
 
     const loadLanHostStatus = async () => {
@@ -3483,6 +3519,7 @@
       if ($('installTabPaneWifi')) $('installTabPaneWifi').hidden = next !== 'wifi';
       if ($('installTabPaneAis')) $('installTabPaneAis').hidden = next !== 'ais';
       if ($('installTabPaneBlender')) $('installTabPaneBlender').hidden = next !== 'blender';
+      if ($('installTabPaneRustudio')) $('installTabPaneRustudio').hidden = next !== 'rustudio';
       if ($('installTabPaneOta')) $('installTabPaneOta').hidden = next !== 'ota' || !isCreator;
 
       if (next === 'wifi') loadLanHostStatus();
@@ -3491,6 +3528,7 @@
         window.NexusMcpActions?.syncMeta?.();
       }
       if (next === 'blender') renderPhoneBlenderScanList();
+      if (next === 'rustudio') renderPhoneRustudioStatus();
       if (next === 'install') syncMediafireHubLink();
       if (next === 'ota' && isCreator) loadOtaPublishedStatus();
     };
@@ -3591,6 +3629,7 @@
       if (activeInstallTab === 'wifi') loadLanHostStatus();
       if (activeInstallTab === 'ais') renderPhoneAiBridgeList();
       if (activeInstallTab === 'blender') renderPhoneBlenderScanList();
+      if (activeInstallTab === 'rustudio') renderPhoneRustudioStatus();
       if (activeInstallTab === 'install') syncMediafireHubLink();
       if (activeInstallTab === 'ota' && state.auth?.user?.isCreator) loadOtaPublishedStatus();
     };
@@ -3669,6 +3708,118 @@
         });
       };
     }
+    if ($('rustudioRefreshBtn')) {
+      $('rustudioRefreshBtn').onclick = () => {
+        const result = renderPhoneRustudioStatus();
+        showToast(result.installed ? '✅ Rustudio detectado.' : 'Rustudio ainda não está disponível neste aparelho.');
+      };
+    }
+
+    if ($('rustudioOpenBtn')) {
+      $('rustudioOpenBtn').onclick = () => {
+        const core = window.NexusRustudioBridgeCore;
+        const status = $('rustudioBridgeStatus');
+        const result = renderPhoneRustudioStatus();
+        if (!result.native) {
+          window.open(core?.OFFICIAL_WEB_URL || 'https://web.rustudio.org', '_blank', 'noopener,noreferrer');
+          return;
+        }
+        if (!result.installed) {
+          window.open(core?.OFFICIAL_MOBILE_URL || 'https://web.rustudio.org/mobile', '_blank', 'noopener,noreferrer');
+          return;
+        }
+        try {
+          const opened = Boolean(window.NexusAndroid.openRustudio?.());
+          if (status) {
+            status.style.color = opened ? '#6ee7b7' : '#fca5a5';
+            status.textContent = opened
+              ? '✅ Rustudio aberto. Volte ao NERVIY para importar um projeto quando precisar.'
+              : 'Não foi possível abrir Rustudio. Verifique se ele continua instalado.';
+          }
+          showToast(opened ? 'Rustudio aberto.' : 'Falha ao abrir Rustudio.');
+        } catch {
+          showToast('Não foi possível abrir Rustudio neste momento.');
+        }
+      };
+    }
+
+    if ($('rustudioSelectProjectBtn')) {
+      $('rustudioSelectProjectBtn').onclick = () => {
+        const state = renderPhoneRustudioStatus();
+        const input = $('rustudioProjectFileInput');
+        if (!state.installed || !state.native) {
+          showToast('Abra esta central pelo APK e confirme que Rustudio está instalado.');
+          return;
+        }
+        if (input) input.click();
+      };
+    }
+
+    if ($('rustudioProjectFileInput')) {
+      $('rustudioProjectFileInput').addEventListener('change', async (event) => {
+        const input = event.currentTarget;
+        const file = input?.files?.[0];
+        const status = $('rustudioBridgeStatus');
+        if (!file) return;
+        const core = window.NexusRustudioBridgeCore;
+        const check = core?.validateProjectFile
+          ? core.validateProjectFile(file.name, file.size)
+          : { ok: false, error: 'Validador de projeto Rustudio indisponível nesta versão.' };
+        if (!check.ok) {
+          if (status) {
+            status.style.color = '#fca5a5';
+            status.textContent = check.error;
+          }
+          showToast(check.error);
+          input.value = '';
+          return;
+        }
+
+        const button = $('rustudioSelectProjectBtn');
+        if (button) {
+          button.disabled = true;
+          button.textContent = 'Preparando projeto…';
+        }
+        if (status) {
+          status.style.color = '#7dd3fc';
+          status.textContent = `Lendo ${file.name} localmente (${(file.size / 1024 / 1024).toFixed(1)} MB)…`;
+        }
+        try {
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onerror = () => reject(new Error('Falha ao ler o arquivo selecionado.'));
+            reader.onload = () => resolve(String(reader.result || ''));
+            reader.readAsDataURL(file);
+          });
+          const base64 = String(dataUrl).split(',')[1] || '';
+          if (!base64) throw new Error('Não foi possível preparar o arquivo para transferência.');
+          const raw = window.NexusAndroid.shareProjectToRustudio(file.name, base64);
+          const result = core.parseImportResult(raw);
+          if (!result.ok) throw new Error(result.error || 'Rustudio recusou o projeto.');
+          if (status) {
+            status.style.color = '#6ee7b7';
+            status.textContent = result.fallbackChooser
+              ? `Arquivo ${file.name} preparado. Escolha Rustudio no seletor do Android para continuar.`
+              : `✅ Android encaminhou ${file.name} ao Rustudio (${Math.max(1, Math.round(file.size / 1024))} KB).`;
+          }
+          showToast(result.fallbackChooser ? 'Escolha Rustudio no seletor do Android.' : 'Projeto encaminhado ao Rustudio.');
+        } catch (error) {
+          const message = error?.message || 'Não foi possível encaminhar o projeto ao Rustudio.';
+          if (status) {
+            status.style.color = '#fca5a5';
+            status.textContent = message;
+          }
+          showToast(message);
+        } finally {
+          input.value = '';
+          if (button) {
+            button.disabled = !renderPhoneRustudioStatus().installed;
+            button.textContent = '📂 Importar projeto Roblox';
+          }
+        }
+      });
+    }
+
     if ($('hubRescanBlenderBtn')) {
       $('hubRescanBlenderBtn').onclick = () => {
         renderPhoneBlenderScanList();
@@ -3987,6 +4138,14 @@
       if (document.hidden || !pane || pane.hidden || (modal && modal.hidden)) return;
       runBlenderLocalProbe(true).catch(() => {});
     };
+    const maybeRefreshRustudio = () => {
+      const pane = $('installTabPaneRustudio');
+      const modal = $('installAppModal');
+      if (document.hidden || !pane || pane.hidden || (modal && modal.hidden)) return;
+      renderPhoneRustudioStatus();
+    };
+    window.addEventListener('focus', maybeRefreshRustudio);
+    document.addEventListener('visibilitychange', maybeRefreshRustudio);
     window.addEventListener('focus', maybeAutoReprobeBlender);
     document.addEventListener('visibilitychange', maybeAutoReprobeBlender);
 
