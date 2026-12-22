@@ -27,6 +27,8 @@ const APP_SHELL = [
   '/modules/flockUi.js',
   '/modules/klyraTalk.js',
   '/modules/blenderStudio.js',
+  '/modules/blenderChatPreview.js',
+  '/lib/blenderPreviewCore.js',
   '/modules/firebaseSync.js',
   '/vendor/three/three.module.js',
   '/vendor/topojson-client/topojson-client.min.js',
@@ -64,7 +66,7 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Network-first for app shell so browsers always receive latest UI updates immediately, with offline cache fallback
+// Keep the active app shell version consistent until the user accepts a waiting service-worker update.
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (
@@ -77,19 +79,24 @@ self.addEventListener('fetch', (event) => {
   ) {
     return;
   }
-  event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        if (response && response.ok && APP_SHELL.includes(url.pathname)) {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-        }
-        return response;
-      })
-      .catch(() => caches.match(event.request).then((cached) => {
-        if (cached) return cached;
-        if (event.request.mode === 'navigate') return caches.match('/index.html');
-        return new Response('Offline', { status: 503, statusText: 'Offline' });
-      }))
-  );
+  const isAppShellAsset = APP_SHELL.includes(url.pathname);
+  event.respondWith((async () => {
+    if (isAppShellAsset) {
+      const activeVersionResponse = await caches.match(event.request);
+      if (activeVersionResponse) return activeVersionResponse;
+    }
+    try {
+      const response = await fetch(event.request);
+      if (response && response.ok && isAppShellAsset) {
+        const clone = response.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+      }
+      return response;
+    } catch {
+      const cached = await caches.match(event.request);
+      if (cached) return cached;
+      if (event.request.mode === 'navigate') return caches.match('/index.html');
+      return new Response('Offline', { status: 503, statusText: 'Offline' });
+    }
+  })());
 });
