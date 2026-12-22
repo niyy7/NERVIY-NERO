@@ -238,8 +238,8 @@ function detectLocalAndroidSdk() {
 }
 
 function readApkStatus() {
-  let versionName = '2.0.0';
-  let versionCode = 200;
+  let versionName = '2.0.1';
+  let versionCode = 201;
   let manifestMtimeMs = 0;
   try {
     if (fs.existsSync(ANDROID_MANIFEST_FILE)) {
