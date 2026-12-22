@@ -2947,7 +2947,7 @@
         || (channel === 'pwa' && isStandalone);
       if (ota.active && Number(ota.timestamp) > lastOtaSeen && (forceShow || channelMatches)) {
         if ($('otaUpdateModal')) {
-          if ($('otaModalVersion')) $('otaModalVersion').textContent = ota.buildVersion || '1.0.9';
+          if ($('otaModalVersion')) $('otaModalVersion').textContent = ota.buildVersion || '2.0.2';
           if ($('otaModalMessage') && ota.message) $('otaModalMessage').textContent = ota.message;
           if ($('otaDownloadBtn')) $('otaDownloadBtn').hidden = !window.NexusAndroid;
           $('otaUpdateModal').hidden = false;
@@ -3565,12 +3565,12 @@
         apkBtn.textContent = stale
           ? `⬇ Abrir Central de Download (APK v${cachedApkStatus.versionName} desatualizado)`
           : `⬇ Baixar APK Android (v${cachedApkStatus.versionName} Build ${buildNum} · ${cachedApkStatus.sizeLabel})`;
-        apkBtn.href = stale ? '/download/nexus' : (cachedApkStatus.downloadUrl || '/download/nexus');
+        apkBtn.href = resolveServerAssetUrl(stale ? '/download/nexus' : (cachedApkStatus.downloadUrl || '/download/nexus')) || '/download/nexus';
       } else {
         noticeEl.style.color = '#94a3b8';
         noticeEl.textContent = 'Nenhum APK local disponível neste ambiente. Abra a Central de Download ou Releases do repositório privado niyy7/NERVIY-NERO.';
         apkBtn.textContent = '⬇ Abrir Central de Download (NERVIY-NERO)';
-        apkBtn.href = cachedApkStatus?.downloadUrl || '/download/nexus';
+        apkBtn.href = resolveServerAssetUrl(cachedApkStatus?.downloadUrl || '/download/nexus') || '/download/nexus';
       }
     };
 
@@ -3586,7 +3586,7 @@
           return;
         }
         const when = ota.timestamp ? new Date(Number(ota.timestamp)).toLocaleString('pt-BR') : 'Agora';
-        box.innerHTML = `<strong>Última enviada:</strong> v${esc(ota.buildVersion || '1.0.9')} · Canal: ${esc(ota.channel || 'all')} · ${esc(when)}<br><span style="color:#94a3b8;">${esc(ota.message || '')}</span>`;
+        box.innerHTML = `<strong>Última enviada:</strong> v${esc(ota.buildVersion || '2.0.2')} · Canal: ${esc(ota.channel || 'all')} · ${esc(when)}<br><span style="color:#94a3b8;">${esc(ota.message || '')}</span>`;
       } catch {
         box.textContent = 'Não foi possível consultar o último envio OTA.';
       }
@@ -4381,7 +4381,7 @@
     if ($('installModalTriggerOtaBtn')) {
       $('installModalTriggerOtaBtn').onclick = async () => {
         const btn = $('installModalTriggerOtaBtn');
-        const buildVersion = $('installOtaVersionInput')?.value?.trim() || '1.0.9';
+        const buildVersion = $('installOtaVersionInput')?.value?.trim() || '2.0.2';
         const message = $('installOtaMessageInput')?.value?.trim() || '⚡ Nova atualização do NEXUS AXIOM disponível!';
         const channel = $('installOtaChannelSelect')?.value || 'all';
         if (btn) {
@@ -4710,7 +4710,7 @@
           }
         } catch {}
         if (dlUrl === '/download/nexus') {
-          window.location.href = '/download/nexus';
+          window.location.href = resolveServerAssetUrl('/download/nexus') || '/download/nexus';
         } else {
           triggerApkDownload(dlUrl, 'nerviy-nero-latest.apk');
         }
