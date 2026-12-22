@@ -868,7 +868,7 @@ async function handler(req, res) {
       return sendJson(res, 403, { error: 'Acesso negado: apenas o Criador verificado pode disparar atualizações OTA globais.' });
     }
     try {
-      const cleanVer = Accounts.sanitizeText(body.buildVersion || '1.0.9', 32) || '1.0.9';
+      const cleanVer = Accounts.sanitizeText(body.buildVersion || '2.0.2', 32) || '2.0.2';
       const cleanMsg = Accounts.sanitizeMultilineText(
         body.message || '⚡ Nova atualização disponível do NEXUS AXIOM! Atualize agora para aplicar melhorias e recursos mais recentes.',
         280
@@ -879,7 +879,7 @@ async function handler(req, res) {
       const otaState = {
         active: true,
         buildVersion: cleanVer,
-        apkUrl: '/downloads/nexus-axiom-beta.apk',
+        apkUrl: '/download/nexus',
         channel: cleanChannel,
         message: cleanMsg,
         publishedBy: currentUser.username || 'criador',
@@ -888,7 +888,8 @@ async function handler(req, res) {
       const savedOtaState = getOtaReleaseStore().write(otaState);
       return sendJson(res, 200, { ok: true, otaState: savedOtaState });
     } catch (err) {
-      return sendJson(res, 500, { error: err.message || 'Erro ao gravar estado OTA.' });
+      if (err instanceof DurableState.DurableStateError) throw err;
+      return sendJson(res, 500, { error: 'Erro ao gravar estado OTA.' });
     }
   }
 
