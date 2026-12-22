@@ -268,7 +268,7 @@ async function handler(req, res) {
 
   if (req.method === 'GET' && action === 'blender_addon') {
     const requestedPort = Number(parsedUrl.searchParams.get('port')) || state.blenderPort || 8765;
-    const requestedToken = String(parsedUrl.searchParams.get('bridgeToken') || '').trim() || effectiveToken;
+    const requestedToken = String(req.headers?.['x-nexus-bridge-token'] || '').trim() || effectiveToken;
     const scriptText = buildPrepairedBlenderAddon({ token: requestedToken, port: requestedPort });
     res.statusCode = 200;
     res.setHeader('Content-Type', 'text/x-python; charset=utf-8');
