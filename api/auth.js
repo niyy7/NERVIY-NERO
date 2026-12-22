@@ -178,12 +178,15 @@ function setCreatorDeviceCookie(res, req, token) {
   appendSetCookie(res, buildCookieString(CREATOR_DEVICE_COOKIE, token, req, Math.floor(CREATOR_DEVICE_TTL_MS / 1000)));
 }
 
-function isCreatorDeviceTrusted(req, expectedUserId) {
-  if (!expectedUserId) return false;
+function isCreatorDeviceTrusted(req, expectedUserId = '') {
   const cookies = parseCookies(req);
   const rawToken = cookies[CREATOR_DEVICE_COOKIE] || String(req.headers?.['x-nexus-creator-device'] || '').trim();
   const decoded = verifyToken(rawToken);
-  return Boolean(decoded && decoded.typ === 'creator_device' && decoded.uid === expectedUserId);
+  if (!decoded || decoded.typ !== 'creator_device' || !decoded.uid) return false;
+  if (expectedUserId && decoded.uid !== expectedUserId) return false;
+  const store = Accounts.readStore();
+  const boundUser = store.users.find((u) => u.id === decoded.uid);
+  return Boolean(boundUser && Accounts.isVerifiedCreatorUser(boundUser));
 }
 
 function isCreatorHandle(identifier) {
@@ -632,7 +635,7 @@ async function handler(req, res) {
       required: isAi ? false : required,
       authenticated: isAuthorized(req),
       userAuthenticated: Boolean(currentUser),
-      creatorDeviceTrusted: isAi ? true : isCreatorDeviceTrusted(req),
+      creatorDeviceTrusted: isAi ? true : isCreatorDeviceTrusted(req, currentUser?.id || ''),
       aiAuthorized: isAi,
       token: userToken || undefined,
       creatorDeviceToken: creatorDeviceToken || undefined,
