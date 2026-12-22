@@ -1043,7 +1043,7 @@ async function downloadBridgeAddon(api, kind = 'py') {
     const url = isManifest
       ? '/api/arvion?action=blender_manifest_download'
       : '/api/mcp?action=blender_addon';
-    const requestHeaders = api?.getAuthHeaders ? api.getAuthHeaders() : {};
+    const requestHeaders = { ...(api?.getAuthHeaders ? api.getAuthHeaders() : {}) };
     if (studioState.bridgeToken && !isManifest) {
       requestHeaders['X-Nexus-Bridge-Token'] = studioState.bridgeToken.trim();
     }
