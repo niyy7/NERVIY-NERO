@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nerviy-nero-shell-v33';
+const CACHE_NAME = 'nerviy-nero-shell-v34';
 const APP_SHELL = [
   '/',
   '/index.html',
