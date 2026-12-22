@@ -43,7 +43,11 @@ jobs:
           java-version: '17'
 
       - name: Set up Android SDK 34
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: '12266719'
+          accept-android-sdk-licenses: true
+          packages: 'platform-tools'
 
       - name: Install Android Platform 34 & Build Tools
         run: |
@@ -77,8 +81,9 @@ jobs:
           const name = xml.match(/android:versionName="([^"]+)"/)?.[1];
           const code = xml.match(/android:versionCode="([0-9]+)"/)?.[1];
           if (!name || !code) throw new Error('Android version metadata not found.');
-          process.stdout.write('name=' + name + '\n');
-          process.stdout.write('code=' + code + '\n');
+          process.stdout.write('name=' + name + '\\n');
+          process.stdout.write('code=' + code + '\\n');
+          NODE
 
       - name: Build & sign Android APK
         env:
