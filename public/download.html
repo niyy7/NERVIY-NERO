@@ -500,7 +500,8 @@
         }
         if (gh.releasesPageUrl) {
           $('navReleasesLink').href = gh.releasesPageUrl;
-          $('releasesBtn').href = gh.hasRelease ? gh.latestReleaseUrl : gh.releasesPageUrl;\n          $('releasesBtn').textContent = gh.hasRelease && gh.hasApkAsset ? 'Baixar APK oficial' : 'Ver Releases no GitHub';
+$('releasesBtn').href = gh.hasRelease ? gh.latestReleaseUrl : gh.releasesPageUrl;
+          $('releasesBtn').textContent = gh.hasRelease && gh.hasApkAsset ? 'Baixar APK oficial' : 'Ver Releases no GitHub';
         }
         if (gh.bridgeAddonUrl) {
           $('bridgeAddonBtn').href = gh.bridgeAddonUrl;
