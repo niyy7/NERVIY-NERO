@@ -81,21 +81,21 @@ self.addEventListener('fetch', (event) => {
   }
   const isAppShellAsset = APP_SHELL.includes(url.pathname);
   event.respondWith((async () => {
+    const activeVersionCache = await caches.open(CACHE_NAME);
     if (isAppShellAsset) {
-      const activeVersionResponse = await caches.match(event.request);
+      const activeVersionResponse = await activeVersionCache.match(event.request);
       if (activeVersionResponse) return activeVersionResponse;
     }
     try {
       const response = await fetch(event.request);
       if (response && response.ok && isAppShellAsset) {
-        const clone = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        activeVersionCache.put(event.request, response.clone()).catch(() => {});
       }
       return response;
     } catch {
-      const cached = await caches.match(event.request);
+      const cached = await activeVersionCache.match(event.request);
       if (cached) return cached;
-      if (event.request.mode === 'navigate') return caches.match('/index.html');
+      if (event.request.mode === 'navigate') return activeVersionCache.match('/index.html');
       return new Response('Offline', { status: 503, statusText: 'Offline' });
     }
   })());
