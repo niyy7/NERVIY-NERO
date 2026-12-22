@@ -91,9 +91,8 @@ function isTokenAuthorized(req, parsedUrl, state) {
   return false;
 }
 
-function isBrowserSameOriginAuthorized(req) {
+function isBrowserSameOriginAuthorized(req, currentUser = null) {
   if (!authHandler.isAuthorized(req)) return false;
-  const currentUser = authHandler.getCurrentUser(req);
   if (currentUser) return true;
 
   const origin = String(req?.headers?.origin || '').trim();
@@ -113,8 +112,8 @@ function isBrowserSameOriginAuthorized(req) {
   return false;
 }
 
-function isMcpRequestAuthorized(req, parsedUrl, state) {
-  return isTokenAuthorized(req, parsedUrl, state) || isBrowserSameOriginAuthorized(req);
+function isMcpRequestAuthorized(req, parsedUrl, state, currentUser = null) {
+  return isTokenAuthorized(req, parsedUrl, state) || isBrowserSameOriginAuthorized(req, currentUser);
 }
 
 function resolvePublicMcpUrl(req) {
@@ -155,8 +154,7 @@ function buildPrepairedBlenderAddon({ token = '', port = 8765 } = {}) {
   return source;
 }
 
-function buildMcpContext(req, state) {
-  const currentUser = authHandler.getCurrentUser(req);
+function buildMcpContext(req, state, currentUser = null) {
   return {
     runtimeLabel: process.env.VERCEL ? 'NEXUS-NERO Cloud (Vercel)' : 'NEXUS-NERO Local/Node Server',
     blenderPort: state.blenderPort || 8765,
@@ -237,8 +235,15 @@ async function handler(req, res) {
     });
   }
 
+  // Prefer the dedicated MCP bearer token; only browser-session requests need an account lookup.
+  let currentUser = null;
+  if (!isTokenAuthorized(req, parsedUrl, state) && authHandler.isAuthorized(req)) {
+    currentUser = await authHandler.getCurrentUserAsync(req, res);
+    if (currentUser === undefined) return;
+  }
+
   // Require Bearer MCP token or verified same-origin browser session for all operational routes
-  if (!isMcpRequestAuthorized(req, parsedUrl, state)) {
+  if (!isMcpRequestAuthorized(req, parsedUrl, state, currentUser)) {
     res.setHeader('WWW-Authenticate', 'Bearer realm="nexus-nero-mcp"');
     return sendJson(res, 401, {
       ok: false,
@@ -280,7 +285,7 @@ async function handler(req, res) {
   if (req.method === 'GET' && action === 'blender_queue') {
     const ack = parsedUrl.searchParams.get('ack') === '1' || parsedUrl.searchParams.get('ack') === 'true';
     const limit = Math.max(1, Math.min(50, Number(parsedUrl.searchParams.get('limit')) || 20));
-    const ctx = buildMcpContext(req, state);
+    const ctx = buildMcpContext(req, state, currentUser);
     const items = await ctx.readQueue({ ack, limit });
     return sendJson(res, 200, {
       ok: true,
@@ -359,7 +364,7 @@ async function handler(req, res) {
     });
   }
 
-  const ctx = buildMcpContext(req, state);
+  const ctx = buildMcpContext(req, state, currentUser);
   res.setHeader('Mcp-Session-Id', String(req.headers?.['mcp-session-id'] || `nx_${state.createdAt}`));
 
   if (Array.isArray(body)) {
