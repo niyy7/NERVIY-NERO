@@ -1039,14 +1039,15 @@ async function captureBridgeViewport(container) {
 
 async function downloadBridgeAddon(api, kind = 'py') {
   try {
-    const tokenParam = studioState.bridgeToken ? `&bridgeToken=${encodeURIComponent(studioState.bridgeToken.trim())}` : '';
     const isManifest = kind === 'toml';
     const url = isManifest
       ? '/api/arvion?action=blender_manifest_download'
-      : `/api/mcp?action=blender_addon${tokenParam}`;
-    let res = await fetch(url, {
-      headers: api?.getAuthHeaders ? api.getAuthHeaders() : {},
-    });
+      : '/api/mcp?action=blender_addon';
+    const requestHeaders = api?.getAuthHeaders ? api.getAuthHeaders() : {};
+    if (studioState.bridgeToken && !isManifest) {
+      requestHeaders['X-Nexus-Bridge-Token'] = studioState.bridgeToken.trim();
+    }
+    let res = await fetch(url, { headers: requestHeaders });
     if (!res.ok && !isManifest) {
       res = await fetch('/api/arvion?action=blender_addon_download', {
         headers: api?.getAuthHeaders ? api.getAuthHeaders() : {},
