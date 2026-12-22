@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nexus-orion-shell-v29';
+const CACHE_NAME = 'nexus-orion-shell-v30';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -42,8 +42,18 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then((cache) => cache.addAll(APP_SHELL))
-      .then(() => self.skipWaiting())
+      .then(() => {
+        // First install activates immediately; updates wait until the user taps the in-app update button.
+        if (!self.registration.active) return self.skipWaiting();
+        return undefined;
+      })
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'NERVIY_SKIP_WAITING') {
+    event.waitUntil(self.skipWaiting());
+  }
 });
 
 self.addEventListener('activate', (event) => {
