@@ -1,4 +1,6 @@
 const Accounts = require('../lib/accountsCore');
+const DurableApi = require('../lib/durableApi');
+const DurableState = require('../lib/durableStateStore');
 const ApiSecurity = require('../lib/apiSecurity');
 const ArvionCore = require('../lib/arvionCore');
 const AiVault = require('../lib/aiVaultCore');
@@ -65,7 +67,7 @@ async function probeNexusCoreService() {
   }
 }
 
-module.exports = async function handler(req, res) {
+async function handler(req, res) {
   if (ApiSecurity.applyApiSecurityHeaders(req, res)) return;
   const url = new URL(req.url || '/api/nexus-agent', 'http://localhost');
   const action = String(url.searchParams.get('action') || 'overview');
@@ -372,6 +374,17 @@ module.exports = async function handler(req, res) {
 
     return sendJson(res, 400, { error: 'Ação POST desconhecida no NEXUS Agent.' });
   } catch (err) {
+    if (err instanceof DurableState.DurableStateError) throw err;
     return sendJson(res, 400, { error: err?.message || 'Erro ao processar solicitação do agente.' });
   }
+}
+
+module.exports = (req, res) => {
+  if (req.method === 'OPTIONS') return handler(req, res);
+  return DurableApi.runDurableHandler(
+    req,
+    res,
+    ['accounts', 'ai_vault', 'memory_evolution', 'tasks'],
+    handler
+  );
 };
