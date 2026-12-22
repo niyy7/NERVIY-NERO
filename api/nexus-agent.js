@@ -71,14 +71,15 @@ async function handler(req, res) {
   if (ApiSecurity.applyApiSecurityHeaders(req, res)) return;
   const url = new URL(req.url || '/api/nexus-agent', 'http://localhost');
   const action = String(url.searchParams.get('action') || 'overview');
+  if (req.method === 'GET' && action === 'core_status') {
+    const core = await probeNexusCoreService();
+    return sendJson(res, 200, { ok: true, nexusCore: core });
+  }
+
   const currentUser = await getCurrentUserAsync(req, res);
   if (currentUser === undefined) return;
 
   if (req.method === 'GET') {
-    if (action === 'core_status') {
-      const core = await probeNexusCoreService();
-      return sendJson(res, 200, { ok: true, nexusCore: core });
-    }
 
     if (!currentUser) {
       return sendJson(res, 401, { error: 'Faça login para acessar tarefas, memória e ferramentas do agente.' });
@@ -380,7 +381,8 @@ async function handler(req, res) {
 }
 
 module.exports = (req, res) => {
-  if (req.method === 'OPTIONS') return handler(req, res);
+  const url = new URL(req.url || '/api/nexus-agent', 'http://localhost');
+  if (req.method === 'OPTIONS' || (req.method === 'GET' && url.searchParams.get('action') === 'core_status')) return handler(req, res);
   return DurableApi.runDurableHandler(
     req,
     res,
