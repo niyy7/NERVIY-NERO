@@ -4,7 +4,18 @@ const Accounts = require('../lib/accountsCore');
 const ApiSecurity = require('../lib/apiSecurity');
 const DurableApi = require('../lib/durableApi');
 const FeatureSchedule = require('../lib/featureScheduleCore');
+const DurableState = require('../lib/durableStateStore');
+const OtaReleaseCore = require('../lib/otaReleaseCore');
 const { getCurrentUser, checkSameOrigin, setUserSessionCookie } = require('./auth');
+
+function getOtaReleaseStore() {
+  return OtaReleaseCore.createOtaReleaseStore({
+    fs,
+    path,
+    durableState: DurableState,
+    filePath: path.join(path.dirname(Accounts.getDataFilePath()), 'nexus-ota-push.json'),
+  });
+}
 
 function sendJson(res, status, body) {
   res.statusCode = status;
@@ -282,13 +293,7 @@ async function handler(req, res) {
     }
 
     if (action === 'check_ota_update') {
-      const otaFile = path.join(path.dirname(Accounts.getDataFilePath()), 'nexus-ota-push.json');
-      let otaState = { active: false, buildVersion: '1.0.9', apkUrl: '/downloads/nexus-axiom-beta.apk', timestamp: 0 };
-      try {
-        if (fs.existsSync(otaFile)) {
-          otaState = JSON.parse(fs.readFileSync(otaFile, 'utf8'));
-        }
-      } catch {}
+      const otaState = getOtaReleaseStore().read();
       return sendJson(res, 200, { ok: true, otaState });
     }
 
@@ -880,12 +885,8 @@ async function handler(req, res) {
         publishedBy: currentUser.username || 'criador',
         timestamp: Number(body.timestamp || Date.now()),
       };
-      const otaFile = path.join(path.dirname(Accounts.getDataFilePath()), 'nexus-ota-push.json');
-      try {
-        fs.mkdirSync(path.dirname(otaFile), { recursive: true });
-        fs.writeFileSync(otaFile, JSON.stringify(otaState, null, 2), 'utf8');
-      } catch {}
-      return sendJson(res, 200, { ok: true, otaState });
+      const savedOtaState = getOtaReleaseStore().write(otaState);
+      return sendJson(res, 200, { ok: true, otaState: savedOtaState });
     } catch (err) {
       return sendJson(res, 500, { error: err.message || 'Erro ao gravar estado OTA.' });
     }
@@ -910,4 +911,4 @@ async function handler(req, res) {
   return sendJson(res, 400, { error: 'Ação POST desconhecida.' });
 }
 
-module.exports = (req, res) => DurableApi.runDurableHandler(req, res, ['accounts', 'feature_schedule'], handler);
+module.exports = (req, res) => DurableApi.runDurableHandler(req, res, ['accounts', 'feature_schedule', 'ota_releases'], handler);
