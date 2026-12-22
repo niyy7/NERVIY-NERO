@@ -11209,9 +11209,64 @@
     });
 
   if ('serviceWorker' in navigator && !window.NexusRuntime?.isBundledApp?.()) {
+    let webUpdateRegistration = null;
+    let webUpdateReloadStarted = false;
+    const updateBanner = $('appUpdateBanner');
+    const updateButton = $('applyAppUpdateBtn');
+    const dismissUpdateButton = $('dismissAppUpdateBtn');
+
+    const showWebUpdatePrompt = (registration) => {
+      if (!registration?.waiting || !navigator.serviceWorker.controller || !updateBanner) return;
+      updateBanner.hidden = false;
+      if (updateButton) {
+        updateButton.disabled = false;
+        updateButton.textContent = '↻ Atualizar agora';
+      }
+    };
+
+    if (dismissUpdateButton) {
+      dismissUpdateButton.onclick = () => {
+        if (updateBanner) updateBanner.hidden = true;
+      };
+    }
+
+    if (updateButton) {
+      updateButton.onclick = () => {
+        const waitingWorker = webUpdateRegistration?.waiting;
+        if (!waitingWorker) {
+          webUpdateRegistration?.update?.().catch(() => {});
+          showWebUpdatePrompt(webUpdateRegistration);
+          return;
+        }
+        if (webUpdateReloadStarted) return;
+        updateButton.disabled = true;
+        updateButton.textContent = 'Aplicando atualização…';
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (webUpdateReloadStarted) return;
+          webUpdateReloadStarted = true;
+          window.location.reload();
+        }, { once: true });
+        waitingWorker.postMessage({ type: 'NERVIY_SKIP_WAITING' });
+      };
+    }
+
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('/sw.js')
-        .then((reg) => reg.update().catch(() => {}))
+        .then((reg) => {
+          webUpdateRegistration = reg;
+          showWebUpdatePrompt(reg);
+          reg.addEventListener('updatefound', () => {
+            const installingWorker = reg.installing;
+            if (!installingWorker) return;
+            installingWorker.addEventListener('statechange', () => {
+              if (installingWorker.state === 'installed') showWebUpdatePrompt(reg);
+            });
+          });
+          reg.update().catch(() => {});
+          document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') reg.update().catch(() => {});
+          });
+        })
         .catch(() => {});
     });
   }
