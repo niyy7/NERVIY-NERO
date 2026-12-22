@@ -1684,7 +1684,6 @@ async function handler(req, res) {
             tokensUsed: result.tokensUsed || 0,
           }, finalPublicTask.id));
         }
-        }
       }
 
       sendSseEvent(res, 'done', {
