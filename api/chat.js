@@ -11,6 +11,7 @@ const ReasoningCore = require('../lib/nexusReasoningCore');
 const TaskEngine = require('../lib/nexusTaskEngine');
 const MemoryEvolution = require('../lib/nexusMemoryEvolution');
 const ModelRouter = require('../lib/modelRouterCore');
+const UpstashRateLimit = require('../lib/upstashRateLimit');
 const { isAuthorized, getAccessCode, getCurrentUser } = require('./auth');
 
 // Pre-warm live free models list non-blockingly to eliminate cold-start delay on fallback
@@ -88,8 +89,9 @@ const CORE_LOCAL_MODELS = [
 ];
 
 const rateBuckets = new Map();
+const upstashRateLimiter = UpstashRateLimit.createUpstashRateLimiter();
 
-function checkRateLimit(req) {
+function checkRateLimitLocally(req) {
   const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket?.remoteAddress || 'local';
   const now = Date.now();
   const bucket = rateBuckets.get(ip) || [];
@@ -101,6 +103,21 @@ function checkRateLimit(req) {
   fresh.push(now);
   rateBuckets.set(ip, fresh);
   return true;
+}
+
+async function checkRateLimit(req) {
+  const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket?.remoteAddress || 'local';
+  try {
+    const remote = await upstashRateLimiter.consume(ip, {
+      scope: 'chat',
+      limit: RATE_LIMIT_MAX_REQUESTS,
+      windowMs: RATE_LIMIT_WINDOW_MS,
+    });
+    if (remote.configured) return remote.allowed;
+  } catch {
+    // Redis is an optional cache/rate-limit layer. On an outage, retain the local guard.
+  }
+  return checkRateLimitLocally(req);
 }
 
 function sendJson(res, status, body) {
@@ -1284,7 +1301,7 @@ async function handler(req, res) {
     }
   }
 
-  if (!checkRateLimit(req)) {
+  if (!(await checkRateLimit(req))) {
     return sendJson(res, 429, { error: 'Limite de solicitações por minuto atingido. Aguarde alguns segundos.' });
   }
 
