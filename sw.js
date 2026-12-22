@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nerviy-nero-shell-v32';
+const CACHE_NAME = 'nerviy-nero-shell-v33';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -31,6 +31,7 @@ const APP_SHELL = [
   '/modules/klyraTalk.js',
   '/modules/blenderStudio.js',
   '/modules/blenderChatPreview.js',
+  '/modules/bugAgentQa.js',
   '/lib/blenderPreviewCore.js',
   '/modules/firebaseSync.js',
   '/vendor/three/three.module.js',
