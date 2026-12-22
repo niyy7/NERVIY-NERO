@@ -67,7 +67,7 @@ jobs:
           }
           trap cleanup EXIT
           mkdir -p android/keystore
-          keytool -genkeypair -noprompt -keyalg RSA -keysize 2048 -validity 2 \
+          keytool -genkeypair -noprompt -storetype JKS -keyalg RSA -keysize 2048 -validity 2 \
             -keystore "$KEYSTORE" \
             -storepass "$NEXUS_APK_KS_PASS" \
             -keypass "$NEXUS_APK_KEY_PASS" \
