@@ -57,6 +57,16 @@ public class NexusLocalWifiServer {
     private final Context appContext;
     private final ExecutorService workers = Executors.newCachedThreadPool();
     private final SecureRandom random = new SecureRandom();
+    private static final int MAX_PIN_FAILURES = 5;
+    private static final long PIN_WINDOW_MS = 10L * 60L * 1000L;
+    private static final long PIN_LOCKOUT_MS = 15L * 60L * 1000L;
+    private final Map<String, PinAttemptState> pinAttemptStates = new HashMap<String, PinAttemptState>();
+
+    private static final class PinAttemptState {
+        long windowStartedAt;
+        int failures;
+        long blockedUntil;
+    }
 
     private volatile boolean running = false;
     private volatile ServerSocket serverSocket = null;
@@ -543,14 +553,24 @@ public class NexusLocalWifiServer {
             String bodyStr = new String(bodyBytes, StandardCharsets.UTF_8);
 
             String origin = headers.get("origin");
+            if (origin != null && !origin.trim().isEmpty() && !isAllowedOrigin(origin)) {
+                sendJson(out, 403, "{\"error\":\"Origem não permitida pelo servidor local.\"}", null);
+                socket.close();
+                return;
+            }
             if ("OPTIONS".equals(method)) {
-                sendCorsPreflight(out, origin);
+                if (origin == null || origin.trim().isEmpty()) {
+                    sendJson(out, 403, "{\"error\":\"Preflight sem origem válida.\"}", null);
+                } else {
+                    sendCorsPreflight(out, origin);
+                }
                 socket.close();
                 return;
             }
 
             InetAddress remoteAddr = socket.getInetAddress();
             boolean isLoopback = remoteAddr != null && remoteAddr.isLoopbackAddress();
+            String clientAddress = remoteAddr != null ? remoteAddr.getHostAddress() : "unknown";
             if (!isLoopback && !isWifiSharingEnabled()) {
                 sendJson(out, 403, "{\"error\":\"Servidor Wi-Fi do celular está pausado.\"}", origin);
                 socket.close();
@@ -568,16 +588,16 @@ public class NexusLocalWifiServer {
 
             boolean isMcpRoute = "/mcp".equals(path) || "/api/mcp".equals(path) || "/.well-known/mcp.json".equals(path);
             if (path.startsWith("/api/") || isMcpRoute) {
-                if (!isLoopback && isPairingRequired() && !"/api/ping".equals(path) && !"/.well-known/mcp.json".equals(path)) {
-                    String action = queryMap.get("action");
-                    boolean isPairEndpoint = "/api/system".equals(path) && "lan_pair".equals(action);
-                    if (!isPairEndpoint && !isPeerAuthorized(headers)) {
-                        sendJson(out, 403, "{\"error\":\"Pareamento Wi-Fi obrigatório. Digite o PIN exibido no celular.\",\"lanPairingRequired\":true}", origin);
-                        socket.close();
-                        return;
-                    }
+                boolean publicProbe = "GET".equals(method)
+                        && ("/api/ping".equals(path) || "/.well-known/mcp.json".equals(path));
+                String action = queryMap.get("action");
+                boolean isPairEndpoint = "POST".equals(method) && "/api/system".equals(path) && "lan_pair".equals(action);
+                if (isPairingRequired() && !publicProbe && !isPairEndpoint && !isPeerAuthorized(headers)) {
+                    sendJson(out, 403, "{\"error\":\"Pareamento Wi-Fi obrigatório. Digite o PIN exibido no celular.\",\"lanPairingRequired\":true}", origin);
+                    socket.close();
+                    return;
                 }
-                routeLocalApi(method, path, queryMap, bodyStr, origin, out);
+                routeLocalApi(method, path, queryMap, bodyStr, origin, out, clientAddress);
                 socket.close();
                 return;
             }
@@ -627,7 +647,94 @@ public class NexusLocalWifiServer {
         return sha256Hex(secret + ":" + getPairingPin());
     }
 
-    private void routeLocalApi(String method, String path, Map<String, String> query, String bodyStr, String origin, OutputStream out) throws IOException {
+    public String getLocalLanPairToken() {
+        return getPairToken();
+    }
+
+    private boolean isAllowedOrigin(String origin) {
+        if (origin == null || origin.trim().isEmpty()) return true;
+        String candidate = origin.trim();
+        if (MainActivity.LOCAL_APP_ORIGIN.equals(candidate)) return true;
+        int port = getActivePort();
+        if (port <= 0) return false;
+        if (("http://127.0.0.1:" + port).equals(candidate)
+                || ("http://localhost:" + port).equals(candidate)) return true;
+        for (Map<String, String> address : discoverLanAddresses()) {
+            String ip = address != null ? address.get("ip") : null;
+            if (ip != null && ("http://" + ip + ":" + port).equals(candidate)) return true;
+        }
+        return false;
+    }
+
+    private synchronized void prunePinAttemptStates(long now) {
+        Iterator<Map.Entry<String, PinAttemptState>> it = pinAttemptStates.entrySet().iterator();
+        while (it.hasNext()) {
+            PinAttemptState state = it.next().getValue();
+            if (state == null || (state.blockedUntil <= now && now - state.windowStartedAt > PIN_WINDOW_MS)) it.remove();
+        }
+    }
+
+    private synchronized long getPinLockoutUntil(String clientAddress, long now) {
+        prunePinAttemptStates(now);
+        PinAttemptState state = pinAttemptStates.get(clientAddress);
+        return state != null ? state.blockedUntil : 0L;
+    }
+
+    private synchronized int recordPinFailure(String clientAddress, long now) {
+        prunePinAttemptStates(now);
+        PinAttemptState state = pinAttemptStates.get(clientAddress);
+        if (state == null || now < state.windowStartedAt || now - state.windowStartedAt > PIN_WINDOW_MS) {
+            state = new PinAttemptState();
+            state.windowStartedAt = now;
+            pinAttemptStates.put(clientAddress, state);
+        }
+        state.failures++;
+        if (state.failures >= MAX_PIN_FAILURES) state.blockedUntil = now + PIN_LOCKOUT_MS;
+        return state.failures;
+    }
+
+    private synchronized void clearPinFailures(String clientAddress) {
+        pinAttemptStates.remove(clientAddress);
+    }
+
+    private boolean isVerifiedLocalCreator(JSONObject user) {
+        return user != null
+                && !user.optBoolean("localDeviceAccount", true)
+                && user.optBoolean("serverVerifiedCreatorSession", false)
+                && user.optBoolean("emailVerified", false)
+                && "creator".equalsIgnoreCase(user.optString("role", ""));
+    }
+
+    private void normalizeOfflineLocalAccount(JSONObject user) {
+        if (user == null || !user.optBoolean("localDeviceAccount", false)) return;
+        try {
+            user.put("role", "member");
+            user.put("isCreator", false);
+            user.put("verified", false);
+            user.put("emailVerified", false);
+            user.remove("creatorEmblem");
+            user.remove("serverVerifiedCreatorSession");
+            JSONObject permissions = user.optJSONObject("permissions");
+            if (permissions != null) {
+                String[] creatorPermissions = new String[] {
+                    "appPhotoStudio", "betaAdmin", "arvionDev", "aiBridges",
+                    "globalRules", "creatorEmblem", "veyraReserve", "otaPush", "systemManager"
+                };
+                for (String permission : creatorPermissions) permissions.put(permission, false);
+            }
+            JSONArray badges = user.optJSONArray("badges");
+            if (badges != null) {
+                JSONArray safeBadges = new JSONArray();
+                for (int i = 0; i < badges.length(); i++) {
+                    String badge = badges.optString(i, "");
+                    if (!"criador".equalsIgnoreCase(badge) && !"verified".equalsIgnoreCase(badge)) safeBadges.put(badge);
+                }
+                user.put("badges", safeBadges);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void routeLocalApi(String method, String path, Map<String, String> query, String bodyStr, String origin, OutputStream out, String clientAddress) throws IOException {
         try {
             if ("/.well-known/mcp.json".equals(path)) {
                 JSONObject manifest = new JSONObject();
@@ -660,12 +767,30 @@ public class NexusLocalWifiServer {
             if ("/api/system".equals(path)) {
                 String action = query.containsKey("action") ? query.get("action") : "diagnostics";
                 if ("lan_pair".equals(action) && "POST".equals(method)) {
+                    long now = System.currentTimeMillis();
+                    long blockedUntil = getPinLockoutUntil(clientAddress, now);
+                    if (blockedUntil > now) {
+                        JSONObject lockout = new JSONObject();
+                        lockout.put("error", "Muitas tentativas de PIN. Tente novamente mais tarde.");
+                        lockout.put("retryAfterSeconds", Math.max(1L, (blockedUntil - now + 999L) / 1000L));
+                        sendJson(out, 429, lockout.toString(), origin);
+                        return;
+                    }
                     JSONObject body = safeJsonObj(bodyStr);
                     String supplied = body.optString("code", body.optString("pin", ""));
                     if (!constantTimeEquals(getPairingPin(), supplied.trim())) {
-                        sendJson(out, 401, "{\"error\":\"PIN Wi-Fi incorreto.\"}", origin);
+                        int failures = recordPinFailure(clientAddress, now);
+                        if (failures >= MAX_PIN_FAILURES) {
+                            JSONObject lockout = new JSONObject();
+                            lockout.put("error", "Limite de tentativas atingido. PIN bloqueado temporariamente.");
+                            lockout.put("retryAfterSeconds", PIN_LOCKOUT_MS / 1000L);
+                            sendJson(out, 429, lockout.toString(), origin);
+                        } else {
+                            sendJson(out, 401, "{\"error\":\"PIN Wi-Fi incorreto.\"}", origin);
+                        }
                         return;
                     }
+                    clearPinFailures(clientAddress);
                     String token = getPairToken();
                     JSONObject resp = new JSONObject();
                     resp.put("ok", true);
@@ -733,7 +858,8 @@ public class NexusLocalWifiServer {
                         File activeFile = new File(getLocalDataDir(), "nexus_active_user.json");
                         String activeRaw = readFileText(activeFile);
                         JSONObject activeUser = (activeRaw != null && !activeRaw.isEmpty()) ? safeJsonObj(activeRaw) : new JSONObject();
-                        if (!activeUser.optBoolean("isCreator", false)) {
+                        normalizeOfflineLocalAccount(activeUser);
+                        if (!isVerifiedLocalCreator(activeUser)) {
                             sendJson(out, 403, "{\"error\":\"Acesso negado: apenas o Criador verificado pode alterar as imagens e o símbolo global do app.\"}", origin);
                             return;
                         }
@@ -771,7 +897,8 @@ public class NexusLocalWifiServer {
                         File activeFile = new File(getLocalDataDir(), "nexus_active_user.json");
                         String activeRaw = readFileText(activeFile);
                         JSONObject activeUser = (activeRaw != null && !activeRaw.isEmpty()) ? safeJsonObj(activeRaw) : new JSONObject();
-                        if (!activeUser.optBoolean("isCreator", false)) {
+                        normalizeOfflineLocalAccount(activeUser);
+                        if (!isVerifiedLocalCreator(activeUser)) {
                             sendJson(out, 403, "{\"error\":\"Acesso negado: apenas o Criador verificado pode alterar as regras globais do aplicativo.\"}", origin);
                             return;
                         }
@@ -881,7 +1008,8 @@ public class NexusLocalWifiServer {
                     if ("vault_status".equals(chatAct)) {
                         File activeFile = new File(getLocalDataDir(), "nexus_active_user.json");
                         JSONObject activeUser = safeJsonObj(readFileText(activeFile));
-                        if (!activeUser.optBoolean("isCreator", false)) {
+                        normalizeOfflineLocalAccount(activeUser);
+                        if (!isVerifiedLocalCreator(activeUser)) {
                             sendJson(out, 403, "{\"error\":\"Acesso negado: o Cofre Secreto de APIs é exclusivo da conta do Criador.\"}", origin);
                             return;
                         }
@@ -898,7 +1026,7 @@ public class NexusLocalWifiServer {
                         JSONObject activeUser = safeJsonObj(readFileText(activeFile));
                         JSONObject qResp = new JSONObject();
                         qResp.put("ok", true);
-                        qResp.put("isCreator", activeUser.optBoolean("isCreator", false));
+                        qResp.put("isCreator", isVerifiedLocalCreator(activeUser));
                         qResp.put("localAndroidEngine", true);
                         qResp.put("quotas", new JSONArray());
                         qResp.put("customAis", new JSONArray());
@@ -991,6 +1119,8 @@ public class NexusLocalWifiServer {
                 if ("GET".equals(method)) {
                     String activeRaw = readFileText(activeFile);
                     JSONObject activeUser = (activeRaw != null && !activeRaw.isEmpty()) ? safeJsonObj(activeRaw) : null;
+                    normalizeOfflineLocalAccount(activeUser);
+                    if (activeUser != null && activeUser.optBoolean("localDeviceAccount", false)) writeFileText(activeFile, activeUser.toString());
                     boolean hasUser = activeUser != null && activeUser.has("id");
                     JSONObject resp = new JSONObject();
                     resp.put("ok", true);
@@ -1033,7 +1163,8 @@ public class NexusLocalWifiServer {
                         sendJson(out, 401, "{\"error\":\"Faça login primeiro para concluir seu perfil inicial.\"}", origin);
                         return;
                     }
-                    if (!reqBody.optBoolean("skip", false)) {
+                    normalizeOfflineLocalAccount(activeUser);
+                    if (!reqBody.optBoolean("skip", false))
                         if (reqBody.has("displayName") && !reqBody.optString("displayName", "").trim().isEmpty()) {
                             activeUser.put("displayName", reqBody.optString("displayName").trim());
                         }
@@ -1097,8 +1228,6 @@ public class NexusLocalWifiServer {
                 }
                 String cleanHandle = idf.replaceFirst("^@", "").split("@")[0].replaceAll("[^a-zA-Z0-9._-]", "").toLowerCase(Locale.ROOT);
                 if (cleanHandle.isEmpty()) cleanHandle = "nexus.user";
-                boolean isCreatorHint = "fellipealvesdossantosreidelas@gmail.com".equalsIgnoreCase(idf) || "cane_wyizard".equalsIgnoreCase(cleanHandle);
-
                 String rawUsers = readFileText(usersFile);
                 JSONArray usersArr = new JSONArray();
                 if (rawUsers != null && rawUsers.trim().startsWith("[")) {
@@ -1118,25 +1247,37 @@ public class NexusLocalWifiServer {
                 if (matched == null) {
                     matched = new JSONObject();
                     matched.put("id", "local-" + cleanHandle);
-                    matched.put("username", isCreatorHint ? "cane_wyizard" : cleanHandle);
+                    matched.put("username", cleanHandle);
                     matched.put("displayName", reqBody.has("displayName") && !reqBody.optString("displayName", "").isEmpty()
                             ? reqBody.optString("displayName")
-                            : (isCreatorHint ? "Fellipe Alves (Criador)" : cleanHandle));
+                            : cleanHandle);
                     matched.put("email", idf.contains("@") ? idf : (cleanHandle + "@nexus.local"));
-                    matched.put("role", isCreatorHint ? "creator" : "member");
-                    matched.put("isCreator", isCreatorHint);
-                    matched.put("verified", true);
+                    matched.put("role", "member");
+                    matched.put("isCreator", false);
+                    matched.put("verified", false);
+                    matched.put("emailVerified", false);
                     matched.put("accessStatus", "active");
                     matched.put("onboardingDone", false);
                     matched.put("region", "BR-Sudeste");
                     matched.put("localDeviceAccount", true);
                     JSONObject veyra = new JSONObject();
-                    veyra.put("balance", isCreatorHint ? 99999 : 500);
+                    veyra.put("balance", 500);
                     veyra.put("history", new JSONArray());
                     matched.put("veyra", veyra);
                     usersArr.put(matched);
-                    writeFileText(usersFile, usersArr.toString());
                 }
+                normalizeOfflineLocalAccount(matched);
+                boolean storedLocalAccount = false;
+                for (int i = 0; i < usersArr.length(); i++) {
+                    JSONObject savedUser = usersArr.optJSONObject(i);
+                    if (savedUser != null && matched.optString("id", "").equals(savedUser.optString("id", ""))) {
+                        usersArr.put(i, matched);
+                        storedLocalAccount = true;
+                        break;
+                    }
+                }
+                if (!storedLocalAccount) usersArr.put(matched);
+                writeFileText(usersFile, usersArr.toString());
                 writeFileText(activeFile, matched.toString());
                 JSONObject resp = new JSONObject();
                 resp.put("ok", true);
@@ -1156,7 +1297,8 @@ public class NexusLocalWifiServer {
                 if ("POST".equals(method)) {
                     JSONObject body = safeJsonObj(bodyStr);
                     String pAct = body.optString("action", act).toLowerCase(Locale.ROOT);
-                    boolean isCreator = activeUser.optBoolean("isCreator", false);
+                    normalizeOfflineLocalAccount(activeUser);
+                    boolean isCreator = isVerifiedLocalCreator(activeUser);
                     if ("save_feature_schedule".equals(pAct)) {
                         if (!isCreator) {
                             sendJson(out, 403, "{\"error\":\"Acesso negado: apenas o Criador pode configurar cronogramas de liberação.\"}", origin);
@@ -1270,7 +1412,7 @@ public class NexusLocalWifiServer {
                     JSONObject schedItems = safeJsonObj(readFileText(schedFile));
                     JSONObject resp = new JSONObject();
                     resp.put("ok", true);
-                    resp.put("isCreator", activeUser.optBoolean("isCreator", false));
+                    resp.put("isCreator", isVerifiedLocalCreator(activeUser));
                     resp.put("serverNow", System.currentTimeMillis());
                     resp.put("items", schedItems);
                     resp.put("updatedAt", System.currentTimeMillis());
@@ -1483,12 +1625,14 @@ public class NexusLocalWifiServer {
     }
 
     private void appendCorsHeaders(StringBuilder hdr, String origin) {
-        String allow = (origin != null && !origin.isEmpty()) ? origin : MainActivity.LOCAL_APP_ORIGIN;
-        hdr.append("Access-Control-Allow-Origin: ").append(allow).append("\r\n");
-        hdr.append("Access-Control-Allow-Credentials: true\r\n");
-        hdr.append("Access-Control-Allow-Private-Network: true\r\n");
-        hdr.append("Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n");
-        hdr.append("Access-Control-Allow-Headers: Content-Type, Authorization, X-Nexus-Access-Code, X-Nexus-Creator-Device, X-Nexus-Lan-Pair, X-Nexus-Mcp-Token, Mcp-Session-Id\r\n");
+        if (origin != null && !origin.trim().isEmpty() && isAllowedOrigin(origin)) {
+            hdr.append("Access-Control-Allow-Origin: ").append(origin.trim()).append("\r\n");
+            hdr.append("Access-Control-Allow-Credentials: true\r\n");
+            hdr.append("Access-Control-Allow-Private-Network: true\r\n");
+            hdr.append("Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n");
+            hdr.append("Access-Control-Allow-Headers: Content-Type, Authorization, X-Nexus-Access-Code, X-Nexus-Creator-Device, X-Nexus-Lan-Pair, X-Nexus-Mcp-Token, Mcp-Session-Id\r\n");
+        }
+        hdr.append("Vary: Origin\r\n");
     }
 
     private void sendCorsPreflight(OutputStream out, String origin) throws IOException {
