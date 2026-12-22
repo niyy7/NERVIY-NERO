@@ -24,6 +24,12 @@ function getAccessCode() {
 function getSessionSecret() {
   const explicit = process.env.NEXUS_SESSION_SECRET;
   if (explicit) return explicit;
+  if (DurableState.isDatabaseRequired()) {
+    throw new DurableState.DurableStateError(
+      'SESSION_SECRET_REQUIRED',
+      'Defina NEXUS_SESSION_SECRET como segredo estável no servidor antes de ativar a persistência durável.'
+    );
+  }
   const code = getAccessCode();
   if (code) {
     return crypto.createHash('sha256').update(`nexus-orion:${code}`).digest('hex');
