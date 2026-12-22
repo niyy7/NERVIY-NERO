@@ -1287,10 +1287,14 @@ async function handler(req, res) {
     let quotaCheck;
     try {
       const consumeQuota = () => {
+        const activeUser = getCurrentUser(req);
+        if (!activeUser || activeUser.id !== currentUser.id) {
+          return { sessionInvalid: true, error: 'Sessão expirada ou revogada. Faça login novamente.' };
+        }
         const acctStore = Accounts.readStore();
-        const result = Accounts.consumeDailyAiMessageQuota(acctStore, currentUser.id);
+        const result = Accounts.consumeDailyAiMessageQuota(acctStore, activeUser.id);
         if (result.allowed) Accounts.writeStore(acctStore);
-        return result;
+        return { ...result, activeUser, sessionInvalid: false };
       };
       quotaCheck = DurableState.isDatabaseRequired()
         ? await DurableState.withStateTransaction(['accounts'], consumeQuota)
@@ -1298,6 +1302,10 @@ async function handler(req, res) {
     } catch {
       return DurableApi.sendPersistenceUnavailable(res);
     }
+    if (quotaCheck.sessionInvalid) {
+      return sendJson(res, 401, { error: quotaCheck.error });
+    }
+    currentUser = quotaCheck.activeUser;
     if (!quotaCheck.allowed) {
       return sendJson(res, 429, { error: quotaCheck.error, quotaExceeded: true, limit: quotaCheck.limit, used: quotaCheck.used });
     }
