@@ -5,6 +5,7 @@ const Accounts = require('../lib/accountsCore');
 const ApiSecurity = require('../lib/apiSecurity');
 const LanCore = require('../lib/lanServerCore');
 
+const DurableApi = require('../lib/durableApi');
 const COOKIE_NAME = 'nexus_orion_session';
 const USER_COOKIE_NAME = 'nexus_user_session';
 const CREATOR_DEVICE_COOKIE = 'nexus_creator_device';
@@ -1074,7 +1075,7 @@ function isLanPaired(req, lanConfig) {
   return false;
 }
 
-module.exports = handler;
+module.exports = (req, res) => DurableApi.runDurableHandler(req, res, ['accounts'], handler);
 module.exports.isAuthorized = isAuthorized;
 module.exports.getAccessCode = getAccessCode;
 module.exports.getCurrentUser = getCurrentUser;
