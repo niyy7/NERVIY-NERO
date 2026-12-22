@@ -13,6 +13,7 @@ const APP_SHELL = [
   '/lib/graphicsCore.js',
   '/lib/blenderStudioCore.js',
   '/lib/deviceBridgeCore.js',
+  '/lib/sseParserCore.js',
   '/lib/rustudioBridgeCore.js',
   '/modules/earthGlobe.js',
   '/modules/minePc.js',
