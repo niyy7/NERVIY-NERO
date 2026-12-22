@@ -1,4 +1,4 @@
--- NERVIY-NERO durable state foundation (PostgreSQL / Neon)
+-- NERVIY-NERO durable state foundation (Prisma Postgres / PostgreSQL)
 -- Safe to run more than once. Existing rows are never overwritten.
 BEGIN;
 
@@ -30,15 +30,30 @@ CREATE TABLE IF NOT EXISTS nerviy_migration_history (
   applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- The current account-store shape is retained at first so that the migration
--- does not silently discard fields that the existing application already uses.
--- Import an existing backup before the first production write to this row.
+-- Seed only empty defaults. Existing rows are never overwritten.
+-- Before production use, import and verify the real account/state exports.
 INSERT INTO nerviy_state_store (namespace, payload, revision)
-VALUES (
-  'accounts',
-  '{"users":[],"verificationRequests":[],"betaInvites":[],"economy":{"systemReserve":0,"history":[],"updatedAt":null,"updatedBy":null}}'::jsonb,
-  1
-)
+VALUES
+  (
+    'accounts',
+    '{"users":[],"verificationRequests":[],"betaInvites":[],"economy":{"systemReserve":0,"history":[],"updatedAt":null,"updatedBy":null}}'::jsonb,
+    1
+  ),
+  (
+    'flock',
+    '{"posts":[],"follows":[],"blocks":[],"reports":[],"connections":{},"communities":[],"purchases":[],"customPrices":{},"customRewards":{},"completedMissions":{}}'::jsonb,
+    1
+  ),
+  (
+    'music',
+    '{"connections":{},"playlists":[],"activities":{},"playEvents":[],"userStats":{}}'::jsonb,
+    1
+  ),
+  (
+    'servion',
+    '{}'::jsonb,
+    1
+  )
 ON CONFLICT (namespace) DO NOTHING;
 
 COMMIT;
