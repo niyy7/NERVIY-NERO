@@ -7,7 +7,7 @@ const MemoryEvolution = require('../lib/nexusMemoryEvolution');
 const ReasoningCore = require('../lib/nexusReasoningCore');
 const TaskEngine = require('../lib/nexusTaskEngine');
 const ModelRouter = require('../lib/modelRouterCore');
-const { getCurrentUser, checkSameOrigin } = require('./auth');
+const { getCurrentUserAsync, checkSameOrigin } = require('./auth');
 
 function sendJson(res, status, body) {
   res.statusCode = status;
@@ -69,7 +69,8 @@ module.exports = async function handler(req, res) {
   if (ApiSecurity.applyApiSecurityHeaders(req, res)) return;
   const url = new URL(req.url || '/api/nexus-agent', 'http://localhost');
   const action = String(url.searchParams.get('action') || 'overview');
-  const currentUser = getCurrentUser(req);
+  const currentUser = await getCurrentUserAsync(req, res);
+  if (currentUser === undefined) return;
 
   if (req.method === 'GET') {
     if (action === 'core_status') {
