@@ -1802,7 +1802,7 @@
       let data = await parseJsonSafe(res);
       if (!data && !window.NexusRuntime?.isBundledApp?.()) {
         try {
-          res = await fetch('/api/auth', {
+          res = await apiFetch('/api/auth', {
             method: 'POST',
             credentials: 'include',
             headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
@@ -1853,7 +1853,7 @@
       let data = await parseJsonSafe(res);
       if (!data && !window.NexusRuntime?.isBundledApp?.()) {
         try {
-          res = await fetch('/api/auth', {
+          res = await apiFetch('/api/auth', {
             method: 'POST',
             credentials: 'include',
             headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
@@ -2600,7 +2600,7 @@
   async function syncStateToServer(notify = false) {
     const token = stateObserver?.beginRequest({ source: 'system-sync', kind: 'busy' });
     try {
-      const r = await fetch('/api/system?action=state', {
+      const r = await apiFetch('/api/system?action=state', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({
@@ -4337,7 +4337,7 @@
           showToast(patch.rotateCode ? '🔄 Novo PIN Wi-Fi gerado!' : 'Configuração Wi-Fi do celular atualizada!');
           return;
         }
-        const res = await fetch('/api/system?action=lan_config', {
+        const res = await apiFetch('/api/system?action=lan_config', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
           body: JSON.stringify(patch),
@@ -4424,7 +4424,7 @@
         if (errEl) errEl.textContent = '';
         if (btn) btn.disabled = true;
         try {
-          const res = await fetch('/api/system?action=lan_pair', {
+          const res = await apiFetch('/api/system?action=lan_pair', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
             body: JSON.stringify({ code: pin }),
@@ -5545,7 +5545,7 @@
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
       if (sessionId !== activeSpeechSession) return null;
       try {
-        const res = await fetch('/api/voice', {
+        const res = await apiFetch('/api/voice', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: reqBody,
@@ -6278,7 +6278,7 @@
             }
             applyBtn.disabled = true;
             try {
-              const res = await fetch('/api/accounts?action=apply_chat_proposal', {
+              const res = await apiFetch('/api/accounts?action=apply_chat_proposal', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
                 body: JSON.stringify({ changes: prop.changes }),
@@ -7143,7 +7143,7 @@
           if (allDone) {
             addSignal('Missão Concluída', m.title, 'common');
             if (!wasCompleted && state.auth.userAuthenticated) {
-              fetch('/api/accounts?action=veyra_reward', {
+              apiFetch('/api/accounts?action=veyra_reward', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
                 body: JSON.stringify({ milestone: 'mission_completed', refId: m.id }),
@@ -7892,7 +7892,7 @@
     if (statusEl) statusEl.textContent = 'Consultando Open-Meteo…';
     try {
       const qs = new URLSearchParams(params);
-      const r = await fetch(`/api/weather?${qs.toString()}`, { headers: getAuthHeaders() });
+      const r = await apiFetch(`/api/weather?${qs.toString()}`, { headers: getAuthHeaders() });
       const data = await r.json();
       if (!r.ok || !data.ok) throw new Error(data.error || `HTTP ${r.status}`);
       state.weatherData = data;
@@ -9325,7 +9325,7 @@
         const code = ($('authCodeInput')?.value || '').trim();
         if ($('authError')) $('authError').textContent = '';
         try {
-          const res = await fetch('/api/auth', {
+          const res = await apiFetch('/api/auth', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ code }),
@@ -9346,7 +9346,7 @@
       $('saveAccess').onclick = async () => {
         const code = ($('accessCode')?.value || '').trim();
         try {
-          const res = await fetch('/api/auth', {
+          const res = await apiFetch('/api/auth', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ code }),
@@ -9367,7 +9367,7 @@
       $('forgetAccess').onclick = async () => {
         sessionStorage.removeItem(ACCESS_KEY);
         if ($('accessCode')) $('accessCode').value = '';
-        await fetch('/api/auth', { method: 'DELETE' }).catch(() => {});
+        await apiFetch('/api/auth', { method: 'DELETE' }).catch(() => {});
         if ($('accessStatus')) $('accessStatus').textContent = 'Sessão encerrada.';
         await accountAuthHandlers.logout?.().catch(() => {});
         getAccountUiContext().logout();
