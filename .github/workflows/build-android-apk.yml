@@ -75,10 +75,10 @@ jobs:
           const fs = require('node:fs');
           const xml = fs.readFileSync('android/AndroidManifest.xml', 'utf8');
           const name = xml.match(/android:versionName="([^"]+)"/)?.[1];
-          const code = xml.match(/android:versionCode="(\\d+)"/)?.[1];
+          const code = xml.match(/android:versionCode="([0-9]+)"/)?.[1];
           if (!name || !code) throw new Error('Android version metadata not found.');
-          process.stdout.write(`name=${name}\\ncode=${code}\\n`);
-          NODE
+          process.stdout.write('name=' + name + '\n');
+          process.stdout.write('code=' + code + '\n');
 
       - name: Build & sign Android APK
         env:
@@ -89,7 +89,7 @@ jobs:
           NEXUS_PUBLIC_SERVER_URL: ${{ inputs.public_server_url }}
         run: |
           set -euo pipefail
-          if echo "$NEXUS_PUBLIC_SERVER_URL" | grep -Eqi 'ais-(dev|pre)-|\\.run\\.app'; then
+          if echo "$NEXUS_PUBLIC_SERVER_URL" | grep -Eqi 'ais-(dev|pre)-|[.]run[.]app'; then
             echo "Erro de segurança: URL temporária de preview detectada e bloqueada no build do APK." >&2
             exit 1
           fi
