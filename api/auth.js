@@ -1107,7 +1107,7 @@ module.exports.getAccessCode = getAccessCode;
 module.exports.getCurrentUser = getCurrentUser;
 module.exports.getCurrentUserAsync = getCurrentUserAsync;
 module.exports.handleOAuthStart = handleOAuthStart;
-module.exports.handleOAuthCallback = handleOAuthCallback;
+module.exports.handleOAuthCallback = (req, res, provider) => DurableApi.runDurableHandler(req, res, ['accounts'], () => handleOAuthCallback(req, res, provider));
 module.exports.getOAuthConfigs = getOAuthConfigs;
 module.exports.checkSameOrigin = checkSameOrigin;
 module.exports.setUserSessionCookie = setUserSessionCookie;
