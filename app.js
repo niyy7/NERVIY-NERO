@@ -6530,40 +6530,51 @@
           $('messages').scrollTop = $('messages').scrollHeight;
         };
 
+        const parseStreamFrame = (frame) => {
+          const message = window.NexusSseParserCore?.parseSseFrame?.(frame);
+          if (!message?.data) return;
+          let parsed;
+          try { parsed = JSON.parse(message.data); } catch { return; }
+
+          if (message.event === 'nexus_event' && parsed?.type) {
+            streamedEvents.push(parsed);
+            const bubble = ensureStreamBubble();
+            const tLog = bubble?.querySelector('#streamThoughtLog');
+            const label = parsed.title || parsed.label || parsed.message || parsed.type;
+            liveThoughtLines.push(String(label).slice(0, 120));
+            if (tLog) tLog.textContent = liveThoughtLines.slice(-8).map((l) => `• ${l}`).join('\n');
+            renderStreamPreview(true);
+          } else if (message.event === 'delta' && typeof parsed.text === 'string') {
+            streamedText += parsed.text;
+            renderStreamPreview(false);
+          } else if (message.event === 'done') {
+            data = parsed;
+          } else if (message.event === 'error') {
+            throw new Error(parsed.error || 'Falha no streaming da IA.');
+          }
+        };
+
+        if (!window.NexusSseParserCore?.consumeSseFrames || !window.NexusSseParserCore?.parseSseFrame) {
+          throw new Error('O leitor de streaming do NERVIY não foi carregado. Atualize o app e tente novamente.');
+        }
+
         while (true) {
           const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const frames = buffer.split('\n\n');
-          buffer = frames.pop() || '';
-          for (const frame of frames) {
-            const lines = frame.split('\n');
-            let evName = 'message';
-            let evData = '';
-            for (const line of lines) {
-              if (line.startsWith('event:')) evName = line.slice(6).trim();
-              else if (line.startsWith('data:')) evData += line.slice(5).trim();
-            }
-            if (!evData) continue;
-            let parsed;
-            try { parsed = JSON.parse(evData); } catch { continue; }
-            if (evName === 'nexus_event' && parsed?.type) {
-              streamedEvents.push(parsed);
-              const tLog = streamBubble?.querySelector('#streamThoughtLog');
-              const label = parsed.title || parsed.label || parsed.message || parsed.type;
-              liveThoughtLines.push(String(label).slice(0, 120));
-              if (tLog) tLog.textContent = liveThoughtLines.slice(-8).map((l) => `• ${l}`).join('\n');
-              renderStreamPreview(true);
-            } else if (evName === 'delta' && parsed.text) {
-              streamedText += parsed.text;
-              renderStreamPreview(false);
-            } else if (evName === 'done') {
-              data = parsed;
-            } else if (evName === 'error') {
-              throw new Error(parsed.error || 'Falha no streaming da IA.');
-            }
+          if (done) {
+            const finalChunk = decoder.decode();
+            const finalResult = window.NexusSseParserCore.consumeSseFrames(buffer, finalChunk, true);
+            buffer = finalResult.remainder;
+            for (const frame of finalResult.frames) parseStreamFrame(frame);
+            break;
           }
+
+          const decodedChunk = decoder.decode(value, { stream: true });
+          const parsedChunk = window.NexusSseParserCore.consumeSseFrames(buffer, decodedChunk, false);
+          buffer = parsedChunk.remainder;
+          for (const frame of parsedChunk.frames) parseStreamFrame(frame);
         }
+
+        renderStreamPreview(true);
         $('streamingIndicator')?.remove();
         if (!data.reply && streamedText.trim()) {
           data.reply = streamedText.trim();
@@ -6655,7 +6666,7 @@
     const reqToken = stateObserver?.beginRequest({ source: 'askAiDirect', kind: 'processing', agentId });
     let explicitLatency = null;
     try {
-      const res = await fetch('/api/chat', {
+      const res = await apiFetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({
