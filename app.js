@@ -1689,30 +1689,12 @@
         ...getAuthHeaders(),
       },
     };
-    // Only send the device-generated pairing proof to this APK's own local server URLs, never to the cloud API.
-    const nativeLocalBaseUrls = [
-      loopback,
-      window.NexusAndroid?.getLocalWifiServerUrl?.()?.replace(/\/+$/, '') || '',
-    ].filter(Boolean);
-    if (base && nativeLocalBaseUrls.includes(base)) {
-      try {
-        const localPairToken = String(window.NexusAndroid?.getLocalLanPairToken?.() || '').trim();
-        if (localPairToken) opts.headers['X-Nexus-Lan-Pair'] = localPairToken;
-      } catch {}
-    }
     try {
       const res = await fetch(url, opts);
       if (base && !res.ok) {
         const ct = String(res.headers?.get?.('content-type') || '');
         if (!ct.includes('application/json')) {
-          if (loopback && base !== loopback) {
-            const localHeaders = { ...opts.headers };
-            try {
-              const localPairToken = String(window.NexusAndroid?.getLocalLanPairToken?.() || '').trim();
-              if (localPairToken) localHeaders['X-Nexus-Lan-Pair'] = localPairToken;
-            } catch {}
-            return fetch(loopback + cleanPath, { ...opts, headers: localHeaders });
-          }
+          if (loopback && base !== loopback) return fetch(loopback + cleanPath, opts);
           if (!window.NexusRuntime?.isBundledApp?.() && !window.NexusAndroid) {
             return fetch(cleanPath, opts);
           }
