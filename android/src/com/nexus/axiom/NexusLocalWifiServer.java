@@ -592,7 +592,8 @@ public class NexusLocalWifiServer {
                         && ("/api/ping".equals(path) || "/.well-known/mcp.json".equals(path));
                 String action = queryMap.get("action");
                 boolean isPairEndpoint = "POST".equals(method) && "/api/system".equals(path) && "lan_pair".equals(action);
-                if (isPairingRequired() && !publicProbe && !isPairEndpoint && !isPeerAuthorized(headers)) {
+                boolean trustedBundledLoopback = isLoopback && MainActivity.LOCAL_APP_ORIGIN.equals(origin);
+                if (isPairingRequired() && !publicProbe && !isPairEndpoint && !trustedBundledLoopback && !isPeerAuthorized(headers)) {
                     sendJson(out, 403, "{\"error\":\"Pareamento Wi-Fi obrigatório. Digite o PIN exibido no celular.\",\"lanPairingRequired\":true}", origin);
                     socket.close();
                     return;
@@ -645,10 +646,6 @@ public class NexusLocalWifiServer {
     private String getPairToken() {
         String secret = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_PAIR_SECRET, "nexus");
         return sha256Hex(secret + ":" + getPairingPin());
-    }
-
-    public String getLocalLanPairToken() {
-        return getPairToken();
     }
 
     private boolean isAllowedOrigin(String origin) {
