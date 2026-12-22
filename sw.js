@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nexus-orion-shell-v30';
+const CACHE_NAME = 'nerviy-nero-shell-v31';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -13,6 +13,7 @@ const APP_SHELL = [
   '/lib/graphicsCore.js',
   '/lib/blenderStudioCore.js',
   '/lib/deviceBridgeCore.js',
+  '/lib/rustudioBridgeCore.js',
   '/modules/earthGlobe.js',
   '/modules/minePc.js',
   '/modules/accountsUi.js',
