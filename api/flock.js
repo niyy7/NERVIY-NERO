@@ -556,4 +556,4 @@ async function handler(req, res) {
 }
 
 module.exports = (req, res) => DurableApi.runDurableHandler(req, res, ['accounts', 'flock', 'music'], handler);
-module.exports.handleTikTokCallback = handleTikTokCallback;
+module.exports.handleTikTokCallback = (req, res) => DurableApi.runDurableHandler(req, res, ['flock'], () => handleTikTokCallback(req, res));
