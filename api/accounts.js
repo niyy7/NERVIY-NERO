@@ -912,4 +912,15 @@ async function handler(req, res) {
   return sendJson(res, 400, { error: 'Ação POST desconhecida.' });
 }
 
-module.exports = (req, res) => DurableApi.runDurableHandler(req, res, ['accounts', 'feature_schedule', 'ota_releases'], handler);
+module.exports = (req, res) => {
+  const url = new URL(req.url || '/api/accounts', 'http://localhost');
+  let body = req.body;
+  if (typeof body === 'string') {
+    try { body = JSON.parse(body); } catch { body = {}; }
+  }
+  const action = String(url.searchParams.get('action') || body?.action || '');
+  const namespaces = ['accounts'];
+  if (action === 'feature_schedule' || action === 'save_feature_schedule') namespaces.push('feature_schedule');
+  if (action === 'check_ota_update' || action === 'trigger_ota_update') namespaces.push('ota_releases');
+  return DurableApi.runDurableHandler(req, res, namespaces, handler);
+};
