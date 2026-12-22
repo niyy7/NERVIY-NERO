@@ -9,8 +9,21 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ANDROID_DIR="${ROOT_DIR}/android"
 PUBLIC_DIR="${ROOT_DIR}/public/downloads"
 KEYSTORE_PATH="${ANDROID_DIR}/keystore/nexus-beta-release.jks"
-KS_PASS="${NEXUS_APK_KS_PASS:-nexusaxiom2026}"
-KEY_ALIAS="${NEXUS_APK_KEY_ALIAS:-nexus-beta}"
+: "${NEXUS_APK_KS_PASS:?Configure NEXUS_APK_KS_PASS in the secure build environment.}"
+: "${NEXUS_APK_KEY_PASS:?Configure NEXUS_APK_KEY_PASS in the secure build environment.}"
+: "${NEXUS_APK_KEY_ALIAS:?Configure NEXUS_APK_KEY_ALIAS in the secure build environment.}"
+KS_PASS="${NEXUS_APK_KS_PASS}"
+KEY_PASS="${NEXUS_APK_KEY_PASS}"
+KEY_ALIAS="${NEXUS_APK_KEY_ALIAS}"
+
+if [ ! -s "${KEYSTORE_PATH}" ]; then
+  echo "Error: persistent release keystore not found at ${KEYSTORE_PATH}; APK signing is blocked." >&2
+  exit 1
+fi
+if ! keytool -list -keystore "${KEYSTORE_PATH}" -storepass "${KS_PASS}" -alias "${KEY_ALIAS}" >/dev/null 2>&1; then
+  echo "Error: keystore password or release alias is invalid." >&2
+  exit 1
+fi
 
 SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/lib/android-sdk}}"
 
@@ -132,22 +145,13 @@ aapt package -f \
 echo "[7/8] Aligning APK with zipalign..."
 zipalign -v -p 4 "${ANDROID_DIR}/bin/app-unaligned.apk" "${ANDROID_DIR}/bin/app-aligned.apk"
 
-echo "[8/8] Signing APK with apksigner..."
-if [ ! -f "${KEYSTORE_PATH}" ]; then
-  keytool -genkeypair -v \
-    -keystore "${KEYSTORE_PATH}" \
-    -alias "${KEY_ALIAS}" \
-    -keyalg RSA -keysize 2048 -validity 10000 \
-    -storepass "${KS_PASS}" -keypass "${KS_PASS}" \
-    -dname "CN=NEXUS AXIOM, OU=Release, O=Nexus Systems, L=Sao Paulo, ST=SP, C=BR"
-fi
-
+echo "[8/8] Signing APK with the configured persistent release key..."
 OUTPUT_APK="${PUBLIC_DIR}/nexus-axiom-beta.apk"
 apksigner sign \
   --ks "${KEYSTORE_PATH}" \
   --ks-key-alias "${KEY_ALIAS}" \
   --ks-pass "pass:${KS_PASS}" \
-  --key-pass "pass:${KS_PASS}" \
+  --key-pass "pass:${KEY_PASS}" \
   --out "${OUTPUT_APK}" \
   "${ANDROID_DIR}/bin/app-aligned.apk"
 
