@@ -1680,6 +1680,7 @@
     const base = getApiBaseUrl();
     const cleanPath = path.startsWith('/') ? path : '/' + path;
     const url = base ? base + cleanPath : cleanPath;
+    const loopback = window.NexusAndroid?.getLocalLoopbackUrl?.()?.replace(/\/+$/, '') || '';
     const opts = {
       credentials: 'include',
       ...options,
@@ -1688,14 +1689,25 @@
         ...getAuthHeaders(),
       },
     };
-    const loopback = window.NexusAndroid?.getLocalLoopbackUrl?.()?.replace(/\/+$/, '') || '';
+    // Only send the device-generated pairing proof to this APK's own loopback server, never to the cloud API.
+    if (base && loopback && base === loopback) {
+      try {
+        const localPairToken = String(window.NexusAndroid?.getLocalLanPairToken?.() || '').trim();
+        if (localPairToken) opts.headers['X-Nexus-Lan-Pair'] = localPairToken;
+      } catch {}
+    }
     try {
       const res = await fetch(url, opts);
       if (base && !res.ok) {
         const ct = String(res.headers?.get?.('content-type') || '');
         if (!ct.includes('application/json')) {
           if (loopback && base !== loopback) {
-            return fetch(loopback + cleanPath, opts);
+            const localHeaders = { ...opts.headers };
+            try {
+              const localPairToken = String(window.NexusAndroid?.getLocalLanPairToken?.() || '').trim();
+              if (localPairToken) localHeaders['X-Nexus-Lan-Pair'] = localPairToken;
+            } catch {}
+            return fetch(loopback + cleanPath, { ...opts, headers: localHeaders });
           }
           if (!window.NexusRuntime?.isBundledApp?.() && !window.NexusAndroid) {
             return fetch(cleanPath, opts);
