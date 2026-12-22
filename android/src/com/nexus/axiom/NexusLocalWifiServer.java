@@ -1161,7 +1161,7 @@ public class NexusLocalWifiServer {
                         return;
                     }
                     normalizeOfflineLocalAccount(activeUser);
-                    if (!reqBody.optBoolean("skip", false))
+                    if (!reqBody.optBoolean("skip", false)) {
                         if (reqBody.has("displayName") && !reqBody.optString("displayName", "").trim().isEmpty()) {
                             activeUser.put("displayName", reqBody.optString("displayName").trim());
                         }
