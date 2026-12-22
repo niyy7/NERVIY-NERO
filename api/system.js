@@ -9,7 +9,7 @@ const AppRuntimeCore = require('../lib/appRuntimeCore');
 const LanCore = require('../lib/lanServerCore');
 const AppRules = require('../lib/appRulesCore');
 const ArvionCore = require('../lib/arvionCore');
-const { isAuthorized, getAccessCode, getCurrentUser, checkSameOrigin, createLanPairToken, setLanPairCookie } = require('./auth');
+const { isAuthorized, getAccessCode, getCurrentUserAsync, checkSameOrigin, createLanPairToken, setLanPairCookie } = require('./auth');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const IS_SERVERLESS = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
@@ -555,7 +555,8 @@ module.exports = async function handler(req, res) {
     return sendJson(res, 401, { error: 'Autenticação necessária para acessar diagnósticos e armazenamento do servidor.' });
   }
 
-  const currentUser = getCurrentUser(req);
+  const currentUser = await getCurrentUserAsync(req, res);
+  if (currentUser === undefined) return;
   const closedBeta = process.env.NEXUS_CLOSED_BETA !== '0';
 
   if (action === 'state') {
