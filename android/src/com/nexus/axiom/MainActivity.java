@@ -182,6 +182,75 @@ public class MainActivity extends Activity {
                 .start();
     }
 
+    private boolean isExactLocalAppUrl(String rawUrl) {
+        if (rawUrl == null) return false;
+        try {
+            Uri uri = Uri.parse(rawUrl);
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+            return "https".equalsIgnoreCase(scheme)
+                    && "nexus-axiom.local".equalsIgnoreCase(host)
+                    && (uri.getPort() == -1 || uri.getPort() == 443)
+                    && uri.getUserInfo() == null;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private boolean isOwnLocalServerUrl(String rawUrl) {
+        if (rawUrl == null || localWifiServer == null) return false;
+        try {
+            Uri uri = Uri.parse(rawUrl);
+            if (!"http".equalsIgnoreCase(uri.getScheme()) || uri.getUserInfo() != null
+                    || uri.getPort() != localWifiServer.getActivePort()) return false;
+            String host = uri.getHost();
+            if ("127.0.0.1".equalsIgnoreCase(host) || "localhost".equalsIgnoreCase(host)) return true;
+            for (Map<String, String> address : localWifiServer.discoverLanAddresses()) {
+                if (host != null && host.equalsIgnoreCase(address.get("ip"))) return true;
+            }
+            return false;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private boolean isInternalWebViewUrl(String rawUrl) {
+        return isExactLocalAppUrl(rawUrl) || isOwnLocalServerUrl(rawUrl);
+    }
+
+    private boolean handleWebViewNavigation(String rawUrl) {
+        if (rawUrl == null) return true;
+        Uri uri;
+        try { uri = Uri.parse(rawUrl); } catch (Exception ignored) { return true; }
+
+        if ("nexus".equalsIgnoreCase(uri.getScheme())) {
+            handleDeepLinkUri(uri);
+            return true;
+        }
+        if (isInternalWebViewUrl(rawUrl)) return false;
+        if (isDisallowedServerHost(rawUrl)) {
+            loadBundledHome("");
+            return true;
+        }
+        String scheme = uri.getScheme();
+        if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {
+            try {
+                Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+                startActivity(intent);
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+            startActivity(intent);
+            return true;
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
     public static boolean isDisallowedServerHost(String urlOrHost) {
         if (urlOrHost == null) return true;
         String lower = urlOrHost.trim().toLowerCase();
@@ -483,6 +552,10 @@ public class MainActivity extends Activity {
         customWebChromeClient = new WebChromeClient() {
             @Override
             public void onPermissionRequest(final PermissionRequest request) {
+                if (request == null || !isExactLocalAppUrl(request.getOrigin() != null ? request.getOrigin().toString() : null)) {
+                    if (request != null) request.deny();
+                    return;
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                     boolean needsAudio = false;
                     for (String res : request.getResources()) {
@@ -557,7 +630,7 @@ public class MainActivity extends Activity {
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && request != null && request.getUrl() != null) {
                     String u = request.getUrl().toString();
-                    if (u.startsWith(LOCAL_APP_ORIGIN)) {
+                    if (isExactLocalAppUrl(u)) {
                         WebResourceResponse res = serveBundledAsset(u);
                         if (res != null) return res;
                     }
@@ -568,7 +641,7 @@ public class MainActivity extends Activity {
             @Override
             @SuppressWarnings("deprecation")
             public WebResourceResponse shouldInterceptRequest(WebView view, String url) {
-                if (url != null && url.startsWith(LOCAL_APP_ORIGIN)) {
+                if (isExactLocalAppUrl(url)) {
                     WebResourceResponse res = serveBundledAsset(url);
                     if (res != null) return res;
                 }
@@ -576,48 +649,14 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return handleWebViewNavigation(request != null && request.getUrl() != null ? request.getUrl().toString() : null);
+            }
+
+            @Override
+            @SuppressWarnings("deprecation")
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                if (url == null) return false;
-
-                if (url.startsWith("nexus://")) {
-                    handleDeepLinkUri(Uri.parse(url));
-                    return true;
-                }
-
-                // Keep all internal bundled routes, local server loopback and private LAN server URLs inside the WebView
-                if (url.startsWith(LOCAL_APP_ORIGIN)
-                        || url.startsWith("http://127.0.0.1")
-                        || url.startsWith("http://localhost")
-                        || url.startsWith("http://192.168.")
-                        || url.startsWith("http://10.")
-                        || url.matches("^https?://172\\.(?:1[6-9]|2\\d|3[01])\\..*")) {
-                    return false;
-                }
-
-                // Never hijack into Chrome Custom Tabs / Google AI Studio previews from app navigation
-                if (isDisallowedServerHost(url)) {
-                    loadBundledHome("");
-                    return true;
-                }
-
-                // Only open external non-app links in browser when user clicks an external anchor
-                if (url.startsWith("http://") || url.startsWith("https://")) {
-                    try {
-                        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-                        startActivity(intent);
-                        return true;
-                    } catch (Exception e) {
-                        return false;
-                    }
-                }
-
-                try {
-                    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-                    startActivity(intent);
-                    return true;
-                } catch (Exception e) {
-                    return false;
-                }
+                return handleWebViewNavigation(url);
             }
 
             @Override
@@ -638,7 +677,7 @@ public class MainActivity extends Activity {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && request != null && request.isForMainFrame()) {
                     dismissSplashOverlay();
                     String url = request.getUrl() != null ? request.getUrl().toString() : "";
-                    if (!url.startsWith(LOCAL_APP_ORIGIN)) {
+                    if (!isExactLocalAppUrl(url)) {
                         loadBundledHome("");
                     }
                 }
@@ -648,7 +687,7 @@ public class MainActivity extends Activity {
             @SuppressWarnings("deprecation")
             public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
                 super.onReceivedError(view, errorCode, description, failingUrl);
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M && failingUrl != null && !failingUrl.startsWith(LOCAL_APP_ORIGIN)) {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M && failingUrl != null && !isExactLocalAppUrl(failingUrl)) {
                     dismissSplashOverlay();
                     loadBundledHome("");
                 }
