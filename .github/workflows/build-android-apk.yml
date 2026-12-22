@@ -7,6 +7,12 @@ on:
         description: 'URL pública opcional do backend NERVIY-NERO'
         required: false
         default: ''
+        type: string
+      publish_release:
+        description: 'Publicar a Release oficial? Use false para gerar apenas o artefato de teste.'
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -81,8 +87,8 @@ jobs:
           const name = xml.match(/android:versionName="([^"]+)"/)?.[1];
           const code = xml.match(/android:versionCode="([0-9]+)"/)?.[1];
           if (!name || !code) throw new Error('Android version metadata not found.');
-          process.stdout.write('name=' + name + '\n');
-          process.stdout.write('code=' + code + '\n');
+          process.stdout.write('name=' + name + '\\n');
+          process.stdout.write('code=' + code + '\\n');
           NODE
 
       - name: Build & sign Android APK
@@ -120,6 +126,7 @@ jobs:
           retention-days: 30
 
       - name: Publish APK to GitHub Release
+        if: ${{ inputs.publish_release }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.app-version.outputs.name }}
@@ -131,7 +138,7 @@ jobs:
             Build oficial do **NERVIY-NERO Android APK**.
 
             - Versão: v${{ steps.app-version.outputs.name }}
-            - Build: ${{ steps.app-version.outputs.code }}
+            - Build: v${{ steps.app-version.outputs.code }}
             - Assinatura: chave persistente do Criador, validada pelo workflow.
             - Integridade: consulte o checksum SHA-256 anexado.
 
