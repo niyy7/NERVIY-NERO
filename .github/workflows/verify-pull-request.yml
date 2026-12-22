@@ -32,3 +32,46 @@ jobs:
 
       - name: Run test suite
         run: npm test
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK 34
+        uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: '12266719'
+          accept-android-sdk-licenses: true
+          packages: 'platform-tools'
+
+      - name: Install Android Platform 34 & Build Tools
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Build APK with disposable CI signing key (no release publication)
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
+          NEXUS_APK_KS_PASS: ci-only-disposable-store-pass
+          NEXUS_APK_KEY_PASS: ci-only-disposable-key-pass
+          NEXUS_APK_KEY_ALIAS: ci-pr-validation
+        run: |
+          set -euo pipefail
+          KEYSTORE="android/keystore/nexus-beta-release.jks"
+          APK="public/downloads/nexus-axiom-beta.apk"
+          test ! -e "$KEYSTORE"
+          cleanup() {
+            rm -f "$KEYSTORE" "$APK"
+          }
+          trap cleanup EXIT
+          mkdir -p android/keystore
+          keytool -genkeypair -noprompt -keyalg RSA -keysize 2048 -validity 2 \
+            -keystore "$KEYSTORE" \
+            -storepass "$NEXUS_APK_KS_PASS" \
+            -keypass "$NEXUS_APK_KEY_PASS" \
+            -alias "$NEXUS_APK_KEY_ALIAS" \
+            -dname "CN=NERVIY-NERO CI Validation"
+          bash scripts/build-apk.sh
+          test -s "$APK"
