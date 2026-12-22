@@ -31,6 +31,7 @@ const express = require('express');
 
 const Accounts = require('./lib/accountsCore');
 const ApiSecurity = require('./lib/apiSecurity');
+const DurableApi = require('./lib/durableApi');
 const LanCore = require('./lib/lanServerCore');
 const chatHandler = require('./api/chat');
 const authHandler = require('./api/auth');
@@ -186,7 +187,7 @@ function getCachedLanConfig(dataDir) {
 }
 
 // Enforce secure Wi-Fi Local (LAN) pairing & strict origin isolation guard for private LAN clients
-app.use('/api', (req, res, next) => {
+app.use('/api', async (req, res, next) => {
   if (req.method === 'OPTIONS') return next();
   const reqPath = req.path || '';
   const dataDir = path.join(__dirname, '.data');
@@ -226,7 +227,8 @@ app.use('/api', (req, res, next) => {
   if (isCloudProxyHost || reqPath === '/ping' || (reqPath === '/satellites' && req.method === 'GET') || (reqPath === '/mcp' && hasMcpTokenHeader) || (reqPath === '/system' && (sysAction === 'lan_pair' || (req.method === 'GET' && (sysAction === 'brand_emblem' || sysAction === 'apk_status' || sysAction === 'github_release_status'))))) {
     return next();
   }
-  const currentUser = authHandler.getCurrentUser(req);
+  const currentUser = await authHandler.getCurrentUserAsync(req, res);
+  if (currentUser === undefined) return;
   const isCreator = Accounts.isVerifiedCreatorUser(currentUser);
   const paired = authHandler.isLanPaired(req, lanConfig);
   const policy = LanCore.checkLanAccessPolicy({
@@ -273,7 +275,7 @@ app.all('/api/weather', (req, res) => scienceHandler(req, res));
 app.all('/api/satellites', (req, res) => satellitesHandler(req, res));
 app.all('/api/servion', (req, res) => servionHandler(req, res));
 
-app.get(['/api/chatgpt', '/inspect', '/api/preview_summary'], (req, res) => {
+app.get(['/api/chatgpt', '/inspect', '/api/preview_summary'], (req, res) => DurableApi.runDurableHandler(req, res, ['accounts'], async (req, res) => {
   if (process.env.NEXUS_CLOSED_BETA !== '0') {
     const cur = authHandler.getCurrentUser(req);
     if (!cur || !cur.isCreator) {
@@ -310,7 +312,7 @@ app.get(['/api/chatgpt', '/inspect', '/api/preview_summary'], (req, res) => {
   };
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.end(JSON.stringify(summary, null, 2));
-});
+}));
 
 const staticFiles = [
   '/index.html',
