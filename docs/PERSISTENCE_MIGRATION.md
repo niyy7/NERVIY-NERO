@@ -43,7 +43,12 @@ The migrations keep each domain document as a namespaced JSONB payload. This pre
 | `accounts` | `lib/accountsCore.js` | First: accounts, access state, session versions, VEYRA and reserve |
 | `flock` | `lib/flockCore.js` | Next: communities, feed, inventory and store |
 | `music` | `lib/musicCore.js` | Next: connections, playlists and playback rewards |
-| `servion` | `lib/nerviyServionCore.js` | Intelligence profile, milestones and audit material |\n| `ai_vault` | `lib/aiVaultCore.js` | Encrypted provider keys, custom provider settings and usage counters |\n| `memory_evolution` | `lib/nexusMemoryEvolution.js` | User memories, skill recipes, evaluations and experiments |\n| `tasks` | `lib/nexusTaskEngine.js` | Persistent task state and checkpoints |\n| `app_rules` | `lib/appRulesCore.js` | Creator-controlled global rules and content settings |\n| `feature_schedule` | `lib/featureScheduleCore.js` | Feature availability/release schedule |
+| `servion` | `lib/nerviyServionCore.js` | Intelligence profile, milestones and audit material |
+| `ai_vault` | `lib/aiVaultCore.js` | Encrypted provider keys, custom provider settings and usage counters |
+| `memory_evolution` | `lib/nexusMemoryEvolution.js` | User memories, skill recipes, evaluations and experiments |
+| `tasks` | `lib/nexusTaskEngine.js` | Persistent task state and checkpoints |
+| `app_rules` | `lib/appRulesCore.js` | Creator-controlled global rules and content settings |
+| `feature_schedule` | `lib/featureScheduleCore.js` | Feature availability/release schedule |
 | `ota_releases` | `lib/otaReleaseCore.js` | Durable client update notices and OTA publication metadata |
 
 Each namespace has a monotonically increasing `revision`. Every write must compare the revision it originally read and only commit if that revision is still current. If another request has already changed the state, the write must retry by reloading and reapplying a pure mutation, or return a conflict. It must never overwrite a newer revision with stale data.
