@@ -8,43 +8,20 @@
       "maxDuration": 60
     }
   },
+  "redirects": [
+    { "source": "/lib/:file*.test.js", "destination": "/404", "permanent": false },
+    { "source": "/android/(.*)", "destination": "/404", "permanent": false },
+    { "source": "/scripts/(.*)", "destination": "/404", "permanent": false },
+    { "source": "/\\.data/(.*)", "destination": "/404", "permanent": false },
+    { "source": "/\\.github/(.*)", "destination": "/404", "permanent": false },
+    { "source": "/server\\.js", "destination": "/404", "permanent": false },
+    { "source": "/package(-lock)?\\.json", "destination": "/404", "permanent": false },
+    { "source": "/SECURITY\\.md", "destination": "/404", "permanent": false },
+    { "source": "/security_spec\\.md", "destination": "/404", "permanent": false },
+    { "source": "/firestore\\.rules", "destination": "/404", "permanent": false },
+    { "source": "/\\.env(.*)", "destination": "/404", "permanent": false }
+  ],
   "rewrites": [
-    {
-      "source": "/lib/:file*.test.js",
-      "destination": "/404"
-    },
-    {
-      "source": "/android/(.*)",
-      "destination": "/404"
-    },
-    {
-      "source": "/scripts/(.*)",
-      "destination": "/404"
-    },
-    {
-      "source": "/\\.data/(.*)",
-      "destination": "/404"
-    },
-    {
-      "source": "/\\.github/(.*)",
-      "destination": "/404"
-    },
-    {
-      "source": "/server\\.js",
-      "destination": "/404"
-    },
-    {
-      "source": "/package(-lock)?\\.json",
-      "destination": "/404"
-    },
-    {
-      "source": "/SECURITY\\.md",
-      "destination": "/404"
-    },
-    {
-      "source": "/\\.env(.*)",
-      "destination": "/404"
-    },
     {
       "source": "/api/ping",
       "destination": "/api/science?route=ping"
