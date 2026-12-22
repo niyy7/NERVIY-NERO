@@ -1,7 +1,7 @@
 (function () {
   try {
     if (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
-      localStorage.removeItem('nexus_saved_user');
+      // Keep the last authenticated profile snapshot for safe recovery after an app update.
       sessionStorage.removeItem('nexus_guest_mode');
     }
   } catch {}
@@ -23,6 +23,7 @@
   };
 
   const STORAGE_KEY = 'nexus-orion-state-v3';
+  const STORAGE_BACKUP_KEY = 'nexus-orion-state-v3-backup-v1';
   const LEGACY_CONV_KEY = 'nexus-orion-conversations-v2';
   const LEGACY_MEM_KEY = 'nexus-orion-memory-v1';
   const ACCESS_KEY = 'nexus-orion-access-code';
@@ -308,14 +309,26 @@
 
   function loadState() {
     try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+      let saved = null;
+      for (const storageKey of [STORAGE_KEY, STORAGE_BACKUP_KEY]) {
+        try {
+          const candidate = JSON.parse(localStorage.getItem(storageKey) || 'null');
+          if (candidate && typeof candidate === 'object' && !Array.isArray(candidate)) {
+            saved = candidate;
+            if (storageKey === STORAGE_BACKUP_KEY) {
+              try { localStorage.setItem(STORAGE_KEY, JSON.stringify(candidate)); } catch {}
+            }
+            break;
+          }
+        } catch {}
+      }
       if (saved && typeof saved === 'object') {
         const keys = [
           'workspaceProfile', 'conversations', 'activeId', 'drafts', 'memoryEnabled', 'voiceEnabled', 'voiceConfig',
           'memory', 'projects', 'activeProjectId', 'missions', 'milestones', 'archive', 'cards',
           'flows', 'constellation', 'holoElements', 'customCommands', 'customDeck', 'favoriteSkills',
           'disabledModules', 'signals', 'errorLogs', 'activityLogs', 'checksRun', 'lastBackupAt',
-          'hudConfig', 'graphicsConfig', 'valkyrieConfig', 'photoStyleConfig', 'interfaceMode', 'creatorPhoto', 'appDisplayName', 'chatAssistantName', 'chatAssistantAvatarUrl', 'aiAvatars', 'references', 'weatherCity', 'autoHeal7ms',
+          'hudConfig', 'graphicsConfig', 'valkyrieConfig', 'photoStyleConfig', 'launcherIconConfig', 'interfaceMode', 'creatorPhoto', 'brandEmblemUrl', 'brandThemePreset', 'appDisplayName', 'chatAssistantName', 'chatAssistantAvatarUrl', 'aiAvatars', 'references', 'weatherCity', 'autoHeal7ms', 'latencyRegionMode', 'effortAnimStyle',
         ];
         for (const k of keys) {
           if (saved[k] !== undefined) state[k] = saved[k];
@@ -449,7 +462,13 @@
         ? { ...state.valkyrieConfig, customUrl: '' }
         : state.valkyrieConfig,
       photoStyleConfig: state.photoStyleConfig,
+      launcherIconConfig: stripHeavyMedia && String(state.launcherIconConfig?.url || '').startsWith('data:')
+        ? { ...state.launcherIconConfig, url: '' }
+        : state.launcherIconConfig,
       interfaceMode: state.interfaceMode || 'nexus',
+      brandEmblemUrl: state.brandEmblemUrl || '',
+      brandThemePreset: state.brandThemePreset || 'original',
+      aiAvatars: state.aiAvatars || {},
       creatorPhoto: stripHeavyMedia && String(state.creatorPhoto || '').startsWith('data:')
         ? ''
         : (state.creatorPhoto || ''),
@@ -466,12 +485,17 @@
     });
 
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(buildPayload(false)));
+      const fullPayload = JSON.stringify(buildPayload(false));
+      localStorage.setItem(STORAGE_KEY, fullPayload);
+      // A compact, media-light backup protects the last good state from partial writes or corrupt JSON.
+      try { localStorage.setItem(STORAGE_BACKUP_KEY, JSON.stringify(buildPayload(true))); } catch {}
     } catch {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(buildPayload(true)));
+        const compactPayload = JSON.stringify(buildPayload(true));
+        localStorage.setItem(STORAGE_KEY, compactPayload);
+        try { localStorage.setItem(STORAGE_BACKUP_KEY, compactPayload); } catch {}
       } catch {
-        showToast('Armazenamento local cheio. Suas fotos e ajustes seguem salvos na sua conta.');
+        showToast('Armazenamento local cheio. Não foi possível salvar uma nova cópia neste dispositivo.');
       }
     }
   }
@@ -10957,8 +10981,22 @@
   setEye(false);
   resizeTextarea();
 
-  try {
-    if (window.NexusEarthGlobe && $('earthGlobe')) {
+  const syncNerviyViewportHeight = () => {
+    const visualHeight = Number(window.visualViewport?.height || window.innerHeight || document.documentElement.clientHeight || 0);
+    if (visualHeight > 0) document.documentElement.style.setProperty('--nerviy-visual-height', String(Math.round(visualHeight)) + 'px');
+  };
+  syncNerviyViewportHeight();
+  window.addEventListener('resize', syncNerviyViewportHeight, { passive: true });
+  window.addEventListener('orientationchange', syncNerviyViewportHeight, { passive: true });
+  window.visualViewport?.addEventListener('resize', syncNerviyViewportHeight, { passive: true });
+  window.visualViewport?.addEventListener('scroll', syncNerviyViewportHeight, { passive: true });
+  window.addEventListener('pagehide', () => { try { saveState(); } catch {} });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { try { saveState(); } catch {} }
+    else syncNerviyViewportHeight();
+  });
+
+  try {    if (window.NexusEarthGlobe && $('earthGlobe')) {
       globe = new window.NexusEarthGlobe($('earthGlobe'), {
         onHubChange: (hub) => updateHubTooltipUi(hub),
         onOutageChange: (scenario) => updateOutageSimUi(scenario),
