@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const Accounts = require('../lib/accountsCore');
 const ApiSecurity = require('../lib/apiSecurity');
+const DurableApi = require('../lib/durableApi');
 const FeatureSchedule = require('../lib/featureScheduleCore');
 const { getCurrentUser, checkSameOrigin, setUserSessionCookie } = require('./auth');
 
@@ -144,7 +145,7 @@ function applyProfilePatchToUser(user, patch = {}, store) {
   return errors;
 }
 
-module.exports = async function handler(req, res) {
+async function handler(req, res) {
   if (ApiSecurity.applyApiSecurityHeaders(req, res)) return;
   const url = new URL(req.url || '/api/accounts', 'http://localhost');
   const action = url.searchParams.get('action') || '';
@@ -907,4 +908,6 @@ module.exports = async function handler(req, res) {
   }
 
   return sendJson(res, 400, { error: 'Ação POST desconhecida.' });
-};
+}
+
+module.exports = (req, res) => DurableApi.runDurableHandler(req, res, ['accounts'], handler);
