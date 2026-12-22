@@ -6,7 +6,7 @@ Status em 22/12/2026: arquitetura registrada no repositório. Apenas Prisma Post
 
 | Serviço | Responsabilidade | Dados permitidos | Não deve guardar |
 |---|---|---|---|
-| Prisma Postgres | Banco principal transacional e fonte oficial da verdade | Contas, sessões, VEYRA/ledger, FLOCK, Music, SERVION, Cofre de IA cifrado, Memória Evolution, tarefas, regras e agendas após as migrações | Chaves em texto puro, tokens de conexão ou secrets |
+| Prisma Postgres | Banco principal transacional e fonte oficial da verdade | Contas, sessões, VEYRA/ledger, FLOCK, Music, SERVION, Cofre de IA cifrado, Memória Evolution, tarefas, regras, agendas e metadados de publicação OTA após as migrações | Chaves em texto puro, tokens de conexão ou secrets |
 | Neon Postgres | Ambiente separado de validação de migrações e ensaio de exportação/restauração | Dados sintéticos e fixtures; futuramente uma cópia controlada e minimizada para teste de recuperação | Escritas ativas dos usuários ou segunda fonte de verdade |
 | Upstash Redis | Rate limit compartilhado do chat e cache temporário opcional | Contadores com TTL e cache não autoritativo | Contas, saldo, ledger, sessões duráveis, memória do usuário, Cofre de IA ou checkpoints oficiais |
 
@@ -30,7 +30,7 @@ Não adicionar valores a `.env`, GitHub, commits ou JavaScript do navegador. Con
 
 ## Estado da integração
 
-1. Prisma Postgres é o único banco conectado ao código de persistência atual. O driver `@prisma/ppg` espera a conexão direta Prisma.
+1. Prisma Postgres é o único banco conectado ao código de persistência atual. O driver `@prisma/ppg` espera a conexão direta Prisma. O estado de publicação OTA agora usa o namespace durável `ota_releases` e a migração `0003_durable_ota_releases.sql`.
 2. Neon está reservado para executar migrações e validar exportações/restaurações em ambiente isolado; ainda não existe integração de runtime nem cópia de dados.
 3. Existe um adaptador Upstash Redis opcional para limite compartilhado de requisições no chat. Ele só entra em operação quando `UPSTASH_REDIS_REST_URL` e `UPSTASH_REDIS_REST_TOKEN` forem configurados no servidor; sem essas variáveis, o limite local continua como fallback. Não é fonte de dados de negócio.
 4. Nenhum failover Prisma → Neon foi implementado. Se o principal falhar, a aplicação deve bloquear operações que exigem persistência, em vez de escrever em outra base e criar divergência.
