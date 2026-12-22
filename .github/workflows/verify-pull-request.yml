@@ -30,6 +30,9 @@ jobs:
       - name: Check syntax
         run: npm run build
 
+      - name: Run repository lint
+        run: npm run lint
+
       - name: Run test suite
         run: npm test
 
