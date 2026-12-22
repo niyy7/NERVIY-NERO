@@ -1,6 +1,6 @@
 const Accounts = require('../lib/accountsCore');
 const ApiSecurity = require('../lib/apiSecurity');
-const { isAuthorized, getCurrentUser } = require('./auth');
+const { isAuthorized, getCurrentUserAsync } = require('./auth');
 const Telemetry = require('../lib/nexusTelemetry');
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
@@ -72,7 +72,8 @@ function inspectApkBinary() {
 }
 
 async function handlePing(req, res) {
-  const cur = getCurrentUser(req);
+  const cur = await getCurrentUserAsync(req, res);
+  if (cur === undefined) return;
   const isCreator = Accounts.isVerifiedCreatorUser(cur);
   const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
   const dataDir = isServerless ? path.join(os.tmpdir(), 'nexus-orion-data') : path.resolve(__dirname, '..', '.data');
@@ -257,7 +258,8 @@ module.exports = async function handler(req, res) {
   }
 
   if (process.env.NEXUS_CLOSED_BETA !== '0') {
-    const currentUser = getCurrentUser(req);
+    const currentUser = await getCurrentUserAsync(req, res);
+    if (currentUser === undefined) return;
     if (!currentUser) {
       return sendJson(res, 401, { error: 'Autenticação de usuário necessária na Beta Fechada.' });
     }
