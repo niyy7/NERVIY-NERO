@@ -6,6 +6,7 @@ const ApiSecurity = require('../lib/apiSecurity');
 const LanCore = require('../lib/lanServerCore');
 
 const DurableApi = require('../lib/durableApi');
+const DurableState = require('../lib/durableStateStore');
 const COOKIE_NAME = 'nexus_orion_session';
 const USER_COOKIE_NAME = 'nexus_user_session';
 const CREATOR_DEVICE_COOKIE = 'nexus_creator_device';
@@ -248,6 +249,24 @@ function getCurrentUser(req) {
   return Accounts.enforceRoleIntegrity(user);
 }
 
+async function getCurrentUserAsync(req, res = null) {
+  try {
+    if (!DurableState.isDatabaseRequired() || DurableState.hasActiveTransaction()) {
+      return getCurrentUser(req);
+    }
+    return await DurableState.withStateTransaction(
+      ['accounts'],
+      async () => getCurrentUser(req)
+    );
+  } catch {
+    if (res) {
+      DurableApi.sendPersistenceUnavailable(res);
+      return undefined;
+    }
+    throw new Error('A persistência segura está temporariamente indisponível.');
+  }
+}
+
 function checkSameOrigin(req) {
   return ApiSecurity.checkSameOrigin(req);
 }
@@ -355,7 +374,8 @@ async function handleOAuthStart(req, res, provider) {
 
   const state = crypto.randomBytes(20).toString('base64url');
   const pkce = createPkcePair();
-  const currentUser = getCurrentUser(req);
+  const currentUser = await getCurrentUserAsync(req, res);
+  if (currentUser === undefined) return;
   const tmpToken = signToken({
     provider,
     state,
@@ -1079,6 +1099,7 @@ module.exports = (req, res) => DurableApi.runDurableHandler(req, res, ['accounts
 module.exports.isAuthorized = isAuthorized;
 module.exports.getAccessCode = getAccessCode;
 module.exports.getCurrentUser = getCurrentUser;
+module.exports.getCurrentUserAsync = getCurrentUserAsync;
 module.exports.handleOAuthStart = handleOAuthStart;
 module.exports.handleOAuthCallback = handleOAuthCallback;
 module.exports.getOAuthConfigs = getOAuthConfigs;
