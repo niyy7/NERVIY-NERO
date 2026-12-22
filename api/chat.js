@@ -1235,6 +1235,7 @@ async function handler(req, res) {
         return sendJson(res, 200, { ok: true, providerId: pid, model: r.model, latencyMs: Date.now() - t0, preview: r.reply.slice(0, 60) });
       }
     } catch (err) {
+      if (err instanceof DurableState.DurableStateError) return DurableApi.sendPersistenceUnavailable(res);
       return sendJson(res, err.status || 400, { error: err.message || 'Erro ao salvar configuração de IA.' });
     }
   }
@@ -1277,6 +1278,7 @@ async function handler(req, res) {
         tokensUsed: resMcp.tokensUsed || 0,
       });
     } catch (err) {
+      if (err instanceof DurableState.DurableStateError) return DurableApi.sendPersistenceUnavailable(res);
       const mapped = mapProviderError(err);
       return sendJson(res, mapped.status, mapped.body);
     }
@@ -1700,14 +1702,18 @@ async function handler(req, res) {
       return res.end();
     } catch (error) {
       if (error instanceof DurableState.DurableStateError) {
-        return DurableApi.sendPersistenceUnavailable(res);
+        if (!res.headersSent && !res.writableEnded) return DurableApi.sendPersistenceUnavailable(res);
+        sendSseEvent(res, 'error', { error: 'A persistência segura ficou indisponível. Nenhuma alteração pendente foi confirmada.', code: 'DURABLE_STORAGE_UNAVAILABLE' });
+        return res.end();
       }
       if (activeTask) {
-        await updateStoredTask(activeTask.id, async (stored) => {
-          if (!TaskEngine.TERMINAL_STATES.has(stored.status)) {
-            TaskEngine.transitionTaskState(stored, TaskEngine.TASK_STATES.FAILED, { error: error?.message || 'Erro de execução' });
-          }
-        });
+        try {
+          await updateStoredTask(activeTask.id, async (stored) => {
+            if (!TaskEngine.TERMINAL_STATES.has(stored.status)) {
+              TaskEngine.transitionTaskState(stored, TaskEngine.TASK_STATES.FAILED, { error: error?.message || 'Erro de execução' });
+            }
+          });
+        } catch {}
       }
       const mapped = mapProviderError(error);
       sendSseEvent(res, 'error', mapped.body);
