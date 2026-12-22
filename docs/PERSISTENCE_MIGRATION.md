@@ -1,6 +1,6 @@
 # NERVIY-NERO — durable persistence migration
 
-Status: **runtime integration in the branch; production cutover still blocked**. The branch contains the Prisma Postgres driver, revision-checked multi-namespace transactions, bridges for accounts/FLOCK/Music/SERVION plus AI Vault, Memory Evolution, agent tasks, app rules and feature schedule, and transactional wrappers for the account/economy/agent/rules routes. The three-service topology is documented in [DATABASE_COMBO.md](./DATABASE_COMBO.md); only Prisma is currently integrated. This does not provision external databases, import user data, add Vercel environment variables, or deploy anything.
+Status: **runtime integration in the branch; production cutover still blocked**. The branch contains the Prisma Postgres driver, revision-checked multi-namespace transactions, bridges for accounts/FLOCK/Music/SERVION plus AI Vault, Memory Evolution, agent tasks, app rules, feature schedule and OTA release metadata, and transactional wrappers for account/economy/agent/rules/update routes. The three-service topology is documented in [DATABASE_COMBO.md](./DATABASE_COMBO.md); Prisma is the only database source-of-truth integrated, while Upstash has an optional rate-limit adapter and Neon is a validation/staging role. This does not provision external databases, import user data, add Vercel environment variables, or deploy anything.
 
 ## What is ephemeral today
 
@@ -30,7 +30,7 @@ This is still branch-only. No API route is switched into durable mode until `NEX
 
 Use Prisma Postgres (managed PostgreSQL). The initial schema is in `db/migrations/0001_durable_state.sql`. The runtime uses the official raw-SQL driver `@prisma/ppg` (no Prisma ORM models are required). The driver uses the direct Prisma Postgres credential with host `db.prisma.io`, port `5432`, and `sslmode=require`; it communicates over Prisma's HTTP/WebSocket transport. Do not use the pooled host with this driver. The connection string must remain server-side.
 
-The migrations keep each domain document as a namespaced JSONB payload. This preserves current data shapes while the application is converted to asynchronous persistence. Apply `0001_durable_state.sql` first, then the additive `0002_expand_durable_state_domains.sql`:
+The migrations keep each domain document as a namespaced JSONB payload. This preserves current data shapes while the application is converted to asynchronous persistence. Apply `0001_durable_state.sql`, then `0002_expand_durable_state_domains.sql`, then `0003_durable_ota_releases.sql`:
 
 | Namespace | Current source | Phase |
 |---|---|---|
@@ -38,6 +38,7 @@ The migrations keep each domain document as a namespaced JSONB payload. This pre
 | `flock` | `lib/flockCore.js` | Next: communities, feed, inventory and store |
 | `music` | `lib/musicCore.js` | Next: connections, playlists and playback rewards |
 | `servion` | `lib/nerviyServionCore.js` | Intelligence profile, milestones and audit material |\n| `ai_vault` | `lib/aiVaultCore.js` | Encrypted provider keys, custom provider settings and usage counters |\n| `memory_evolution` | `lib/nexusMemoryEvolution.js` | User memories, skill recipes, evaluations and experiments |\n| `tasks` | `lib/nexusTaskEngine.js` | Persistent task state and checkpoints |\n| `app_rules` | `lib/appRulesCore.js` | Creator-controlled global rules and content settings |\n| `feature_schedule` | `lib/featureScheduleCore.js` | Feature availability/release schedule |
+| `ota_releases` | `lib/otaReleaseCore.js` | Durable client update notices and OTA publication metadata |
 
 Each namespace has a monotonically increasing `revision`. Every write must compare the revision it originally read and only commit if that revision is still current. If another request has already changed the state, the write must retry by reloading and reapplying a pure mutation, or return a conflict. It must never overwrite a newer revision with stale data.
 
@@ -55,7 +56,7 @@ Before enabling durable mode:
 
 1. Link `niyy7/NERVIY-NERO` to the intended Vercel project. Do not repoint the old `nexusorion` project blindly; confirm which domain/app is intended for the new repository.
 2. Create/connect the Prisma Postgres primary on the Free plan, then copy its **direct** connection string from Prisma Console (Quick connect with connection pooling off). The optional Neon validation database and Upstash cache have separate responsibilities; see [DATABASE_COMBO.md](./DATABASE_COMBO.md).
-3. Apply `db/migrations/0001_durable_state.sql` followed by `db/migrations/0002_expand_durable_state_domains.sql` in the intended Prisma database. Add the direct string as the protected server-only Vercel variable `PRISMA_DIRECT_TCP_URL`. The driver accepts `DATABASE_URL` only when it is the direct Prisma host `db.prisma.io:5432`; do not provide the pooled URL to `@prisma/ppg`.
+3. Apply `db/migrations/0001_durable_state.sql`, `db/migrations/0002_expand_durable_state_domains.sql` and `db/migrations/0003_durable_ota_releases.sql` in the intended Prisma database. Add the direct string as the protected server-only Vercel variable `PRISMA_DIRECT_TCP_URL`. The driver accepts `DATABASE_URL` only when it is the direct Prisma host `db.prisma.io:5432`; do not provide the pooled URL to `@prisma/ppg`.
 4. Configure a stable `NEXUS_SESSION_SECRET` as a server-only secret. Durable mode deliberately fails closed if this value is missing; it will not sign sessions using a file in `/tmp`.
 5. Keep durable mode disabled until the remaining API handlers have been migrated, the schema is applied and the import is verified. Only then enable `NEXUS_REQUIRE_DATABASE=1` so missing or out-of-transaction database access fails closed.
 
@@ -67,7 +68,7 @@ Prisma Postgres Free currently includes 200,000 SQL operations/month, 2 GB stora
 
 ## Scope still outside this first cutover
 
-The expanded migration now covers the nine namespaces listed above, but it does not make the whole NERVIY app durable. Remaining file-backed areas include System Manager state (general settings, app links and branding), Tool Registry audit/approval material, local ARVION/Bridge data and other module-specific stores not yet wrapped by a durable API transaction. These need separate inventories and explicit durability requirements before claiming the entire app is backed by PostgreSQL.
+The expanded migrations now cover the ten namespaces listed above, but it does not make the whole NERVIY app durable. Remaining file-backed areas include System Manager state (general settings, app links and branding), Tool Registry audit/approval material, local ARVION/Bridge data and other module-specific stores not yet wrapped by a durable API transaction. These need separate inventories and explicit durability requirements before claiming the entire app is backed by PostgreSQL.
 
 ## Data migration and rollout gates
 
