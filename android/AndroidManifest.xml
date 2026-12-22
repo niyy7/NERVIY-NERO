@@ -35,6 +35,7 @@
         <package android:name="ai.perplexity.app.android" />
         <package android:name="com.microsoft.copilot" />
         <package android:name="com.deepseek.chat" />
+        <package android:name="io.github.rippelz.rustudio" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
