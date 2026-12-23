@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nexus-orion-shell-v29';
+const CACHE_NAME = 'nerviy-nero-shell-v35';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -13,6 +13,9 @@ const APP_SHELL = [
   '/lib/graphicsCore.js',
   '/lib/blenderStudioCore.js',
   '/lib/deviceBridgeCore.js',
+  '/lib/sseParserCore.js',
+  '/lib/chatRequestCore.js',
+  '/lib/rustudioBridgeCore.js',
   '/modules/earthGlobe.js',
   '/modules/minePc.js',
   '/modules/accountsUi.js',
@@ -27,6 +30,9 @@ const APP_SHELL = [
   '/modules/flockUi.js',
   '/modules/klyraTalk.js',
   '/modules/blenderStudio.js',
+  '/modules/blenderChatPreview.js',
+  '/modules/bugAgentQa.js',
+  '/lib/blenderPreviewCore.js',
   '/modules/firebaseSync.js',
   '/vendor/three/three.module.js',
   '/vendor/topojson-client/topojson-client.min.js',
@@ -42,8 +48,18 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then((cache) => cache.addAll(APP_SHELL))
-      .then(() => self.skipWaiting())
+      .then(() => {
+        // First install activates immediately; updates wait until the user taps the in-app update button.
+        if (!self.registration.active) return self.skipWaiting();
+        return undefined;
+      })
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'NERVIY_SKIP_WAITING') {
+    event.waitUntil(self.skipWaiting());
+  }
 });
 
 self.addEventListener('activate', (event) => {
@@ -54,7 +70,7 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Network-first for app shell so browsers always receive latest UI updates immediately, with offline cache fallback
+// Keep the active app shell version consistent until the user accepts a waiting service-worker update.
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (
@@ -67,19 +83,24 @@ self.addEventListener('fetch', (event) => {
   ) {
     return;
   }
-  event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        if (response && response.ok && APP_SHELL.includes(url.pathname)) {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-        }
-        return response;
-      })
-      .catch(() => caches.match(event.request).then((cached) => {
-        if (cached) return cached;
-        if (event.request.mode === 'navigate') return caches.match('/index.html');
-        return new Response('Offline', { status: 503, statusText: 'Offline' });
-      }))
-  );
+  const isAppShellAsset = APP_SHELL.includes(url.pathname);
+  event.respondWith((async () => {
+    const activeVersionCache = await caches.open(CACHE_NAME);
+    if (isAppShellAsset) {
+      const activeVersionResponse = await activeVersionCache.match(event.request);
+      if (activeVersionResponse) return activeVersionResponse;
+    }
+    try {
+      const response = await fetch(event.request);
+      if (response && response.ok && isAppShellAsset) {
+        activeVersionCache.put(event.request, response.clone()).catch(() => {});
+      }
+      return response;
+    } catch {
+      const cached = await activeVersionCache.match(event.request);
+      if (cached) return cached;
+      if (event.request.mode === 'navigate') return activeVersionCache.match('/index.html');
+      return new Response('Offline', { status: 503, statusText: 'Offline' });
+    }
+  })());
 });

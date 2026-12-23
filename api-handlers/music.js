@@ -14,6 +14,7 @@ const {
   getAppOrigin,
 } = require('./auth');
 
+const DurableApi = require('../lib/durableApi');
 const SC_OAUTH_COOKIE = 'nexus_sc_oauth';
 
 function sendJson(res, status, body) {
@@ -383,5 +384,5 @@ async function handler(req, res) {
   return sendJson(res, 400, { error: 'Ação POST desconhecida.' });
 }
 
-module.exports = handler;
-module.exports.handleSoundCloudCallback = handleSoundCloudCallback;
+module.exports = (req, res) => DurableApi.runDurableHandler(req, res, ['accounts', 'music'], handler);
+module.exports.handleSoundCloudCallback = (req, res) => DurableApi.runDurableHandler(req, res, ['music'], () => handleSoundCloudCallback(req, res));

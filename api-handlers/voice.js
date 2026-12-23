@@ -9,7 +9,7 @@ const Accounts = require('../lib/accountsCore');
 const ApiSecurity = require('../lib/apiSecurity');
 const AiVault = require('../lib/aiVaultCore');
 const VoiceCore = require('../lib/voiceCore');
-const { isAuthorized, getCurrentUser } = require('./auth');
+const { isAuthorized, getCurrentUserAsync } = require('./auth');
 
 const execFileAsync = promisify(execFile);
 
@@ -561,7 +561,8 @@ module.exports = async function handler(req, res) {
   if (ApiSecurity.applyApiSecurityHeaders(req, res)) return;
   const url = new URL(req.url || '/api/voice', 'http://localhost');
   const queryAction = url.searchParams.get('action') || '';
-  const currentUser = getCurrentUser(req);
+  const currentUser = await getCurrentUserAsync(req, res);
+  if (currentUser === undefined) return;
   const isCreator = Accounts.isVerifiedCreatorUser(currentUser);
 
   if (req.method === 'GET') {

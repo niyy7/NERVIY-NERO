@@ -175,7 +175,7 @@ function getBridgeStatus() {
     connected: false,
     state: 'OFFLINE',
     port: null,
-    label: 'Preview local · Blender offline',
+    label: 'Preview local · Bridge será verificada ao enviar',
   };
 }
 
@@ -249,33 +249,50 @@ function trimActiveViewports() {
 
 async function dispatchToLocalBlender(blueprint) {
   const bridge = getBridgeStatus();
-  if (!bridge.connected) {
-    return {
-      ok: false,
-      offline: true,
-      message: 'Blender Android 5.3.0 não está conectado neste dispositivo. O preview 3D acima continua funcionando localmente; para enviar de verdade, ative o add-on nexus_blender_bridge.py e conecte em Integrações → Blender Studio.',
-    };
-  }
+  const batch = { commands: Array.isArray(blueprint?.blenderCommands) ? blueprint.blenderCommands : [] };
   try {
     if (window.NexusAndroid && typeof window.NexusAndroid.sendBlenderBridgeBatchJson === 'function') {
-      const resRaw = window.NexusAndroid.sendBlenderBridgeBatchJson(JSON.stringify({ commands: blueprint.blenderCommands || [] }));
+      const resRaw = window.NexusAndroid.sendBlenderBridgeBatchJson(JSON.stringify(batch));
       const res = JSON.parse(resRaw || '{}');
-      if (res.ok) {
-        return {
-          ok: true,
-          message: `Lote enviado ao Blender (${(blueprint.blenderCommands || []).length} comandos executados).`,
-        };
-      }
+      if (res.ok) return { ok: true, message: `Lote enviado ao Blender (${batch.commands.length} comandos).` };
       return { ok: false, message: res.error || 'O Blender recusou o lote.' };
     }
+
+    // Browser/PWA fallback: use the same authenticated loopback bridge configured in Blender Studio.
+    const rawUrl = String(localStorage.getItem('nexus_blender_companion_url_v1') || 'http://127.0.0.1:8765').trim();
+    const token = String(localStorage.getItem('nexus_blender_bridge_token_v1') || '').trim();
+    let url;
+    try { url = new URL(rawUrl); } catch { throw new Error('Endereço da Bridge inválido. Abra Integrações → Blender Studio e confira o endpoint.'); }
+    if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(url.hostname)) {
+      throw new Error('Por segurança, a Bridge só pode usar http://127.0.0.1 ou http://localhost.');
+    }
+    if (!token) {
+      return { ok: false, offline: true, message: 'Preview local ativo. Abra Integrações → Blender Studio, conecte o add-on e salve o token de pareamento antes de enviar.' };
+    }
+    const endpoint = url.origin;
+    const headers = { 'Content-Type': 'application/json', 'X-Nexus-Bridge-Token': token };
+    const healthResponse = await fetch(`${endpoint}/health`, { headers, cache: 'no-store', signal: AbortSignal.timeout(4500) });
+    const health = await healthResponse.json().catch(() => ({}));
+    if (!healthResponse.ok || !health.ok || !health.authorized) {
+      throw new Error(health.error || 'O add-on respondeu sem autorizar este token. Confira se o mesmo token está no Blender e no Blender Studio.');
+    }
+    const response = await fetch(`${endpoint}/batch`, {
+      method: 'POST',
+      headers,
+      cache: 'no-store',
+      body: JSON.stringify(batch),
+      signal: AbortSignal.timeout(20000),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result.ok === false) throw new Error(result.error || `Falha no envio: HTTP ${response.status}`);
+    return { ok: true, message: `Lote enviado pela Bridge local (${batch.commands.length} comandos).` };
   } catch (err) {
-    return { ok: false, message: `Erro ao enviar para a ponte Blender: ${err.message}` };
+    return {
+      ok: false,
+      offline: !bridge.connected,
+      message: `Não foi possível enviar ao Blender: ${err?.message || 'conexão local indisponível'}. O preview 3D continua funcionando no NERVIY.`,
+    };
   }
-  return {
-    ok: false,
-    offline: true,
-    message: 'Ponte nativa não disponível neste navegador. Use o preview local ou abra pelo APK com Blender Android conectado.',
-  };
 }
 
 function mountInlinePreview(container, blueprint, opts = {}) {

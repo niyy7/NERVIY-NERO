@@ -1,4 +1,6 @@
 const Accounts = require('../lib/accountsCore');
+const DurableApi = require('../lib/durableApi');
+const DurableState = require('../lib/durableStateStore');
 const ApiSecurity = require('../lib/apiSecurity');
 const ArvionCore = require('../lib/arvionCore');
 const AiVault = require('../lib/aiVaultCore');
@@ -7,7 +9,7 @@ const MemoryEvolution = require('../lib/nexusMemoryEvolution');
 const ReasoningCore = require('../lib/nexusReasoningCore');
 const TaskEngine = require('../lib/nexusTaskEngine');
 const ModelRouter = require('../lib/modelRouterCore');
-const { getCurrentUser, checkSameOrigin } = require('./auth');
+const { getCurrentUserAsync, checkSameOrigin } = require('./auth');
 
 function sendJson(res, status, body) {
   res.statusCode = status;
@@ -65,17 +67,19 @@ async function probeNexusCoreService() {
   }
 }
 
-module.exports = async function handler(req, res) {
+async function handler(req, res) {
   if (ApiSecurity.applyApiSecurityHeaders(req, res)) return;
   const url = new URL(req.url || '/api/nexus-agent', 'http://localhost');
   const action = String(url.searchParams.get('action') || 'overview');
-  const currentUser = getCurrentUser(req);
+  if (req.method === 'GET' && action === 'core_status') {
+    const core = await probeNexusCoreService();
+    return sendJson(res, 200, { ok: true, nexusCore: core });
+  }
+
+  const currentUser = await getCurrentUserAsync(req, res);
+  if (currentUser === undefined) return;
 
   if (req.method === 'GET') {
-    if (action === 'core_status') {
-      const core = await probeNexusCoreService();
-      return sendJson(res, 200, { ok: true, nexusCore: core });
-    }
 
     if (!currentUser) {
       return sendJson(res, 401, { error: 'Faça login para acessar tarefas, memória e ferramentas do agente.' });
@@ -371,6 +375,18 @@ module.exports = async function handler(req, res) {
 
     return sendJson(res, 400, { error: 'Ação POST desconhecida no NEXUS Agent.' });
   } catch (err) {
+    if (err instanceof DurableState.DurableStateError) throw err;
     return sendJson(res, 400, { error: err?.message || 'Erro ao processar solicitação do agente.' });
   }
+}
+
+module.exports = (req, res) => {
+  const url = new URL(req.url || '/api/nexus-agent', 'http://localhost');
+  if (req.method === 'OPTIONS' || (req.method === 'GET' && url.searchParams.get('action') === 'core_status')) return handler(req, res);
+  return DurableApi.runDurableHandler(
+    req,
+    res,
+    ['accounts', 'ai_vault', 'memory_evolution', 'tasks'],
+    handler
+  );
 };

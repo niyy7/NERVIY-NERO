@@ -42,7 +42,13 @@ public class NexusAndroidBridge {
 
     @JavascriptInterface
     public String getAppVersion() {
-        return "2.0.0";
+        try {
+            android.content.pm.PackageInfo info = activity.getPackageManager()
+                    .getPackageInfo(activity.getPackageName(), 0);
+            return info.versionName != null ? info.versionName : "unknown";
+        } catch (Exception ignored) {
+            return "unknown";
+        }
     }
 
     @JavascriptInterface
@@ -454,7 +460,9 @@ public class NexusAndroidBridge {
                     String lblLow = label.toLowerCase(Locale.ROOT);
 
                     String kind = null;
-                    if (pkgLow.contains("blender") || lblLow.contains("blender")) {
+                    if ("io.github.rippelz.rustudio".equals(pkgLow)) {
+                        kind = "rustudio";
+                    } else if (pkgLow.contains("blender") || lblLow.contains("blender")) {
                         kind = "blender";
                     } else if (aiPkgSet.contains(pkgLow)) {
                         kind = "ai";
@@ -492,6 +500,73 @@ public class NexusAndroidBridge {
         } catch (Exception ignored) {
         }
         return false;
+    }
+
+    private static final String RUSTUDIO_PACKAGE = "io.github.rippelz.rustudio";
+    private static final long RUSTUDIO_MAX_IMPORT_BYTES = 24L * 1024L * 1024L;
+
+    @JavascriptInterface
+    public boolean isRustudioInstalled() {
+        try {
+            return activity.getPackageManager().getLaunchIntentForPackage(RUSTUDIO_PACKAGE) != null;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    @JavascriptInterface
+    public boolean openRustudio() {
+        return openExternalApp(RUSTUDIO_PACKAGE);
+    }
+
+    @JavascriptInterface
+    public String shareProjectToRustudio(String filename, String base64Content) {
+        JSONObject out = new JSONObject();
+        try {
+            String safeName = NexusShareProvider.sanitizeFilename(filename, "nerviy-project.rbxlx");
+            String lowerName = safeName.toLowerCase(Locale.ROOT);
+            if (!(lowerName.endsWith(".rbxl") || lowerName.endsWith(".rbxlx")
+                    || lowerName.endsWith(".rbxm") || lowerName.endsWith(".rbxmx"))) {
+                out.put("ok", false);
+                out.put("code", "UNSUPPORTED_PROJECT_FORMAT");
+                out.put("error", "Rustudio aceita projetos .rbxl, .rbxlx, .rbxm ou .rbxmx nesta integração.");
+                return out.toString();
+            }
+            if (base64Content == null || base64Content.trim().isEmpty()) {
+                out.put("ok", false);
+                out.put("code", "EMPTY_FILE");
+                out.put("error", "O arquivo selecionado está vazio.");
+                return out.toString();
+            }
+            long estimatedBytes = ((long) base64Content.length() * 3L) / 4L;
+            if (estimatedBytes > RUSTUDIO_MAX_IMPORT_BYTES) {
+                out.put("ok", false);
+                out.put("code", "FILE_TOO_LARGE");
+                out.put("error", "O limite de importação direta é 24 MB. Abra arquivos maiores pelo seletor de arquivos do Rustudio.");
+                return out.toString();
+            }
+            if (!isRustudioInstalled()) {
+                out.put("ok", false);
+                out.put("code", "RUSTUDIO_NOT_INSTALLED");
+                out.put("error", "Rustudio não foi encontrado instalado neste aparelho.");
+                return out.toString();
+            }
+            return shareFileToPackage(
+                    RUSTUDIO_PACKAGE,
+                    safeName,
+                    base64Content,
+                    "application/octet-stream",
+                    true,
+                    "view"
+            );
+        } catch (Exception e) {
+            try {
+                out.put("ok", false);
+                out.put("code", "RUSTUDIO_IMPORT_FAILED");
+                out.put("error", e.getMessage() != null ? e.getMessage() : "Não foi possível abrir o projeto no Rustudio.");
+            } catch (Exception ignored) {}
+            return out.toString();
+        }
     }
 
     @JavascriptInterface

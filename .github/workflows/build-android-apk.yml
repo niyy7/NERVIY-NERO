@@ -7,6 +7,12 @@ on:
         description: 'URL pública opcional do backend NERVIY-NERO'
         required: false
         default: ''
+        type: string
+      publish_release:
+        description: 'Publicar a Release oficial? Use false para gerar apenas o artefato de teste.'
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -16,7 +22,10 @@ jobs:
     name: Build NERVIY-NERO APK (Blender 5.3.0 Bridge)
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
+    outputs:
+      version_name: ${{ steps.app-version.outputs.name }}
+      version_code: ${{ steps.app-version.outputs.code }}
 
     steps:
       - name: Checkout repository
@@ -119,19 +128,33 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  publish-release:
+    name: Publish official APK Release
+    if: ${{ inputs.publish_release }}
+    needs: build-apk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download signed APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: nerviy-nero-v${{ needs.build-apk.outputs.version_name }}-build-${{ needs.build-apk.outputs.version_code }}
+          path: release-artifacts
+
       - name: Publish APK to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.app-version.outputs.name }}
+          tag_name: v${{ needs.build-apk.outputs.version_name }}
           target_commitish: ${{ github.sha }}
-          name: 'NERVIY-NERO v${{ steps.app-version.outputs.name }} (Build ${{ steps.app-version.outputs.code }} · APK Oficial)'
+          name: 'NERVIY-NERO v${{ needs.build-apk.outputs.version_name }} (Build ${{ needs.build-apk.outputs.version_code }} · APK Oficial)'
           prerelease: false
           make_latest: 'true'
           body: |
             Build oficial do **NERVIY-NERO Android APK**.
 
-            - Versão: v${{ steps.app-version.outputs.name }}
-            - Build: ${{ steps.app-version.outputs.code }}
+            - Versão: v${{ needs.build-apk.outputs.version_name }}
+            - Build: ${{ needs.build-apk.outputs.version_code }}
             - Assinatura: chave persistente do Criador, validada pelo workflow.
             - Integridade: consulte o checksum SHA-256 anexado.
 

@@ -1129,6 +1129,7 @@
         </button>
         <button class="topbar-user-btn" id="topbarAccountBtn" type="button" aria-expanded="false" title="${esc(user.displayName)} (@${esc(user.username)})">
           ${renderAvatarHtml(user, 30, true)}
+          <span class="topbar-user-label">${esc(user.displayName || user.username)}</span>
           ${user.isCreator && user.creatorEmblem ? renderEmblemPreviewSvg(user.creatorEmblem, 16) : (user.verified ? renderVerifiedSealSvg(15) : '')}
         </button>
         <div class="account-dropdown" id="topbarAccountMenu" hidden>

@@ -15,6 +15,7 @@ const {
   getAppOrigin,
 } = require('./auth');
 
+const DurableApi = require('../lib/durableApi');
 const TT_OAUTH_COOKIE = 'nexus_tt_oauth';
 
 function sendJson(res, status, body) {
@@ -554,5 +555,5 @@ async function handler(req, res) {
   return sendJson(res, 400, { error: 'Ação POST desconhecida.' });
 }
 
-module.exports = handler;
-module.exports.handleTikTokCallback = handleTikTokCallback;
+module.exports = (req, res) => DurableApi.runDurableHandler(req, res, ['accounts', 'flock', 'music'], handler);
+module.exports.handleTikTokCallback = (req, res) => DurableApi.runDurableHandler(req, res, ['flock'], () => handleTikTokCallback(req, res));

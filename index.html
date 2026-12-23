@@ -337,6 +337,17 @@
         </div>
       </header>
 
+      <div id="appUpdateBanner" class="app-update-banner" role="status" aria-live="polite" hidden>
+        <div class="app-update-copy">
+          <strong>Nova versão do NERVIY disponível</strong>
+          <small>Atualize para aplicar as melhorias sem apagar seu perfil ou suas configurações.</small>
+        </div>
+        <div class="app-update-actions">
+          <button id="applyAppUpdateBtn" class="primary-btn btn-xs" type="button">↻ Atualizar agora</button>
+          <button id="dismissAppUpdateBtn" class="secondary-btn btn-xs" type="button">Depois</button>
+        </div>
+      </div>
+
       <!-- Exclusive Creator Live Quota Side Alert Monitor -->
       <aside class="creator-quota-side-monitor" id="creatorQuotaSideMonitor" data-creator-only="1" hidden aria-label="Monitor de Cotas de IA em Tempo Real">
         <div class="cq-head">
@@ -1940,7 +1951,7 @@
           Uma nova versão do NEXUS AXIOM está disponível.
         </p>
         <p style="font-size: 12px; color: #94a3b8;">
-          Versão: <strong id="otaModalVersion" style="color:#fde68a;">1.0.9</strong>
+          Versão: <strong id="otaModalVersion" style="color:#fde68a;">2.0.2</strong>
         </p>
       </div>
       <div class="modal-actions" style="display:flex; flex-direction:column; gap:8px;">
@@ -1996,6 +2007,7 @@
         <button class="install-tab-btn active" data-install-tab="wifi" type="button" role="tab" aria-selected="true">📶 Wi-Fi Seguro</button>
         <button class="install-tab-btn" data-install-tab="ais" type="button" role="tab" aria-selected="false">🤖 IAs do Celular</button>
         <button class="install-tab-btn" data-install-tab="blender" type="button" role="tab" aria-selected="false">🎨 Blender Mobile</button>
+        <button class="install-tab-btn" data-install-tab="rustudio" type="button" role="tab" aria-selected="false">🧩 Rustudio</button>
         <button class="install-tab-btn" data-install-tab="install" type="button" role="tab" aria-selected="false">📱 App &amp; APK</button>
         <button class="install-tab-btn" id="installModalOtaTabBtn" data-install-tab="ota" data-creator-only="1" hidden type="button" role="tab" aria-selected="false">🚀 OTA</button>
       </div>
@@ -2156,6 +2168,43 @@
           </div>
         </div>
 
+        <!-- TAB: RUSTUDIO MOBILE ROBLOX PROJECT HANDOFF -->
+        <div id="installTabPaneRustudio" class="install-tab-pane" hidden>
+          <div class="install-option-box" style="border-color:rgba(129,140,248,0.45);">
+            <strong>🧩 Rustudio · Roblox Studio no Android</strong>
+            <p style="font-size:11.5px;color:#cbd5e1;margin:6px 0 10px;line-height:1.5;">
+              Detecte e abra o Rustudio instalado neste celular ou encaminhe um projeto Roblox existente diretamente para ele. A transferência acontece localmente pelo Android; o NERVIY não envia seu arquivo para a nuvem.
+            </p>
+            <div class="phone-bridge-row" style="margin-bottom:10px;">
+              <div class="phone-bridge-meta">
+                <div class="phone-bridge-title">
+                  <span>📱</span>
+                  <strong>Instalação no dispositivo</strong>
+                  <span id="rustudioInstallBadge" class="badge-chip tone-muted">Verificando</span>
+                </div>
+                <small id="rustudioPackageLine">io.github.rippelz.rustudio</small>
+              </div>
+              <button class="secondary-btn btn-xs" id="rustudioRefreshBtn" type="button">Reverificar</button>
+            </div>
+            <p id="rustudioBridgeStatus" class="nexus-bridge-status-text" aria-live="polite">Verificando a instalação do Rustudio…</p>
+            <div class="nexus-bridge-actions-grid">
+              <button class="primary-btn btn-xs" id="rustudioOpenBtn" type="button" style="min-height:44px;">🚀 Abrir Rustudio</button>
+              <button class="secondary-btn btn-xs" id="rustudioSelectProjectBtn" type="button" style="min-height:44px;">📂 Importar projeto Roblox</button>
+            </div>
+            <input id="rustudioProjectFileInput" type="file" accept=".rbxl,.rbxlx,.rbxm,.rbxmx,application/octet-stream" hidden>
+            <p style="font-size:11px;color:#94a3b8;margin:10px 0 0;line-height:1.45;">
+              Formatos aceitos: <code>.rbxl</code>, <code>.rbxlx</code>, <code>.rbxm</code> e <code>.rbxmx</code>. Envio direto limitado a 24 MB. Arquivos maiores podem ser abertos pelo seletor de arquivos do próprio Rustudio.
+            </p>
+            <p style="font-size:11px;color:#94a3b8;margin:7px 0 0;line-height:1.45;">
+              Esta integração Android abre o aplicativo e encaminha projetos. O controle remoto em tempo real via MCP depende de o Rustudio disponibilizar um servidor MCP acessível no Android; não será exibido como conectado sem confirmação real.
+            </p>
+            <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;">
+              <a href="https://web.rustudio.org/mobile" target="_blank" rel="noopener noreferrer" style="color:#93c5fd;font-size:11.5px;">Página oficial de Rustudio Mobile ↗</a>
+              <a href="https://github.com/rustudio-org/rustudio" target="_blank" rel="noopener noreferrer" style="color:#93c5fd;font-size:11.5px;">Código-fonte oficial ↗</a>
+            </div>
+          </div>
+        </div>
+
         <!-- TAB 5: CREATOR OTA PUSH UPDATES -->
         <div id="installTabPaneOta" class="install-tab-pane" data-creator-only="1" hidden>
           <div class="install-option-box" style="border-color:rgba(245,158,11,0.45);background:rgba(30,20,8,0.65);">
@@ -2166,7 +2215,7 @@
             <div style="display:flex;flex-direction:column;gap:8px;">
               <label style="font-size:11.5px;color:#cbd5e1;">
                 Versão da Atualização
-                <input id="installOtaVersionInput" type="text" value="1.0.9" maxlength="32" style="width:100%;margin-top:4px;font-size:12.5px;padding:8px 10px;border-radius:8px;background:rgba(15,23,42,0.85);border:1px solid rgba(245,158,11,0.35);color:#fde68a;">
+                <input id="installOtaVersionInput" type="text" value="2.0.2" maxlength="32" style="width:100%;margin-top:4px;font-size:12.5px;padding:8px 10px;border-radius:8px;background:rgba(15,23,42,0.85);border:1px solid rgba(245,158,11,0.35);color:#fde68a;">
               </label>
               <label style="font-size:11.5px;color:#cbd5e1;">
                 Nota do que foi atualizado
@@ -2229,6 +2278,9 @@
   <script src="/lib/blenderStudioCore.js" defer></script>
   <script src="/lib/blenderPreviewCore.js" defer></script>
   <script src="/lib/deviceBridgeCore.js" defer></script>
+  <script src="/lib/sseParserCore.js" defer></script>
+  <script src="/lib/chatRequestCore.js" defer></script>
+  <script src="/lib/rustudioBridgeCore.js" defer></script>
   <script src="/lib/gameHubCore.js" defer></script>
   <script src="/vendor/topojson-client/topojson-client.min.js" defer></script>
   <script src="/modules/earthGlobe.js" defer></script>

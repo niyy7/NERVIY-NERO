@@ -6,7 +6,7 @@ const ApiSecurity = require('../lib/apiSecurity');
 const AppRules = require('../lib/appRulesCore');
 const AiVault = require('../lib/aiVaultCore');
 const OpenRouterFreePool = require('../lib/openRouterFreePool');
-const { isAuthorized, getCurrentUser, checkSameOrigin } = require('./auth');
+const { isAuthorized, getCurrentUserAsync, checkSameOrigin } = require('./auth');
 
 const MAX_MESSAGE_CHARS = 3500;
 const RATE_WINDOW_MS = 60_000;
@@ -547,7 +547,8 @@ module.exports = async function klyraHandler(req, res) {
     return sendJson(res, 429, { error: 'Limite temporário de requisições do KlyraTalk atingido. Aguarde um instante.' });
   }
 
-  const currentUser = getCurrentUser(req);
+  const currentUser = await getCurrentUserAsync(req, res);
+  if (currentUser === undefined) return;
   if (process.env.NEXUS_CLOSED_BETA !== '0' && !currentUser) {
     return sendJson(res, 401, { error: 'Beta Fechada: faça login com uma conta aprovada para acessar o KlyraTalk.' });
   }

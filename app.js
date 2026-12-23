@@ -1,7 +1,7 @@
 (function () {
   try {
     if (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
-      localStorage.removeItem('nexus_saved_user');
+      // Keep the last authenticated profile snapshot for safe recovery after an app update.
       sessionStorage.removeItem('nexus_guest_mode');
     }
   } catch {}
@@ -23,6 +23,7 @@
   };
 
   const STORAGE_KEY = 'nexus-orion-state-v3';
+  const STORAGE_BACKUP_KEY = 'nexus-orion-state-v3-backup-v1';
   const LEGACY_CONV_KEY = 'nexus-orion-conversations-v2';
   const LEGACY_MEM_KEY = 'nexus-orion-memory-v1';
   const ACCESS_KEY = 'nexus-orion-access-code';
@@ -308,14 +309,26 @@
 
   function loadState() {
     try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+      let saved = null;
+      for (const storageKey of [STORAGE_KEY, STORAGE_BACKUP_KEY]) {
+        try {
+          const candidate = JSON.parse(localStorage.getItem(storageKey) || 'null');
+          if (candidate && typeof candidate === 'object' && !Array.isArray(candidate)) {
+            saved = candidate;
+            if (storageKey === STORAGE_BACKUP_KEY) {
+              try { localStorage.setItem(STORAGE_KEY, JSON.stringify(candidate)); } catch {}
+            }
+            break;
+          }
+        } catch {}
+      }
       if (saved && typeof saved === 'object') {
         const keys = [
           'workspaceProfile', 'conversations', 'activeId', 'drafts', 'memoryEnabled', 'voiceEnabled', 'voiceConfig',
           'memory', 'projects', 'activeProjectId', 'missions', 'milestones', 'archive', 'cards',
           'flows', 'constellation', 'holoElements', 'customCommands', 'customDeck', 'favoriteSkills',
           'disabledModules', 'signals', 'errorLogs', 'activityLogs', 'checksRun', 'lastBackupAt',
-          'hudConfig', 'graphicsConfig', 'valkyrieConfig', 'photoStyleConfig', 'interfaceMode', 'creatorPhoto', 'appDisplayName', 'chatAssistantName', 'chatAssistantAvatarUrl', 'aiAvatars', 'references', 'weatherCity', 'autoHeal7ms',
+          'hudConfig', 'graphicsConfig', 'valkyrieConfig', 'photoStyleConfig', 'launcherIconConfig', 'interfaceMode', 'creatorPhoto', 'brandEmblemUrl', 'brandThemePreset', 'appDisplayName', 'chatAssistantName', 'chatAssistantAvatarUrl', 'aiAvatars', 'references', 'weatherCity', 'autoHeal7ms', 'latencyRegionMode', 'effortAnimStyle',
         ];
         for (const k of keys) {
           if (saved[k] !== undefined) state[k] = saved[k];
@@ -449,7 +462,13 @@
         ? { ...state.valkyrieConfig, customUrl: '' }
         : state.valkyrieConfig,
       photoStyleConfig: state.photoStyleConfig,
+      launcherIconConfig: stripHeavyMedia && String(state.launcherIconConfig?.url || '').startsWith('data:')
+        ? { ...state.launcherIconConfig, url: '' }
+        : state.launcherIconConfig,
       interfaceMode: state.interfaceMode || 'nexus',
+      brandEmblemUrl: state.brandEmblemUrl || '',
+      brandThemePreset: state.brandThemePreset || 'original',
+      aiAvatars: state.aiAvatars || {},
       creatorPhoto: stripHeavyMedia && String(state.creatorPhoto || '').startsWith('data:')
         ? ''
         : (state.creatorPhoto || ''),
@@ -466,12 +485,17 @@
     });
 
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(buildPayload(false)));
+      const fullPayload = JSON.stringify(buildPayload(false));
+      localStorage.setItem(STORAGE_KEY, fullPayload);
+      // A compact, media-light backup protects the last good state from partial writes or corrupt JSON.
+      try { localStorage.setItem(STORAGE_BACKUP_KEY, JSON.stringify(buildPayload(true))); } catch {}
     } catch {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(buildPayload(true)));
+        const compactPayload = JSON.stringify(buildPayload(true));
+        localStorage.setItem(STORAGE_KEY, compactPayload);
+        try { localStorage.setItem(STORAGE_BACKUP_KEY, compactPayload); } catch {}
       } catch {
-        showToast('Armazenamento local cheio. Suas fotos e ajustes seguem salvos na sua conta.');
+        showToast('Armazenamento local cheio. Não foi possível salvar uma nova cópia neste dispositivo.');
       }
     }
   }
@@ -1652,10 +1676,20 @@
     return '';
   }
 
+  function resolveServerAssetUrl(rawUrl) {
+    const value = String(rawUrl || '').trim();
+    if (/^https?:\/\//i.test(value)) return value;
+    const clean = value.startsWith('/') ? value : '/' + value;
+    if (clean.startsWith('//')) return '';
+    const base = getApiBaseUrl();
+    return base ? base + clean : clean;
+  }
+
   async function apiFetch(path, options = {}) {
     const base = getApiBaseUrl();
     const cleanPath = path.startsWith('/') ? path : '/' + path;
     const url = base ? base + cleanPath : cleanPath;
+    const loopback = window.NexusAndroid?.getLocalLoopbackUrl?.()?.replace(/\/+$/, '') || '';
     const opts = {
       credentials: 'include',
       ...options,
@@ -1664,15 +1698,12 @@
         ...getAuthHeaders(),
       },
     };
-    const loopback = window.NexusAndroid?.getLocalLoopbackUrl?.()?.replace(/\/+$/, '') || '';
     try {
       const res = await fetch(url, opts);
       if (base && !res.ok) {
         const ct = String(res.headers?.get?.('content-type') || '');
         if (!ct.includes('application/json')) {
-          if (loopback && base !== loopback) {
-            return fetch(loopback + cleanPath, opts);
-          }
+          if (loopback && base !== loopback) return fetch(loopback + cleanPath, opts);
           if (!window.NexusRuntime?.isBundledApp?.() && !window.NexusAndroid) {
             return fetch(cleanPath, opts);
           }
@@ -1771,7 +1802,7 @@
       let data = await parseJsonSafe(res);
       if (!data && !window.NexusRuntime?.isBundledApp?.()) {
         try {
-          res = await fetch('/api/auth', {
+          res = await apiFetch('/api/auth', {
             method: 'POST',
             credentials: 'include',
             headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
@@ -1822,7 +1853,7 @@
       let data = await parseJsonSafe(res);
       if (!data && !window.NexusRuntime?.isBundledApp?.()) {
         try {
-          res = await fetch('/api/auth', {
+          res = await apiFetch('/api/auth', {
             method: 'POST',
             credentials: 'include',
             headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
@@ -2569,7 +2600,7 @@
   async function syncStateToServer(notify = false) {
     const token = stateObserver?.beginRequest({ source: 'system-sync', kind: 'busy' });
     try {
-      const r = await fetch('/api/system?action=state', {
+      const r = await apiFetch('/api/system?action=state', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({
@@ -2916,7 +2947,7 @@
         || (channel === 'pwa' && isStandalone);
       if (ota.active && Number(ota.timestamp) > lastOtaSeen && (forceShow || channelMatches)) {
         if ($('otaUpdateModal')) {
-          if ($('otaModalVersion')) $('otaModalVersion').textContent = ota.buildVersion || '1.0.9';
+          if ($('otaModalVersion')) $('otaModalVersion').textContent = ota.buildVersion || '2.0.2';
           if ($('otaModalMessage') && ota.message) $('otaModalMessage').textContent = ota.message;
           if ($('otaDownloadBtn')) $('otaDownloadBtn').hidden = !window.NexusAndroid;
           $('otaUpdateModal').hidden = false;
@@ -2932,9 +2963,10 @@
   }
 
   function triggerApkDownload(url = '/download/nexus', filename = 'nerviy-nero-latest.apk') {
+    const resolvedUrl = resolveServerAssetUrl(url) || '/download/nexus';
     try {
       const a = document.createElement('a');
-      a.href = url;
+      a.href = resolvedUrl;
       a.download = filename;
       a.rel = 'noopener noreferrer';
       a.style.display = 'none';
@@ -2945,7 +2977,7 @@
       }, 400);
       showToast('⬇ Download do APK iniciado! Confira as notificações ou a pasta Downloads para instalar.');
     } catch {
-      window.location.href = url;
+      window.location.href = resolvedUrl;
     }
   }
 
@@ -3290,9 +3322,45 @@
       });
     };
 
+    const renderPhoneRustudioStatus = () => {
+      const status = $('rustudioBridgeStatus');
+      const badge = $('rustudioInstallBadge');
+      const packageLine = $('rustudioPackageLine');
+      const openBtn = $('rustudioOpenBtn');
+      const importBtn = $('rustudioSelectProjectBtn');
+      const core = window.NexusRustudioBridgeCore;
+      const native = Boolean(window.NexusAndroid && typeof window.NexusAndroid.isAndroidNative === 'function'
+        && window.NexusAndroid.isAndroidNative());
+      let installed = false;
+      try {
+        installed = native && typeof window.NexusAndroid.isRustudioInstalled === 'function'
+          ? Boolean(window.NexusAndroid.isRustudioInstalled())
+          : false;
+      } catch {}
+
+      if (packageLine) packageLine.textContent = core?.PACKAGE_NAME || 'io.github.rippelz.rustudio';
+      if (badge) {
+        badge.className = `badge-chip ${installed ? 'tone-ok' : (native ? 'tone-muted' : 'tone-cyan')}`;
+        badge.textContent = installed ? 'Instalado' : (native ? 'Não instalado' : 'Abrir no Android');
+      }
+      if (status) {
+        status.style.color = installed ? '#6ee7b7' : (native ? '#fbbf24' : '#7dd3fc');
+        status.textContent = installed
+          ? '✅ Rustudio detectado neste aparelho. Você pode abrir o editor ou importar um projeto Roblox compatível.'
+          : (native
+            ? 'Rustudio não foi encontrado neste aparelho. Instale a versão oficial e toque em Reverificar.'
+            : 'A importação direta exige o APK do NERVIY. No navegador, você pode abrir a versão Web do Rustudio.');
+      }
+      if (openBtn) openBtn.disabled = false;
+      if (importBtn) importBtn.disabled = !installed || !native
+        || typeof window.NexusAndroid?.shareProjectToRustudio !== 'function';
+      return { native, installed };
+    };
+
     window.NexusRefreshDeviceBridgeLists = () => {
       renderPhoneAiBridgeList();
       renderPhoneBlenderScanList();
+      renderPhoneRustudioStatus();
     };
 
     const loadLanHostStatus = async () => {
@@ -3337,7 +3405,7 @@
           } catch {}
         }
         if (!d) {
-          const res = await fetch('/api/system?action=lan_status', { headers: getAuthHeaders(), cache: 'no-store' });
+          const res = await apiFetch('/api/system?action=lan_status', { cache: 'no-store' });
           if (res.status === 401 || res.status === 403) {
             if (adminBox) adminBox.hidden = true;
             return;
@@ -3433,7 +3501,7 @@
         return;
       }
       try {
-        const res = await fetch('/api/system?action=app_links', { headers: getAuthHeaders(), cache: 'no-store' });
+        const res = await apiFetch('/api/system?action=app_links', { cache: 'no-store' });
         const d = await res.json().catch(() => null);
         if (d?.mediafireApkUrl) {
           mfBtn.href = d.mediafireApkUrl;
@@ -3461,6 +3529,7 @@
       if ($('installTabPaneWifi')) $('installTabPaneWifi').hidden = next !== 'wifi';
       if ($('installTabPaneAis')) $('installTabPaneAis').hidden = next !== 'ais';
       if ($('installTabPaneBlender')) $('installTabPaneBlender').hidden = next !== 'blender';
+      if ($('installTabPaneRustudio')) $('installTabPaneRustudio').hidden = next !== 'rustudio';
       if ($('installTabPaneOta')) $('installTabPaneOta').hidden = next !== 'ota' || !isCreator;
 
       if (next === 'wifi') loadLanHostStatus();
@@ -3469,6 +3538,7 @@
         window.NexusMcpActions?.syncMeta?.();
       }
       if (next === 'blender') renderPhoneBlenderScanList();
+      if (next === 'rustudio') renderPhoneRustudioStatus();
       if (next === 'install') syncMediafireHubLink();
       if (next === 'ota' && isCreator) loadOtaPublishedStatus();
     };
@@ -3477,7 +3547,7 @@
       const noticeEl = $('installApkBuildNotice');
       const apkBtn = $('installModalApkBtn');
       try {
-        const res = await fetch('/api/system?action=apk_status', { cache: 'no-store', headers: getAuthHeaders() });
+        const res = await apiFetch('/api/system?action=apk_status', { cache: 'no-store' });
         const data = await res.json().catch(() => null);
         cachedApkStatus = data && data.exists ? data : null;
       } catch {
@@ -3495,12 +3565,12 @@
         apkBtn.textContent = stale
           ? `⬇ Abrir Central de Download (APK v${cachedApkStatus.versionName} desatualizado)`
           : `⬇ Baixar APK Android (v${cachedApkStatus.versionName} Build ${buildNum} · ${cachedApkStatus.sizeLabel})`;
-        apkBtn.href = stale ? '/download/nexus' : (cachedApkStatus.downloadUrl || '/download/nexus');
+        apkBtn.href = resolveServerAssetUrl(stale ? '/download/nexus' : (cachedApkStatus.downloadUrl || '/download/nexus')) || '/download/nexus';
       } else {
         noticeEl.style.color = '#94a3b8';
         noticeEl.textContent = 'Nenhum APK local disponível neste ambiente. Abra a Central de Download ou Releases do repositório privado niyy7/NERVIY-NERO.';
         apkBtn.textContent = '⬇ Abrir Central de Download (NERVIY-NERO)';
-        apkBtn.href = cachedApkStatus?.downloadUrl || '/download/nexus';
+        apkBtn.href = resolveServerAssetUrl(cachedApkStatus?.downloadUrl || '/download/nexus') || '/download/nexus';
       }
     };
 
@@ -3508,7 +3578,7 @@
       const box = $('installOtaStatusBox');
       if (!box) return;
       try {
-        const res = await fetch('/api/accounts?action=check_ota_update', { cache: 'no-store', headers: getAuthHeaders() });
+        const res = await apiFetch('/api/accounts?action=check_ota_update', { cache: 'no-store' });
         const d = await res.json().catch(() => ({}));
         const ota = d?.otaState;
         if (!ota || !ota.active) {
@@ -3516,7 +3586,7 @@
           return;
         }
         const when = ota.timestamp ? new Date(Number(ota.timestamp)).toLocaleString('pt-BR') : 'Agora';
-        box.innerHTML = `<strong>Última enviada:</strong> v${esc(ota.buildVersion || '1.0.9')} · Canal: ${esc(ota.channel || 'all')} · ${esc(when)}<br><span style="color:#94a3b8;">${esc(ota.message || '')}</span>`;
+        box.innerHTML = `<strong>Última enviada:</strong> v${esc(ota.buildVersion || '2.0.2')} · Canal: ${esc(ota.channel || 'all')} · ${esc(when)}<br><span style="color:#94a3b8;">${esc(ota.message || '')}</span>`;
       } catch {
         box.textContent = 'Não foi possível consultar o último envio OTA.';
       }
@@ -3569,6 +3639,7 @@
       if (activeInstallTab === 'wifi') loadLanHostStatus();
       if (activeInstallTab === 'ais') renderPhoneAiBridgeList();
       if (activeInstallTab === 'blender') renderPhoneBlenderScanList();
+      if (activeInstallTab === 'rustudio') renderPhoneRustudioStatus();
       if (activeInstallTab === 'install') syncMediafireHubLink();
       if (activeInstallTab === 'ota' && state.auth?.user?.isCreator) loadOtaPublishedStatus();
     };
@@ -3647,6 +3718,118 @@
         });
       };
     }
+    if ($('rustudioRefreshBtn')) {
+      $('rustudioRefreshBtn').onclick = () => {
+        const result = renderPhoneRustudioStatus();
+        showToast(result.installed ? '✅ Rustudio detectado.' : 'Rustudio ainda não está disponível neste aparelho.');
+      };
+    }
+
+    if ($('rustudioOpenBtn')) {
+      $('rustudioOpenBtn').onclick = () => {
+        const core = window.NexusRustudioBridgeCore;
+        const status = $('rustudioBridgeStatus');
+        const result = renderPhoneRustudioStatus();
+        if (!result.native) {
+          window.open(core?.OFFICIAL_WEB_URL || 'https://web.rustudio.org', '_blank', 'noopener,noreferrer');
+          return;
+        }
+        if (!result.installed) {
+          window.open(core?.OFFICIAL_MOBILE_URL || 'https://web.rustudio.org/mobile', '_blank', 'noopener,noreferrer');
+          return;
+        }
+        try {
+          const opened = Boolean(window.NexusAndroid.openRustudio?.());
+          if (status) {
+            status.style.color = opened ? '#6ee7b7' : '#fca5a5';
+            status.textContent = opened
+              ? '✅ Rustudio aberto. Volte ao NERVIY para importar um projeto quando precisar.'
+              : 'Não foi possível abrir Rustudio. Verifique se ele continua instalado.';
+          }
+          showToast(opened ? 'Rustudio aberto.' : 'Falha ao abrir Rustudio.');
+        } catch {
+          showToast('Não foi possível abrir Rustudio neste momento.');
+        }
+      };
+    }
+
+    if ($('rustudioSelectProjectBtn')) {
+      $('rustudioSelectProjectBtn').onclick = () => {
+        const state = renderPhoneRustudioStatus();
+        const input = $('rustudioProjectFileInput');
+        if (!state.installed || !state.native) {
+          showToast('Abra esta central pelo APK e confirme que Rustudio está instalado.');
+          return;
+        }
+        if (input) input.click();
+      };
+    }
+
+    if ($('rustudioProjectFileInput')) {
+      $('rustudioProjectFileInput').addEventListener('change', async (event) => {
+        const input = event.currentTarget;
+        const file = input?.files?.[0];
+        const status = $('rustudioBridgeStatus');
+        if (!file) return;
+        const core = window.NexusRustudioBridgeCore;
+        const check = core?.validateProjectFile
+          ? core.validateProjectFile(file.name, file.size)
+          : { ok: false, error: 'Validador de projeto Rustudio indisponível nesta versão.' };
+        if (!check.ok) {
+          if (status) {
+            status.style.color = '#fca5a5';
+            status.textContent = check.error;
+          }
+          showToast(check.error);
+          input.value = '';
+          return;
+        }
+
+        const button = $('rustudioSelectProjectBtn');
+        if (button) {
+          button.disabled = true;
+          button.textContent = 'Preparando projeto…';
+        }
+        if (status) {
+          status.style.color = '#7dd3fc';
+          status.textContent = `Lendo ${file.name} localmente (${(file.size / 1024 / 1024).toFixed(1)} MB)…`;
+        }
+        try {
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onerror = () => reject(new Error('Falha ao ler o arquivo selecionado.'));
+            reader.onload = () => resolve(String(reader.result || ''));
+            reader.readAsDataURL(file);
+          });
+          const base64 = String(dataUrl).split(',')[1] || '';
+          if (!base64) throw new Error('Não foi possível preparar o arquivo para transferência.');
+          const raw = window.NexusAndroid.shareProjectToRustudio(file.name, base64);
+          const result = core.parseImportResult(raw);
+          if (!result.ok) throw new Error(result.error || 'Rustudio recusou o projeto.');
+          if (status) {
+            status.style.color = '#6ee7b7';
+            status.textContent = result.fallbackChooser
+              ? `Arquivo ${file.name} preparado. Escolha Rustudio no seletor do Android para continuar.`
+              : `✅ Android encaminhou ${file.name} ao Rustudio (${Math.max(1, Math.round(file.size / 1024))} KB).`;
+          }
+          showToast(result.fallbackChooser ? 'Escolha Rustudio no seletor do Android.' : 'Projeto encaminhado ao Rustudio.');
+        } catch (error) {
+          const message = error?.message || 'Não foi possível encaminhar o projeto ao Rustudio.';
+          if (status) {
+            status.style.color = '#fca5a5';
+            status.textContent = message;
+          }
+          showToast(message);
+        } finally {
+          input.value = '';
+          if (button) {
+            button.disabled = !renderPhoneRustudioStatus().installed;
+            button.textContent = '📂 Importar projeto Roblox';
+          }
+        }
+      });
+    }
+
     if ($('hubRescanBlenderBtn')) {
       $('hubRescanBlenderBtn').onclick = () => {
         renderPhoneBlenderScanList();
@@ -3965,6 +4148,14 @@
       if (document.hidden || !pane || pane.hidden || (modal && modal.hidden)) return;
       runBlenderLocalProbe(true).catch(() => {});
     };
+    const maybeRefreshRustudio = () => {
+      const pane = $('installTabPaneRustudio');
+      const modal = $('installAppModal');
+      if (document.hidden || !pane || pane.hidden || (modal && modal.hidden)) return;
+      renderPhoneRustudioStatus();
+    };
+    window.addEventListener('focus', maybeRefreshRustudio);
+    document.addEventListener('visibilitychange', maybeRefreshRustudio);
     window.addEventListener('focus', maybeAutoReprobeBlender);
     document.addEventListener('visibilitychange', maybeAutoReprobeBlender);
 
@@ -4112,7 +4303,7 @@
         e.preventDefault();
         await syncApkStatusNotice();
         if (!cachedApkStatus || !cachedApkStatus.exists || cachedApkStatus.apkBinaryStale || cachedApkStatus.bundleStale) {
-          window.location.href = '/download/nexus';
+          window.location.href = resolveServerAssetUrl('/download/nexus') || '/download/nexus';
           return;
         }
         triggerApkDownload(cachedApkStatus.downloadUrl || '/download/nexus', 'nerviy-nero-latest.apk');
@@ -4146,7 +4337,7 @@
           showToast(patch.rotateCode ? '🔄 Novo PIN Wi-Fi gerado!' : 'Configuração Wi-Fi do celular atualizada!');
           return;
         }
-        const res = await fetch('/api/system?action=lan_config', {
+        const res = await apiFetch('/api/system?action=lan_config', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
           body: JSON.stringify(patch),
@@ -4190,7 +4381,7 @@
     if ($('installModalTriggerOtaBtn')) {
       $('installModalTriggerOtaBtn').onclick = async () => {
         const btn = $('installModalTriggerOtaBtn');
-        const buildVersion = $('installOtaVersionInput')?.value?.trim() || '1.0.9';
+        const buildVersion = $('installOtaVersionInput')?.value?.trim() || '2.0.2';
         const message = $('installOtaMessageInput')?.value?.trim() || '⚡ Nova atualização do NEXUS AXIOM disponível!';
         const channel = $('installOtaChannelSelect')?.value || 'all';
         if (btn) {
@@ -4198,9 +4389,9 @@
           btn.textContent = 'Enviando atualização…';
         }
         try {
-          const res = await fetch('/api/accounts?action=trigger_ota_update', {
+          const res = await apiFetch('/api/accounts?action=trigger_ota_update', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ buildVersion, message, channel, timestamp: Date.now() }),
           });
           const data = await res.json().catch(() => ({}));
@@ -4233,7 +4424,7 @@
         if (errEl) errEl.textContent = '';
         if (btn) btn.disabled = true;
         try {
-          const res = await fetch('/api/system?action=lan_pair', {
+          const res = await apiFetch('/api/system?action=lan_pair', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
             body: JSON.stringify({ code: pin }),
@@ -4512,14 +4703,14 @@
       $('otaDownloadBtn').onclick = async () => {
         let dlUrl = '/download/nexus';
         try {
-          const r = await fetch('/api/system?action=apk_status', { cache: 'no-store' });
+          const r = await apiFetch('/api/system?action=apk_status', { cache: 'no-store' });
           const d = await r.json().catch(() => null);
           if (d?.exists && !d.apkBinaryStale && !d.bundleStale && d.downloadUrl) {
             dlUrl = d.downloadUrl;
           }
         } catch {}
         if (dlUrl === '/download/nexus') {
-          window.location.href = '/download/nexus';
+          window.location.href = resolveServerAssetUrl('/download/nexus') || '/download/nexus';
         } else {
           triggerApkDownload(dlUrl, 'nerviy-nero-latest.apk');
         }
@@ -5354,7 +5545,7 @@
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
       if (sessionId !== activeSpeechSession) return null;
       try {
-        const res = await fetch('/api/voice', {
+        const res = await apiFetch('/api/voice', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: reqBody,
@@ -6087,7 +6278,7 @@
             }
             applyBtn.disabled = true;
             try {
-              const res = await fetch('/api/accounts?action=apply_chat_proposal', {
+              const res = await apiFetch('/api/accounts?action=apply_chat_proposal', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
                 body: JSON.stringify({ changes: prop.changes }),
@@ -6207,7 +6398,7 @@
     if (state.sending) return;
     const rawText = overrideText !== null ? overrideText : $('messageInput').value;
     const text = String(rawText || '').trim();
-    const images = [...state.attachments];
+    const images = Array.isArray(overrideOpts.retryImages) ? overrideOpts.retryImages.slice() : [...state.attachments];
     const docs = [...state.docAttachments];
     if (!text && !images.length && !docs.length) return;
 
@@ -6265,13 +6456,20 @@
     let paidGateShown = false;
     try {
       const c = activeConversation();
-      const history = c.messages.slice(-20).map((m, idx, arr) => ({
-        role: m.role,
-        content: [
-          { type: 'input_text', text: m.text || (m.imageOmitted ? '[Anexo visual previamente enviado]' : '') },
-          ...(m.role === 'user' && idx === arr.length - 1 ? images.map((image_url) => ({ type: 'input_image', image_url })) : []),
-        ].filter((part) => part.text || part.image_url),
-      }));
+      const history = window.NexusChatRequestCore?.buildChatHistory
+        ? window.NexusChatRequestCore.buildChatHistory(c.messages, {
+            outgoingText: fullText,
+            images,
+            skipUserEcho: Boolean(overrideOpts.skipUserEcho),
+            limit: 20,
+          })
+        : c.messages.slice(-20).map((m, idx, arr) => ({
+            role: m.role,
+            content: [
+              { type: 'input_text', text: m.text || (m.imageOmitted ? '[Anexo visual previamente enviado]' : '') },
+              ...(m.role === 'user' && idx === arr.length - 1 ? images.map((image_url) => ({ type: 'input_image', image_url })) : []),
+            ].filter((part) => part.text || part.image_url),
+          }));
 
       const guestMode = isGuestSession();
       const activeProj = guestMode ? null : (state.projects.find((p) => p.id === state.activeProjectId) || null);
@@ -6349,40 +6547,51 @@
           $('messages').scrollTop = $('messages').scrollHeight;
         };
 
+        const parseStreamFrame = (frame) => {
+          const message = window.NexusSseParserCore?.parseSseFrame?.(frame);
+          if (!message?.data) return;
+          let parsed;
+          try { parsed = JSON.parse(message.data); } catch { return; }
+
+          if (message.event === 'nexus_event' && parsed?.type) {
+            streamedEvents.push(parsed);
+            const bubble = ensureStreamBubble();
+            const tLog = bubble?.querySelector('#streamThoughtLog');
+            const label = parsed.title || parsed.label || parsed.message || parsed.type;
+            liveThoughtLines.push(String(label).slice(0, 120));
+            if (tLog) tLog.textContent = liveThoughtLines.slice(-8).map((l) => `• ${l}`).join('\n');
+            renderStreamPreview(true);
+          } else if (message.event === 'delta' && typeof parsed.text === 'string') {
+            streamedText += parsed.text;
+            renderStreamPreview(false);
+          } else if (message.event === 'done') {
+            data = parsed;
+          } else if (message.event === 'error') {
+            throw new Error(parsed.error || 'Falha no streaming da IA.');
+          }
+        };
+
+        if (!window.NexusSseParserCore?.consumeSseFrames || !window.NexusSseParserCore?.parseSseFrame) {
+          throw new Error('O leitor de streaming do NERVIY não foi carregado. Atualize o app e tente novamente.');
+        }
+
         while (true) {
           const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const frames = buffer.split('\n\n');
-          buffer = frames.pop() || '';
-          for (const frame of frames) {
-            const lines = frame.split('\n');
-            let evName = 'message';
-            let evData = '';
-            for (const line of lines) {
-              if (line.startsWith('event:')) evName = line.slice(6).trim();
-              else if (line.startsWith('data:')) evData += line.slice(5).trim();
-            }
-            if (!evData) continue;
-            let parsed;
-            try { parsed = JSON.parse(evData); } catch { continue; }
-            if (evName === 'nexus_event' && parsed?.type) {
-              streamedEvents.push(parsed);
-              const tLog = streamBubble?.querySelector('#streamThoughtLog');
-              const label = parsed.title || parsed.label || parsed.message || parsed.type;
-              liveThoughtLines.push(String(label).slice(0, 120));
-              if (tLog) tLog.textContent = liveThoughtLines.slice(-8).map((l) => `• ${l}`).join('\n');
-              renderStreamPreview(true);
-            } else if (evName === 'delta' && parsed.text) {
-              streamedText += parsed.text;
-              renderStreamPreview(false);
-            } else if (evName === 'done') {
-              data = parsed;
-            } else if (evName === 'error') {
-              throw new Error(parsed.error || 'Falha no streaming da IA.');
-            }
+          if (done) {
+            const finalChunk = decoder.decode();
+            const finalResult = window.NexusSseParserCore.consumeSseFrames(buffer, finalChunk, true);
+            buffer = finalResult.remainder;
+            for (const frame of finalResult.frames) parseStreamFrame(frame);
+            break;
           }
+
+          const decodedChunk = decoder.decode(value, { stream: true });
+          const parsedChunk = window.NexusSseParserCore.consumeSseFrames(buffer, decodedChunk, false);
+          buffer = parsedChunk.remainder;
+          for (const frame of parsedChunk.frames) parseStreamFrame(frame);
         }
+
+        renderStreamPreview(true);
         $('streamingIndicator')?.remove();
         if (!data.reply && streamedText.trim()) {
           data.reply = streamedText.trim();
@@ -6397,10 +6606,10 @@
             onUseFree: () => {
               const fallbackModel = data.freeAlternatives?.[0]?.id || 'openrouter/free';
               if ($('aiPowerMode')) $('aiPowerMode').value = fallbackModel;
-              sendMessage(fullText, selectedAgent, { skipUserEcho: true, forceModel: fallbackModel });
+              sendMessage(fullText, selectedAgent, { skipUserEcho: true, forceModel: fallbackModel, retryImages: images });
             },
             onConfirmPaid: () => {
-              sendMessage(fullText, selectedAgent, { skipUserEcho: true, paidConfirmed: true, allowPaidFallback: true, forceModel: requestedModel });
+              sendMessage(fullText, selectedAgent, { skipUserEcho: true, paidConfirmed: true, allowPaidFallback: true, forceModel: requestedModel, retryImages: images });
             },
           });
           return;
@@ -6474,7 +6683,7 @@
     const reqToken = stateObserver?.beginRequest({ source: 'askAiDirect', kind: 'processing', agentId });
     let explicitLatency = null;
     try {
-      const res = await fetch('/api/chat', {
+      const res = await apiFetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({
@@ -6934,7 +7143,7 @@
           if (allDone) {
             addSignal('Missão Concluída', m.title, 'common');
             if (!wasCompleted && state.auth.userAuthenticated) {
-              fetch('/api/accounts?action=veyra_reward', {
+              apiFetch('/api/accounts?action=veyra_reward', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
                 body: JSON.stringify({ milestone: 'mission_completed', refId: m.id }),
@@ -7390,7 +7599,7 @@
   function exportBackupBundle(opts = { conversations: true, memory: true, projects: true, missions: true, archive: true }) {
     const bundle = {
       app: 'NERVIY-NERO',
-      version: '2.0.0',
+      version: '2.0.2',
       exportedAt: new Date().toISOString(),
     };
     if (opts.conversations) bundle.conversations = state.conversations;
@@ -7402,7 +7611,7 @@
     bundle.valkyrieConfig = state.valkyrieConfig;
     state.lastBackupAt = Date.now();
     saveState();
-    downloadJson(`nexus-orion-backup-${Date.now()}.json`, bundle);
+    downloadJson(`nerviy-nero-backup-${Date.now()}.json`, bundle);
     logActivity('Backup Protocol', 'Backup completo exportado.');
     showToast('Backup exportado!');
   }
@@ -7683,7 +7892,7 @@
     if (statusEl) statusEl.textContent = 'Consultando Open-Meteo…';
     try {
       const qs = new URLSearchParams(params);
-      const r = await fetch(`/api/weather?${qs.toString()}`, { headers: getAuthHeaders() });
+      const r = await apiFetch(`/api/weather?${qs.toString()}`, { headers: getAuthHeaders() });
       const data = await r.json();
       if (!r.ok || !data.ok) throw new Error(data.error || `HTTP ${r.status}`);
       state.weatherData = data;
@@ -9116,7 +9325,7 @@
         const code = ($('authCodeInput')?.value || '').trim();
         if ($('authError')) $('authError').textContent = '';
         try {
-          const res = await fetch('/api/auth', {
+          const res = await apiFetch('/api/auth', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ code }),
@@ -9137,7 +9346,7 @@
       $('saveAccess').onclick = async () => {
         const code = ($('accessCode')?.value || '').trim();
         try {
-          const res = await fetch('/api/auth', {
+          const res = await apiFetch('/api/auth', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ code }),
@@ -9158,7 +9367,7 @@
       $('forgetAccess').onclick = async () => {
         sessionStorage.removeItem(ACCESS_KEY);
         if ($('accessCode')) $('accessCode').value = '';
-        await fetch('/api/auth', { method: 'DELETE' }).catch(() => {});
+        await apiFetch('/api/auth', { method: 'DELETE' }).catch(() => {});
         if ($('accessStatus')) $('accessStatus').textContent = 'Sessão encerrada.';
         await accountAuthHandlers.logout?.().catch(() => {});
         getAccountUiContext().logout();
@@ -10957,8 +11166,22 @@
   setEye(false);
   resizeTextarea();
 
-  try {
-    if (window.NexusEarthGlobe && $('earthGlobe')) {
+  const syncNerviyViewportHeight = () => {
+    const visualHeight = Number(window.visualViewport?.height || window.innerHeight || document.documentElement.clientHeight || 0);
+    if (visualHeight > 0) document.documentElement.style.setProperty('--nerviy-visual-height', String(Math.round(visualHeight)) + 'px');
+  };
+  syncNerviyViewportHeight();
+  window.addEventListener('resize', syncNerviyViewportHeight, { passive: true });
+  window.addEventListener('orientationchange', syncNerviyViewportHeight, { passive: true });
+  window.visualViewport?.addEventListener('resize', syncNerviyViewportHeight, { passive: true });
+  window.visualViewport?.addEventListener('scroll', syncNerviyViewportHeight, { passive: true });
+  window.addEventListener('pagehide', () => { try { saveState(); } catch {} });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { try { saveState(); } catch {} }
+    else syncNerviyViewportHeight();
+  });
+
+  try {    if (window.NexusEarthGlobe && $('earthGlobe')) {
       globe = new window.NexusEarthGlobe($('earthGlobe'), {
         onHubChange: (hub) => updateHubTooltipUi(hub),
         onOutageChange: (scenario) => updateOutageSimUi(scenario),
@@ -11171,9 +11394,64 @@
     });
 
   if ('serviceWorker' in navigator && !window.NexusRuntime?.isBundledApp?.()) {
+    let webUpdateRegistration = null;
+    let webUpdateReloadStarted = false;
+    const updateBanner = $('appUpdateBanner');
+    const updateButton = $('applyAppUpdateBtn');
+    const dismissUpdateButton = $('dismissAppUpdateBtn');
+
+    const showWebUpdatePrompt = (registration) => {
+      if (!registration?.waiting || !navigator.serviceWorker.controller || !updateBanner) return;
+      updateBanner.hidden = false;
+      if (updateButton) {
+        updateButton.disabled = false;
+        updateButton.textContent = '↻ Atualizar agora';
+      }
+    };
+
+    if (dismissUpdateButton) {
+      dismissUpdateButton.onclick = () => {
+        if (updateBanner) updateBanner.hidden = true;
+      };
+    }
+
+    if (updateButton) {
+      updateButton.onclick = () => {
+        const waitingWorker = webUpdateRegistration?.waiting;
+        if (!waitingWorker) {
+          webUpdateRegistration?.update?.().catch(() => {});
+          showWebUpdatePrompt(webUpdateRegistration);
+          return;
+        }
+        if (webUpdateReloadStarted) return;
+        updateButton.disabled = true;
+        updateButton.textContent = 'Aplicando atualização…';
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (webUpdateReloadStarted) return;
+          webUpdateReloadStarted = true;
+          window.location.reload();
+        }, { once: true });
+        waitingWorker.postMessage({ type: 'NERVIY_SKIP_WAITING' });
+      };
+    }
+
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('/sw.js')
-        .then((reg) => reg.update().catch(() => {}))
+        .then((reg) => {
+          webUpdateRegistration = reg;
+          showWebUpdatePrompt(reg);
+          reg.addEventListener('updatefound', () => {
+            const installingWorker = reg.installing;
+            if (!installingWorker) return;
+            installingWorker.addEventListener('statechange', () => {
+              if (installingWorker.state === 'installed') showWebUpdatePrompt(reg);
+            });
+          });
+          reg.update().catch(() => {});
+          document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') reg.update().catch(() => {});
+          });
+        })
         .catch(() => {});
     });
   }

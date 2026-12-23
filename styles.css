@@ -37,6 +37,29 @@ body[data-density="compacto"] .holo-panel { padding: 10px 12px; }
 body[data-density="confortavel"] .holo-panel { padding: 22px; }
 
 * { box-sizing: border-box; }
+
+/* Installed-app touch behavior: static interface text is not a selectable document. */
+body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Preserve normal editing and intentional text selection in editable controls. */
+input,
+textarea,
+select,
+[contenteditable="true"],
+[contenteditable=""],
+[data-allow-text-selection],
+[data-allow-text-selection] *,
+[contenteditable="true"] *,
+[contenteditable=""] * {
+  -webkit-user-select: text !important;
+  user-select: text !important;
+  -webkit-touch-callout: default;
+}
 html, body {
   margin: 0;
   padding: 0;
@@ -17301,7 +17324,7 @@ body[data-ui-vfx="120hz-reactive"] .quick-card:active {
     padding: 8px 8px max(10px, env(safe-area-inset-bottom, 0px)) !important;
   }
   #view-chat .chat-clean-shell {
-    height: calc(100dvh - 68px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    height: calc(var(--nerviy-visual-height, 100dvh) - 68px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
     min-height: 0;
   }
   #view-chat .chat-modern-header {
@@ -17312,8 +17335,10 @@ body[data-ui-vfx="120hz-reactive"] .quick-card:active {
   }
   #view-chat .messages {
     flex: 1 1 auto;
-    min-height: 140px;
+    min-height: 0;
     max-height: none;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
     padding: 8px 6px 12px;
   }
   #view-chat .composer-area {
@@ -18563,8 +18588,8 @@ body.nerviy-chat-focus .app-shell {
   grid-template-columns: 1fr !important;
   padding: 0 !important;
   margin: 0 !important;
-  min-height: 100dvh !important;
-  height: 100dvh !important;
+  min-height: var(--nerviy-visual-height, 100dvh) !important;
+  height: var(--nerviy-visual-height, 100dvh) !important;
 }
 
 body.nerviy-chat-focus .main {
@@ -18572,7 +18597,7 @@ body.nerviy-chat-focus .main {
   padding: 0 !important;
   width: 100vw !important;
   max-width: 100vw !important;
-  height: 100dvh !important;
+  height: var(--nerviy-visual-height, 100dvh) !important;
   overflow: hidden !important;
 }
 
@@ -18581,7 +18606,7 @@ body.nerviy-chat-focus #view-chat.view-pane {
   inset: 0 !important;
   z-index: 950 !important;
   width: 100vw !important;
-  height: 100dvh !important;
+  height: var(--nerviy-visual-height, 100dvh) !important;
   padding: 0 !important;
   margin: 0 !important;
   background: #060910 !important;
@@ -18589,8 +18614,8 @@ body.nerviy-chat-focus #view-chat.view-pane {
 }
 
 body.nerviy-chat-focus #view-chat .chat-clean-shell {
-  height: 100dvh !important;
-  max-height: 100dvh !important;
+  height: var(--nerviy-visual-height, 100dvh) !important;
+  max-height: var(--nerviy-visual-height, 100dvh) !important;
   border-radius: 0 !important;
   border: 0 !important;
   padding: 0 !important;
@@ -19111,4 +19136,80 @@ html {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* NERVIY mobile account visibility, update prompt and Android visual viewport stability */
+.topbar-account-mount {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-width: 34px;
+  position: relative;
+  z-index: var(--z-dropdown);
+}
+.topbar-account-wrap,
+.topbar-user-btn { flex-shrink: 0; }
+.topbar-user-label { display: none; }
+.app-update-banner {
+  position: sticky;
+  top: 0;
+  z-index: calc(var(--z-sticky) + 2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 8px 12px 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  border-radius: 14px;
+  background: linear-gradient(120deg, rgba(5, 35, 62, 0.98), rgba(12, 24, 48, 0.98));
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.3), 0 0 18px rgba(42, 200, 255, 0.12);
+}
+.app-update-banner[hidden] { display: none !important; }
+.app-update-copy { display: grid; gap: 3px; min-width: 0; }
+.app-update-copy strong { color: #e0f2fe; font-size: 12.5px; }
+.app-update-copy small { color: #a8c8df; font-size: 11px; line-height: 1.35; }
+.app-update-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+@media (max-width: 760px) {
+  .topbar { min-width: 0; }
+  .top-left { flex: 1 1 auto !important; min-width: 0 !important; }
+  .top-actions { flex: 0 1 auto !important; min-width: 36px !important; }
+  #topbarAccountMount { order: -2; margin-right: 2px; }
+  #topbarAccountMount .topbar-user-btn {
+    width: 36px !important;
+    min-width: 36px !important;
+    min-height: 36px !important;
+    height: 36px !important;
+    padding: 2px !important;
+    justify-content: center !important;
+  }
+  #topbarAccountMount .topbar-user-btn .nx-avatar {
+    width: 29px !important;
+    height: 29px !important;
+  }
+  #topbarAccountMount .topbar-user-label {
+    display: inline-block;
+    max-width: 54px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 10px;
+    font-weight: 650;
+    color: #d8efff;
+  }
+  #topbarDownloadApkLink,
+  #pwaInstallBtn,
+  #mahoragaTopBtn { display: none !important; }
+  .app-update-banner {
+    position: relative;
+    margin: 6px 8px 0;
+    padding: 9px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .app-update-actions { width: 100%; justify-content: flex-end; }
+}
+@media (max-width: 380px) {
+  .app-update-copy small { font-size: 10.5px; }
+  .app-update-actions .btn-xs { min-height: 34px; padding: 6px 8px; }
 }

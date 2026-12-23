@@ -1,6 +1,6 @@
 const Accounts = require('../lib/accountsCore');
 const ApiSecurity = require('../lib/apiSecurity');
-const { isAuthorized, getCurrentUser } = require('./auth');
+const { isAuthorized, getCurrentUserAsync } = require('./auth');
 
 function sendJson(res, status, body) {
   res.statusCode = status;
@@ -34,7 +34,8 @@ module.exports = async function handler(req, res) {
   }
 
   if (process.env.NEXUS_CLOSED_BETA !== '0') {
-    const currentUser = getCurrentUser(req);
+    const currentUser = await getCurrentUserAsync(req, res);
+    if (currentUser === undefined) return;
     if (!currentUser) {
       return sendJson(res, 401, { error: 'Beta Fechada: faça login com uma conta autorizada para acessar mapas.' });
     }
