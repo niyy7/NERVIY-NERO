@@ -468,13 +468,17 @@ public class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptCookie(true);
 
         String defaultUa = settings.getUserAgentString();
-        settings.setUserAgentString(defaultUa + " NexusAxiomAndroid/2.0.2 (Linux; Android; Standalone)");
+        settings.setUserAgentString(defaultUa + " NexusAxiomAndroid/2.0.3 (Linux; Android; Standalone)");
 
         webView.setBackgroundColor(Color.parseColor("#030812"));
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         webView.setScrollBarStyle(View.SCROLLBARS_INSIDE_OVERLAY);
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         webView.setHorizontalScrollBarEnabled(false);
+
+        // Static app labels should behave like native controls, not browser-selectable web text.
+        // Editable fields keep their selection behavior through the explicit CSS exceptions.
+        webView.setLongClickable(false);
 
         bridge = new NexusAndroidBridge(this);
         webView.addJavascriptInterface(bridge, "NexusAndroid");
