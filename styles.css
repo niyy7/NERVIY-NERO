@@ -37,6 +37,29 @@ body[data-density="compacto"] .holo-panel { padding: 10px 12px; }
 body[data-density="confortavel"] .holo-panel { padding: 22px; }
 
 * { box-sizing: border-box; }
+
+/* Installed-app touch behavior: static interface text is not a selectable document. */
+body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Preserve normal editing and intentional text selection in editable controls. */
+input,
+textarea,
+select,
+[contenteditable="true"],
+[contenteditable=""],
+[data-allow-text-selection],
+[data-allow-text-selection] *,
+[contenteditable="true"] *,
+[contenteditable=""] * {
+  -webkit-user-select: text !important;
+  user-select: text !important;
+  -webkit-touch-callout: default;
+}
 html, body {
   margin: 0;
   padding: 0;
