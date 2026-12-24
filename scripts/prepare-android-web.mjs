@@ -58,9 +58,11 @@ function main() {
     || isPrivateLanBuildUrl
     || /ais-(?:dev|pre)-|\.run\.app|nexus-axiom\.app|nexus-axiom\.local|appassets\.androidplatform\.net/i.test(rawBuildUrl);
   const safeBuildUrl = isInvalidBuildUrl ? '' : rawBuildUrl;
+  // Prefix the URL and keep the rest of the file (UI code lives there too).
+  const runtimeConfig = fs.readFileSync(path.join(ROOT, 'nexus-runtime-config.js'), 'utf8');
   fs.writeFileSync(
     path.join(WWW_DIR, 'nexus-runtime-config.js'),
-    `window.__NEXUS_BUILD_SERVER_URL__ = ${JSON.stringify(safeBuildUrl)};\n`,
+    `window.__NEXUS_BUILD_SERVER_URL__ = ${JSON.stringify(safeBuildUrl)};\n${runtimeConfig}`,
     'utf8'
   );
 
