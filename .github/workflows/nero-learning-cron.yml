@@ -1,0 +1,24 @@
+name: NERO Verified Knowledge Learning Cron
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+jobs:
+  learn-cycle:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger authenticated Servion learning cycle
+        env:
+          SERVION_CRON_URL: ${{ secrets.SERVION_CRON_URL }}
+          SERVION_CRON_SECRET: ${{ secrets.SERVION_CRON_SECRET }}
+        run: |
+          if [ -z "$SERVION_CRON_URL" ] || [ -z "$SERVION_CRON_SECRET" ]; then
+            echo "Secrets SERVION_CRON_URL or SERVION_CRON_SECRET not configured yet; skipping."
+            exit 0
+          fi
+          curl -fsS -X POST "$SERVION_CRON_URL" \
+            -H "Authorization: Bearer $SERVION_CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            -d '{"action":"cron_learn"}'

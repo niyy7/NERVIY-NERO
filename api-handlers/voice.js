@@ -19,6 +19,7 @@ const DATA_DIR = IS_SERVERLESS ? path.join(os.tmpdir(), 'nexus-orion-data') : pa
 const VOICE_META_FILE = path.join(DATA_DIR, 'nexus-voice-clone.json');
 const VOICE_CACHE_DIR = path.join(DATA_DIR, 'voice-cache');
 const VOICE_SAMPLES_DIR = path.join(DATA_DIR, 'voice-samples');
+const CUSTOM_VOICES_FILE = path.join(DATA_DIR, 'custom-voices.json');
 
 const GEMINI_API_KEY = String(process.env.GEMINI_API_KEY || '').trim();
 const ttsAi = GEMINI_API_KEY
@@ -94,6 +95,35 @@ function writeVoiceCloneMeta(meta) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     fs.writeFileSync(VOICE_META_FILE, JSON.stringify({ ...meta, updatedAt: Date.now() }, null, 2), 'utf8');
   } catch {}
+}
+
+function readCustomVoices() {
+  try {
+    if (!fs.existsSync(CUSTOM_VOICES_FILE)) return [];
+    const parsed = JSON.parse(fs.readFileSync(CUSTOM_VOICES_FILE, 'utf8'));
+    return Array.isArray(parsed?.voices) ? parsed.voices : (Array.isArray(parsed) ? parsed : []);
+  } catch {
+    return [];
+  }
+}
+
+function upsertCustomVoice(record) {
+  const existing = readCustomVoices();
+  const idx = existing.findIndex((v) => v && v.id === record.id);
+  const next = idx >= 0
+    ? existing.map((v, i) => (i === idx ? { ...v, ...record } : v))
+    : [record, ...existing];
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const tmp = `${CUSTOM_VOICES_FILE}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify({ version: 1, updatedAt: Date.now(), voices: next.slice(0, 120) }, null, 2), 'utf8');
+  fs.renameSync(tmp, CUSTOM_VOICES_FILE);
+  return record;
+}
+
+function resolveElevenLabsEnvKey(vault) {
+  const envKey = String(process.env.ELEVENLABS_API_KEY || '').trim();
+  if (envKey) return envKey;
+  return String(AiVault.resolveProviderKey('elevenlabs', vault)?.apiKey || '').trim();
 }
 
 function resolveSafeSamplePath(fileName) {
@@ -452,42 +482,95 @@ async function synthesizeWithEdgeNeuralFemale(text, preset = 'reze_suave') {
   throw lastErr || new Error('Edge Neural indisponível.');
 }
 
-async function synthesizeWithGeminiTts(text, preset = 'reze_suave') {
+async function synthesizeWithGeminiTts(text, preset = 'nero_velvet_formal', opts = {}) {
   if (!ttsAi) {
     throw new Error('GEMINI_API_KEY não configurada para Gemini Neural TTS.');
   }
-  const styleDesc = preset === 'narracao_calma'
-    ? 'Voz feminina brasileira calma, natural, acolhedora e pausada'
-    : 'Voz feminina brasileira expressiva, natural, suave e calorosa';
-  const resp = await ttsAi.models.generateContent({
+  const direction = VoiceCore.buildSpeechDirection(
+    opts.voiceProfile || preset || 'nero_velvet_formal',
+    text,
+    opts.emotion || ''
+  );
+  const customStyle = String(opts.stylePrompt || '').trim();
+  const finalStyle = customStyle
+    ? `${customStyle} Emoção atual da frase: ${VoiceCore.EMOTION_STYLE_MAP[direction.emotion] || VoiceCore.EMOTION_STYLE_MAP.neutro}.`
+    : direction.style;
+  const baseVoice = ['Kore', 'Zephyr', 'Puck', 'Charon', 'Fenrir'].includes(opts.baseVoice)
+    ? opts.baseVoice
+    : direction.baseVoice;
+
+  const interaction = await ttsAi.interactions.create({
     model: 'gemini-3.8-flash-tts',
-    contents: [
+    input: [
       {
-        role: 'user',
-        parts: [
+        type: 'text',
+        text,
+        annotations: [
           {
-            text,
-            speechMetadata: { style: styleDesc },
+            type: 'speech_metadata',
+            style: finalStyle,
           },
         ],
       },
     ],
-    config: {
-      responseModalities: ['AUDIO'],
-      speechConfig: {
-        voiceConfig: {
-          prebuiltVoiceConfig: { voiceName: 'Kore' },
+    response_format: { type: 'audio' },
+    generation_config: {
+      speech_config: [
+        {
+          language: 'pt-BR',
+          voice: baseVoice,
         },
-      },
+      ],
     },
+    store: false,
   });
-  const base64Audio = resp?.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+
+  const base64Audio = interaction?.output_audio?.data
+    || (Array.isArray(interaction?.outputs) ? interaction.outputs.find((o) => o?.type === 'audio' && o?.data)?.data : '');
   if (!base64Audio) {
     throw new Error('Gemini 3.8 TTS não retornou áudio.');
   }
   const buf = Buffer.from(base64Audio, 'base64');
   if (buf.length < 256) throw new Error('Áudio WAV vazio do Gemini TTS.');
-  return { buffer: buf, mime: 'audio/wav', ext: 'wav', engine: 'gemini-3.8-flash-tts', isClone: false };
+  return {
+    buffer: buf,
+    mime: 'audio/wav',
+    ext: 'wav',
+    engine: 'gemini-3.8-flash-tts',
+    baseVoice,
+    emotion: direction.emotion,
+    isClone: false,
+  };
+}
+
+async function designPreviewWithElevenLabs(voiceDescription, sampleText, apiKey) {
+  const res = await fetch('https://api.elevenlabs.io/v1/text-to-voice/design', {
+    method: 'POST',
+    headers: {
+      'xi-api-key': apiKey,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      voice_description: String(voiceDescription || '').slice(0, 1000),
+      text: String(sampleText || 'Olá, esta é uma prévia da minha nova voz personalizada em português.').slice(0, 1000),
+    }),
+    signal: AbortSignal.timeout(30000),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = data?.detail?.message || data?.detail || `ElevenLabs Voice Design (${res.status})`;
+    throw new Error(String(msg).slice(0, 220));
+  }
+  const preview = Array.isArray(data?.previews) ? data.previews[0] : null;
+  if (!preview?.audio_base_64) {
+    throw new Error('ElevenLabs não retornou prévia de áudio.');
+  }
+  return {
+    audioBase64: preview.audio_base_64,
+    mimeType: 'audio/mpeg',
+    generatedVoiceId: String(preview.generated_voice_id || ''),
+    provider: 'elevenlabs',
+  };
 }
 
 async function synthesizeWithFreeCloningSpaces(text, hfToken = '', customSpaceUrl = '') {
@@ -578,9 +661,49 @@ module.exports = async function handler(req, res) {
       return res.end(fs.readFileSync(refFile));
     }
 
+    if (queryAction === 'catalog') {
+      const vault = AiVault.readVault();
+      const elKey = resolveElevenLabsEnvKey(vault);
+      const customVoices = readCustomVoices().map((v) => ({
+        id: v.id,
+        label: v.label,
+        provider: v.provider,
+        baseVoice: v.baseVoice,
+        externalVoiceId: v.externalVoiceId || '',
+        stylePrompt: v.stylePrompt,
+        settings: v.settings,
+        ownerDisplayName: v.ownerDisplayName,
+        ownerHandle: v.ownerHandle,
+        hasUploadedSample: Boolean(v.hasUploadedSample),
+        consentAccepted: Boolean(v.consentAccepted),
+        createdAt: v.createdAt,
+        isMine: Boolean(currentUser && String(v.ownerUid || '') === String(currentUser.id || currentUser.uid || '')),
+      }));
+      return sendJson(res, 200, {
+        ok: true,
+        presets: VoiceCore.CHARACTER_VOICE_CATALOG,
+        neroPreset: VoiceCore.VOICE_PRESETS.nero_velvet_formal,
+        customVoices,
+        providers: {
+          geminiVoiceDesign: {
+            configured: Boolean(ttsAi),
+            model: 'gemini-3.8-flash-tts',
+            label: 'Voice Design Nativo (Padrão)',
+          },
+          elevenlabs: {
+            configured: Boolean(elKey),
+            label: 'ElevenLabs (Opcional no Servidor)',
+            statusNote: elKey
+              ? 'Ativo via configuração segura do servidor.'
+              : 'Para habilitar, defina ELEVENLABS_API_KEY nas variáveis do servidor.',
+          },
+        },
+      });
+    }
+
     const vault = AiVault.readVault();
     const meta = readVoiceCloneMeta();
-    const elKey = AiVault.resolveProviderKey('elevenlabs', vault).apiKey;
+    const elKey = resolveElevenLabsEnvKey(vault);
     const fishKey = AiVault.resolveProviderKey('fishaudio', vault).apiKey;
     const hfKey = AiVault.resolveProviderKey('huggingface_tts', vault).apiKey || AiVault.resolveProviderKey('huggingface', vault).apiKey;
     const hasCustomSample = Boolean((meta.samples || []).length > 0 || (meta.customRefPath && fs.existsSync(meta.customRefPath)));
@@ -606,6 +729,7 @@ module.exports = async function handler(req, res) {
       referenceWavUrl: PUBLIC_REF_WAV_URL,
       sourceVideoUrl: PUBLIC_SOURCE_VIDEO_URL,
       cachedClips: countCacheFiles(),
+      customVoicesCount: readCustomVoices().length,
       engines: {
         elevenlabs: { configured: Boolean(elKey), voiceId: meta.elevenlabsVoiceId || '' },
         fishaudio: { configured: Boolean(fishKey && meta.fishReferenceId), referenceId: meta.fishReferenceId || '' },
@@ -634,6 +758,142 @@ module.exports = async function handler(req, res) {
   if (parsed.error) return sendJson(res, 400, { error: parsed.error });
   const body = parsed.data;
   const postAction = String(body.action || queryAction || 'synthesize');
+
+  if (postAction === 'design_voice_preview') {
+    const provider = body.provider === 'elevenlabs' ? 'elevenlabs' : 'gemini_voice_design';
+    const stylePrompt = String(body.stylePrompt || '').trim().slice(0, 800);
+    const sampleText = String(body.sampleText || 'Olá! Esta é uma prévia da minha voz original criada no app.').trim().slice(0, 420);
+    if (stylePrompt.length < 10) {
+      return sendJson(res, 400, { error: 'Descreva o estilo da voz com pelo menos 10 caracteres.' });
+    }
+    try {
+      if (provider === 'elevenlabs') {
+        const vault = AiVault.readVault();
+        const elKey = resolveElevenLabsEnvKey(vault);
+        if (!elKey) {
+          return sendJson(res, 400, {
+            error: 'ElevenLabs não está configurado no servidor (ELEVENLABS_API_KEY). Use o Voice Design nativo ou configure a chave no ambiente do servidor.',
+          });
+        }
+        const designed = await designPreviewWithElevenLabs(stylePrompt, sampleText, elKey);
+        return sendJson(res, 200, { ok: true, ...designed });
+      }
+      if (!ttsAi) {
+        return sendJson(res, 503, { error: 'GEMINI_API_KEY não configurada para Voice Design nativo.' });
+      }
+      const out = await synthesizeWithGeminiTts(sampleText, 'nero_velvet_formal', {
+        stylePrompt,
+        baseVoice: String(body.baseVoice || 'Kore'),
+        emotion: String(body.emotion || 'neutro'),
+      });
+      return sendJson(res, 200, {
+        ok: true,
+        provider: 'gemini_voice_design',
+        audioBase64: out.buffer.toString('base64'),
+        mimeType: out.mime,
+        baseVoice: out.baseVoice,
+      });
+    } catch (err) {
+      return sendJson(res, 502, { error: err?.message || 'Falha ao gerar prévia da voz.' });
+    }
+  }
+
+  if (postAction === 'save_custom_voice') {
+    if (!currentUser) {
+      return sendJson(res, 401, { error: 'Faça login para salvar uma voz no seu perfil real.' });
+    }
+    try {
+      const record = VoiceCore.buildCustomVoiceRecord({
+        label: body.label,
+        provider: body.provider,
+        baseVoice: body.baseVoice,
+        externalVoiceId: body.externalVoiceId,
+        stylePrompt: body.stylePrompt,
+        rate: body.rate,
+        pitch: body.pitch,
+        stability: body.stability,
+        similarity: body.similarity,
+        hasUploadedSample: body.hasUploadedSample,
+        consentAccepted: body.consentAccepted,
+      }, currentUser);
+      upsertCustomVoice(record);
+      return sendJson(res, 200, {
+        ok: true,
+        voice: {
+          ...record,
+          ownerUid: undefined,
+          isMine: true,
+        },
+        message: `Voz "${record.label}" salva automaticamente no seu perfil (${record.ownerDisplayName}).`,
+      });
+    } catch (err) {
+      return sendJson(res, 400, { error: err?.message || 'Dados inválidos para salvar voz.' });
+    }
+  }
+
+  if (postAction === 'elevenlabs_add_consented_voice') {
+    if (!currentUser) {
+      return sendJson(res, 401, { error: 'Faça login para enviar uma amostra de voz autorizada.' });
+    }
+    if (body.consentAccepted !== true) {
+      return sendJson(res, 400, {
+        error: 'É obrigatório confirmar que você é titular ou possui autorização explícita da pessoa para usar esta voz.',
+      });
+    }
+    const vault = AiVault.readVault();
+    const elKey = resolveElevenLabsEnvKey(vault);
+    if (!elKey) {
+      return sendJson(res, 400, {
+        error: 'ElevenLabs não está configurado no servidor (ELEVENLABS_API_KEY).',
+      });
+    }
+    const rawDataUrl = String(body.dataUrl || '').trim();
+    const match = rawDataUrl.match(/^data:(audio\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/i);
+    if (!match) {
+      return sendJson(res, 400, { error: 'Envie um arquivo de áudio válido (.mp3, .wav, .ogg, .m4a).' });
+    }
+    const audioBuf = Buffer.from(match[2], 'base64');
+    if (audioBuf.length < 2048 || audioBuf.length > 12 * 1024 * 1024) {
+      return sendJson(res, 400, { error: 'O áudio deve ter entre 2 KB e 12 MB.' });
+    }
+    const label = String(body.label || '').trim().slice(0, 64);
+    if (!label) {
+      return sendJson(res, 400, { error: 'Informe um nome para a voz.' });
+    }
+    try {
+      const form = new FormData();
+      form.append('name', label);
+      form.append('description', `Criada com consentimento por ${currentUser.displayName || currentUser.name || currentUser.handle || 'usuário'} no NERVIY-NERO.`);
+      form.append('files', new Blob([audioBuf], { type: match[1] }), 'authorized_sample.mp3');
+      const elRes = await fetch('https://api.elevenlabs.io/v1/voices/add', {
+        method: 'POST',
+        headers: { 'xi-api-key': elKey },
+        body: form,
+        signal: AbortSignal.timeout(30000),
+      });
+      const elData = await elRes.json().catch(() => ({}));
+      if (!elRes.ok || !elData?.voice_id) {
+        const msg = elData?.detail?.message || elData?.detail || `Recusado pela API ElevenLabs (${elRes.status}).`;
+        return sendJson(res, elRes.status === 403 ? 403 : 400, { error: String(msg).slice(0, 240) });
+      }
+      const record = VoiceCore.buildCustomVoiceRecord({
+        label,
+        provider: 'elevenlabs',
+        externalVoiceId: elData.voice_id,
+        stylePrompt: body.stylePrompt || 'Voz própria/autorizada via ElevenLabs com consentimento registrado.',
+        hasUploadedSample: true,
+        consentAccepted: true,
+      }, currentUser);
+      upsertCustomVoice(record);
+      return sendJson(res, 200, {
+        ok: true,
+        voice: { ...record, ownerUid: undefined, isMine: true },
+        message: `Voz autorizada "${record.label}" criada e vinculada ao seu perfil (${record.ownerDisplayName}).`,
+      });
+    } catch (err) {
+      return sendJson(res, 502, { error: err?.message || 'Falha ao comunicar com ElevenLabs.' });
+    }
+  }
 
   if (postAction === 'upload_sample') {
     if (!currentUser || !isCreator) {
@@ -815,11 +1075,13 @@ module.exports = async function handler(req, res) {
   }
 
   const preferredEngine = String(body.engine || 'auto').toLowerCase();
-  const presetName = String(body.preset || 'reze_suave').toLowerCase();
+  const presetName = String(body.preset || 'nero_velvet_formal').toLowerCase();
+  const emotionHint = String(body.emotion || '').toLowerCase();
+  const voiceProfileId = String(body.voiceProfileId || presetName);
   const vault = AiVault.readVault();
   const meta = readVoiceCloneMeta();
 
-  const cacheHash = crypto.createHash('sha1').update(`reze-v4::${meta.updatedAt || 'default'}::${presetName}::${preferredEngine}::${cleanText}`).digest('hex');
+  const cacheHash = crypto.createHash('sha1').update(`nero-v5::${meta.updatedAt || 'default'}::${voiceProfileId}::${emotionHint}::${preferredEngine}::${cleanText}`).digest('hex');
   try {
     fs.mkdirSync(VOICE_CACHE_DIR, { recursive: true });
     const metaCachePath = path.join(VOICE_CACHE_DIR, `${cacheHash}.json`);
@@ -926,11 +1188,17 @@ module.exports = async function handler(req, res) {
       if (engineId === 'gemini-tts') {
         if (!ttsAi) continue;
         let out;
+        const synthOpts = {
+          voiceProfile: voiceProfileId,
+          emotion: emotionHint,
+          stylePrompt: body.stylePrompt,
+          baseVoice: body.baseVoice,
+        };
         try {
-          out = await synthesizeWithGeminiTts(cleanText, presetName);
+          out = await synthesizeWithGeminiTts(cleanText, presetName, synthOpts);
         } catch (firstErr) {
           await new Promise((r) => setTimeout(r, 180));
-          out = await synthesizeWithGeminiTts(cleanText, presetName);
+          out = await synthesizeWithGeminiTts(cleanText, presetName, synthOpts);
         }
         markEngineSuccess('gemini-tts');
         const reason = cloneSkipReasons.join('; ') || 'Motores de clonagem ocupados; fallback Gemini 3.8 TTS ativo.';

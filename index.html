@@ -321,7 +321,7 @@
           <button class="install-app-btn" id="pwaInstallBtn" data-app-only="1" hidden type="button" title="Wi-Fi Seguro, IAs do Celular, Blender Mobile &amp; App">📱 Central do App</button>
           <button class="hud-latency tabular-nums" id="mahoragaTopBtn" type="button" title="Ping ao vivo (1s): Edge São Paulo/BR e Servidor separados · Clique para abrir MAHORAGA">
             <span id="hudLatencyBadge" class="hud-latency-dual">
-              <span class="lat-node is-primary" id="hudEdgeSpChip">SP Edge: --</span>
+              <span class="lat-node is-primary" id="hudEdgeSpChip">Região: --</span>
               <span class="lat-sep" aria-hidden="true">|</span>
               <span class="lat-node" id="hudServerUsChip">Server: --</span>
             </span>
@@ -535,7 +535,7 @@
               </div>
               <div class="dock-body" id="centralDockBody"></div>
               <form class="quick-compose" id="centralQuickForm">
-                <input id="centralQuickInput" type="text" placeholder="Envie uma solicitação direta ao ORION CORE…" maxlength="2000">
+                <input id="centralQuickInput" type="text" placeholder="Envie uma solicitação direta ao NERO…" maxlength="2000">
                 <button class="primary-btn" type="submit">Enviar</button>
               </form>
             </section>
@@ -642,14 +642,26 @@
             <div class="chat-mem-list" id="chatMemList"></div>
 
             <div class="chat-mem-footer">
-              <button class="chat-mem-user" id="chatMemProfileBtn" type="button">
+              <button class="chat-mem-user" id="chatMemProfileBtn" type="button" title="Configurações rápidas deste chat">
                 <span class="chat-mem-avatar" id="chatMemUserAvatar">N</span>
                 <span class="chat-mem-user-meta">
-                  <strong id="chatMemUserName">Conta</strong>
-                  <small>Preferências e perfil</small>
+                  <strong id="chatMemUserName">Ajustes do Chat</strong>
+                  <small>Voz, modelo e preferências locais</small>
                 </span>
               </button>
               <button class="primary-btn btn-xs chat-mem-new-btn" id="chatMemNewBtn" type="button">＋ Nova</button>
+            </div>
+            <div class="chat-local-prefs" id="chatLocalPrefsPopover" hidden role="dialog" aria-label="Configurações rápidas do chat">
+              <div class="chat-local-prefs-head">
+                <strong>Ajustes Rápidos do Chat</strong>
+                <button class="icon-btn-sm" id="closeChatLocalPrefsBtn" type="button" aria-label="Fechar ajustes do chat">×</button>
+              </div>
+              <div class="chat-local-prefs-body">
+                <button class="secondary-btn btn-xs" id="chatOpenVoiceCreatorBtn" type="button">🎙 Criar / Configurar Voz</button>
+                <button class="secondary-btn btn-xs" id="chatToggleWebQuickBtn" type="button">🌐 Busca Web: Auto</button>
+                <button class="secondary-btn btn-xs" id="chatSelectNeroQuickBtn" type="button">✦ Usar NERO (Própria)</button>
+                <button class="ghost-btn btn-xs" id="chatGoGlobalSettingsBtn" type="button">Abrir Configurações do App ↗</button>
+              </div>
             </div>
           </aside>
 
@@ -663,7 +675,7 @@
                   <strong id="chatProcState">Pronto</strong>
                   <span class="chat-voice-wave" id="chatVoiceWave" hidden aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
                   <span aria-hidden="true">·</span>
-                  <span id="chatMetaAgent">ORION CORE</span>
+                  <span id="chatMetaAgent">NERO</span>
                   <span id="chatTimer"></span>
                 </div>
               </div>
@@ -691,7 +703,7 @@
 
           <div class="messages" id="messages" aria-live="polite">
             <div class="chat-empty chat-empty-claude" id="chatEmptyState">
-              <p class="chat-welcome-kicker">ORION CORE · MULTIAGENTE</p>
+              <p class="chat-welcome-kicker">NERO · IA PRÓPRIA</p>
               <h2 class="chat-welcome-title">Como posso acelerar sua missão hoje?</h2>
               <p class="chat-welcome-sub">Planos visuais com abas e diagramas, diálogo direto estilo Grok, engenharia de código, música ou Roblox/3D sob demanda.</p>
               <div class="quick-grid quick-grid-clean">
@@ -866,7 +878,7 @@
                   </div>
 
                   <button class="modern-agent-model-chip" id="powerPopoverTrigger" type="button" title="Selecionar Modelo e Nível de Esforço">
-                    <span id="currentAgentChipLabel">NEXUS Free · Padrão</span>
+                    <span id="currentAgentChipLabel">NERO · Padrão</span>
                     <span class="chip-caret" aria-hidden="true">▾</span>
                   </button>
 
@@ -2345,6 +2357,8 @@
   <script src="/modules/musicHub.js" defer></script>
   <script src="/modules/flockUi.js" defer></script>
   <script src="/modules/klyraData.js" defer></script>
+  <script src="/modules/voiceCreatorUi.js" defer></script>
+  <script src="/modules/klyraStudioUi.js" defer></script>
   <script src="/modules/klyraTalk.js" defer></script>
   <script src="/modules/nexusChatCards.js" defer></script>
   <script src="/modules/nexusEvolutionUi.js" defer></script>

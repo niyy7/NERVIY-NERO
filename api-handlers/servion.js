@@ -13,6 +13,7 @@ const ApiSecurity = require('../lib/apiSecurity');
 const DurableApi = require('../lib/durableApi');
 const ServionCore = require('../lib/nerviyServionCore');
 const NerviyNative = require('../lib/nerviyNativeAi');
+const NeroVault = require('../lib/neroKnowledgeVault');
 const { getCurrentUser, checkSameOrigin } = require('./auth');
 
 function sendJson(res, status, body) {
@@ -68,17 +69,46 @@ async function handler(req, res) {
     const isCreator = Accounts.isVerifiedCreatorUser(currentUser);
     const store = ServionCore.readStore();
     if (action === 'overview') {
-      return sendJson(res, 200, ServionCore.getPublicOverview(store, { isCreator }));
+      return sendJson(res, 200, {
+        ...ServionCore.getPublicOverview(store, { isCreator }),
+        neroVault: NeroVault.getVaultSummary(),
+      });
     }
     if (action === 'export') {
       if (!isCreator) return sendJson(res, 403, { error: 'Apenas o Criador pode exportar o estado completo.' });
-      return sendJson(res, 200, { ok: true, app: 'NERVIY-NERO', exportedAt: new Date().toISOString(), store });
+      return sendJson(res, 200, { ok: true, app: 'NERVIY-NERO', exportedAt: new Date().toISOString(), store, neroVault: NeroVault.readVault() });
     }
     return sendJson(res, 400, { error: 'Ação GET inválida.' });
   }
 
   if (req.method !== 'POST') {
     return sendJson(res, 405, { error: 'Método não permitido.' });
+  }
+
+  const parsed = parseBody(req);
+  if (parsed.error) return sendJson(res, 400, { error: parsed.error });
+  const body = parsed.data;
+  const postAction = String(body.action || action || '');
+
+  // Authenticated 24/7 external cron endpoint (GitHub Actions / Vercel Cron) — no browser session required
+  if (postAction === 'cron_learn') {
+    const expected = String(process.env.SERVION_CRON_SECRET || '').trim();
+    const authHeader = String(req.headers.authorization || '').trim();
+    const provided = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
+    if (!expected || !provided) {
+      return sendJson(res, 401, { error: 'SERVION_CRON_SECRET não configurado ou ausente.' });
+    }
+    const a = Buffer.from(expected);
+    const b = Buffer.from(provided);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      return sendJson(res, 403, { error: 'Token cron inválido.' });
+    }
+    const vaultState = NeroVault.readVault();
+    if (!vaultState.enabled && !body.force) {
+      return sendJson(res, 200, { ok: true, skipped: true, reason: 'Modo Start está pausado no Servion.', vaultSummary: NeroVault.getVaultSummary(vaultState) });
+    }
+    const cycle = await NeroVault.runLearningCycle(body.topic || '');
+    return sendJson(res, 200, cycle);
   }
 
   if (!checkSameOrigin(req)) {
@@ -88,11 +118,23 @@ async function handler(req, res) {
     return sendJson(res, 401, { error: 'Autenticação necessária.' });
   }
   const isCreator = Accounts.isVerifiedCreatorUser(currentUser);
-  const parsed = parseBody(req);
-  if (parsed.error) return sendJson(res, 400, { error: parsed.error });
-  const body = parsed.data;
-  const postAction = String(body.action || action || '');
   const store = ServionCore.readStore();
+
+  // ---- Independent NERO Verified Web Learner (Start / Pausar / Manual Step) ----
+  if (postAction === 'nero_learn_toggle') {
+    if (!isCreator) return sendJson(res, 403, { error: 'Somente o Criador pode ligar ou pausar o aprendizado contínuo do NERO.' });
+    const currentVault = NeroVault.readVault();
+    const nextEnabled = typeof body.enabled === 'boolean' ? body.enabled : !currentVault.enabled;
+    const saved = NeroVault.writeVaultSafe({ ...currentVault, enabled: nextEnabled });
+    return sendJson(res, 200, { ok: true, vaultSummary: NeroVault.getVaultSummary(saved.vault) });
+  }
+
+  if (postAction === 'nero_learn_step') {
+    if (!isCreator) return sendJson(res, 403, { error: 'Somente o Criador pode disparar estudo manual do NERO.' });
+    const customTopic = ServionCore.scrubText(String(body.topic || ''), 90);
+    const cycle = await NeroVault.runLearningCycle(customTopic);
+    return sendJson(res, 200, cycle);
+  }
 
   // ---- Creator-only Bug Agent controls ----
   if (postAction === 'bug_rename' || postAction === 'bug_toggle_pause') {
@@ -129,10 +171,24 @@ async function handler(req, res) {
     if (!isCreator) return sendJson(res, 403, { error: 'Somente o Criador pode atualizar status de bugs.' });
     const target = store.bugAgent.reports.find((r) => r.id === body.id);
     if (!target) return sendJson(res, 404, { error: 'Relatório de bug não encontrado.' });
-    target.status = body.status === 'open' ? 'open' : 'resolved';
-    target.resolvedAt = target.status === 'resolved' ? Date.now() : 0;
+    if (body.status === 'open') {
+      target.status = 'open';
+      target.resolvedAt = 0;
+    } else if (body.verifiedProbePassed === true) {
+      target.status = 'verified_resolved';
+      target.resolvedAt = Date.now();
+    } else {
+      target.status = 'awaiting_retest';
+      target.resolvedAt = 0;
+    }
     ServionCore.writeStore(store);
-    return sendJson(res, 200, { ok: true, report: target });
+    return sendJson(res, 200, {
+      ok: true,
+      report: target,
+      honestyNote: target.status === 'awaiting_retest'
+        ? 'Marcado como aguardando reteste — somente um teste real aprovado marca como verified_resolved.'
+        : '',
+    });
   }
 
   // ---- Block passive chat XP inflation & support verified intelligence reset ----

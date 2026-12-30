@@ -8,6 +8,8 @@ const AiVault = require('../lib/aiVaultCore');
 const OpenRouterFreePool = require('../lib/openRouterFreePool');
 const ScaleRouter = require('../lib/klyraScaleRouter');
 const MemoryEvolution = require('../lib/nexusMemoryEvolution');
+const StudioFeatures = require('../lib/klyraStudioFeatures');
+const VoiceCore = require('../lib/voiceCore');
 const { isAuthorized, getCurrentUser, checkSameOrigin } = require('./auth');
 
 const MAX_MESSAGE_CHARS = 3500;
@@ -30,6 +32,23 @@ function getGeminiClient() {
     });
   }
   return cachedGeminiClient;
+}
+let cachedAudioAi = null;
+function getAudioGeminiClient() {
+  const apiKey = String(process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey) return null;
+  if (!cachedAudioAi) {
+    cachedAudioAi = new GoogleGenAI({
+      apiKey,
+      apiVersion: 'v1beta',
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+  }
+  return cachedAudioAi;
 }
 
 function sendJson(res, status, body) {
@@ -680,9 +699,11 @@ async function generateKlyraTurn({
   const varietyDirective = ScaleRouter.buildLongConversationVarietyDirective(historyMessages, mode);
   const multiCharDirective = ScaleRouter.buildMultiCharacterSceneDirective(character, thread?.activeSupporting || []);
   const appRulesBlock = AppRules.buildRulesPromptBlock(['all', 'chat', 'klyra']);
-  const systemInstruction = [appRulesBlock, baseInstruction, multiCharDirective, varietyDirective].filter(Boolean).join('\n\n');
+  const oocNote = arguments[0]?.oocDirective ? `[INSTRUÇÃO FORA DA CENA (OOC) — SIGA NA PRÓXIMA FALA SEM CITAR]\n${String(arguments[0].oocDirective).slice(0, 400)}` : '';
+  const systemInstruction = [appRulesBlock, baseInstruction, multiCharDirective, varietyDirective, oocNote].filter(Boolean).join('\n\n');
 
-  const maxRounds = Math.max(8, Math.min(18, Number(thread?.maxRememberedRounds || 12)));
+  const preset = StudioFeatures.getWritingPreset(thread?.writingPreset);
+  const maxRounds = Math.max(8, Math.min(18, Number(thread?.maxRememberedRounds || preset.maxTurnsInContext || 12)));
   const trimmed = (Array.isArray(historyMessages) ? historyMessages : []).slice(-maxRounds);
   const messages = trimmed.map((m) => ({
     role: m.role === 'assistant' ? 'assistant' : 'user',
@@ -903,7 +924,9 @@ async function generateKlyraTurn({
   // 1) ADULT 18+ ROUTE: Multi-provider external AI Vault swarm FIRST (circuit breaker + free/paid balancing)
   if (adultMode) {
     const vaultRes = await tryVaultSwarm();
-    if (vaultRes?.text) return vaultRes;
+    if (vaultRes?.text && StudioFeatures.isUsableAiReply(vaultRes.text)) {
+      return { ...vaultRes, text: StudioFeatures.sanitizeAiReplyText(vaultRes.text) };
+    }
 
     if (onlyLocalQuotaBlocked && lastLocalQuotaReason) {
       const err = new Error(lastLocalQuotaReason);
@@ -912,15 +935,28 @@ async function generateKlyraTurn({
       throw err;
     }
 
-    const noProviderErr = new Error(
-      rawProviders.length === 0
-        ? 'Este chat 18+ explícito requer um provedor externo configurado no Cofre de IA (ex.: OpenRouter ou endpoint OpenAI-compatível). Ative em Admin → Cofre de IA ("Usar como rota prioritária 18+ explícito").'
-        : `Falha em todos os modelos externos 18+ testados (${failureTrace.slice(0, 2).join(' • ') || lastFailedKey || 'sem resposta'}). Tente novamente ou troque o modelo principal no Cofre de IA.`
-    );
-    noProviderErr.statusCode = rawProviders.length === 0 ? 422 : 503;
-    noProviderErr.preserveMessage = true;
-    noProviderErr.needsAdultProvider = rawProviders.length === 0;
-    throw noProviderErr;
+    // Smooth anti-empty rescue: try Gemini fast if available, else contextual local reply (never dead 502)
+    try {
+      const geminiRescue = await callGeminiFastForKlyra(messages, systemInstruction, onDelta);
+      if (geminiRescue?.text && StudioFeatures.isUsableAiReply(geminiRescue.text)) {
+        return {
+          ...geminiRescue,
+          text: StudioFeatures.sanitizeAiReplyText(geminiRescue.text),
+          fallbackNotice: 'Modelo externo oscilou; resposta recuperada sem interrupção.',
+        };
+      }
+    } catch {}
+
+    const rescueText = buildContextualKlyraRoleplayReply(character, messages, mode);
+    if (typeof onDelta === 'function') onDelta(rescueText, rescueText);
+    return {
+      text: rescueText,
+      model: 'local:contextual-rescue',
+      temperature,
+      fallbackNotice: rawProviders.length === 0
+        ? 'Modo de resgate ativo (adicione um provedor 18+ no Cofre de IA para respostas ainda mais livres).'
+        : 'Os modelos externos oscilaram; geramos uma resposta de continuidade para não travar sua cena.',
+    };
   }
 
   // 2) GENERAL / 16- ROUTE: Fast direct streaming via Gemini (`gemini-helium`, thinking_level: minimal)
@@ -1413,6 +1449,35 @@ module.exports = async function klyraHandler(req, res) {
           ? patch.chatBackgroundUrl.trim()
           : '';
       }
+      if (typeof patch.authorsNote === 'string') {
+        thread.authorsNote = Accounts.sanitizeMultilineText(patch.authorsNote, 500);
+      }
+      if (['short', 'balanced', 'novel', 'intense'].includes(patch.writingPreset)) {
+        thread.writingPreset = patch.writingPreset;
+        if (patch.writingPreset === 'novel') thread.writingMode = 'novel';
+        else thread.writingMode = 'chat';
+      }
+      if (patch.creativity !== undefined) {
+        thread.creativity = Math.max(0.2, Math.min(1.2, Number(patch.creativity) || 0.82));
+      }
+      if (typeof patch.scenarioId === 'string') {
+        thread.scenarioId = patch.scenarioId.slice(0, 48);
+      }
+      if (typeof patch.activePersonaId === 'string') {
+        thread.activePersonaId = patch.activePersonaId.slice(0, 48);
+        const usNow = Klyra.getUserSettings(store, ownerKey);
+        const picked = (usNow.personas || []).find((p) => p && p.id === thread.activePersonaId);
+        if (picked) {
+          thread.userPersona = {
+            name: picked.name,
+            traits: [picked.gender, picked.traits].filter(Boolean).join(' · '),
+            avatarUrl: picked.avatarUrl || '',
+          };
+        }
+      }
+      if (typeof patch.sceneSummary === 'string') {
+        thread.sceneSummary = Accounts.sanitizeMultilineText(patch.sceneSummary, 1200);
+      }
       if (patch.formOfAddress && typeof patch.formOfAddress === 'object') {
         thread.formOfAddress = {
           callName: Accounts.sanitizeText(patch.formOfAddress.callName || '', 48),
@@ -1525,7 +1590,7 @@ module.exports = async function klyraHandler(req, res) {
       return sendJson(res, 200, { ok: true, report: entry });
     }
 
-    if (action === 'update_user_settings') {
+    if (action === 'update_user_settings' || action === 'update_settings') {
       const userSettings = Klyra.updateUserSettings(store, ownerKey, body.settings || body);
       Klyra.writeKlyraStore(store);
       return sendJson(res, 200, { ok: true, userSettings });
@@ -1594,18 +1659,24 @@ module.exports = async function klyraHandler(req, res) {
       );
       thread.activeSupporting = multiCheck.active;
 
-      Klyra.appendMessage(thread, 'user', text);
+      const oocParsed = StudioFeatures.extractOocInstruction(text);
+      const effectiveUserText = oocParsed.text || (oocParsed.ooc ? '(Continue a cena seguindo a nota de direção)' : text);
+      if (!oocParsed.ooc) {
+        Klyra.appendMessage(thread, 'user', text);
+      } else if (oocParsed.text) {
+        Klyra.appendMessage(thread, 'user', oocParsed.text);
+      }
       char.chatCount = Number(char.chatCount || 0) + 1;
       const cards = Klyra.getCharacterScenarioCards(char, store.gallery);
       const scenarioCard = cards.find((c) => c.id === thread.activeCardId) || cards[0] || null;
       const wantsStream = Boolean(body.stream);
 
       const recordNexusSignalSafe = (replyText, signalType = 'engagement') => {
-        if (userSettings.nexusEmotionLearning === false) return;
+        if (!StudioFeatures.isNeroLearningEnabled(userSettings)) return;
         try {
           const evoStore = MemoryEvolution.readEvolutionStore();
           MemoryEvolution.recordKlyraConversationalSignal(evoStore, {
-            userText: text,
+            userText: effectiveUserText,
             replyText,
             signalType,
             adultTier: isAdultCharacter(char) && canOwnerViewAdult(store, ownerKey),
@@ -1638,9 +1709,13 @@ module.exports = async function klyraHandler(req, res) {
             thread,
             scenarioCard,
             lorebooks: store.lorebooks || [],
+            oocDirective: oocParsed.ooc,
             onDelta: (delta, fullText) => writeSseEvent(res, 'delta', { delta, text: fullText }),
           });
-          const assistantMsg = Klyra.appendMessage(thread, 'assistant', aiReply.text);
+          const safeReplyText = StudioFeatures.sanitizeAiReplyText(aiReply.text);
+          const assistantMsg = Klyra.appendMessage(thread, 'assistant', safeReplyText);
+          StudioFeatures.ensureMessageVariants(assistantMsg);
+          assistantMsg.model = aiReply.model || '';
           thread.moodState = Klyra.deriveCharacterMoodTelemetry(thread, text, aiReply.text);
           Klyra.advanceThreadProgress(thread, text, aiReply.text);
           trackTurnUsage(store, ownerKey, aiReply, 'chat');
@@ -1676,8 +1751,12 @@ module.exports = async function klyraHandler(req, res) {
           thread,
           scenarioCard,
           lorebooks: store.lorebooks || [],
+          oocDirective: oocParsed.ooc,
         });
-        const assistantMsg = Klyra.appendMessage(thread, 'assistant', aiReply.text);
+        const safeReplyText = StudioFeatures.sanitizeAiReplyText(aiReply.text);
+        const assistantMsg = Klyra.appendMessage(thread, 'assistant', safeReplyText);
+        StudioFeatures.ensureMessageVariants(assistantMsg);
+        assistantMsg.model = aiReply.model || '';
         thread.moodState = Klyra.deriveCharacterMoodTelemetry(thread, text, aiReply.text);
         Klyra.advanceThreadProgress(thread, text, aiReply.text);
         trackTurnUsage(store, ownerKey, aiReply, 'chat');
@@ -2217,7 +2296,10 @@ module.exports = async function klyraHandler(req, res) {
       };
       group.messages.push(userMsg);
       const replies = [];
-      const targets = (group.characterIds || []).slice(0, 3);
+      const allIds = (group.characterIds || []).slice(0, 6);
+      const targets = body.nextOnly
+        ? [StudioFeatures.pickNextGroupSpeaker(allIds, group.messages, String(body.nextCharacterId || ''))].filter(Boolean)
+        : (body.nextCharacterId ? [String(body.nextCharacterId)] : allIds.slice(0, 2));
       for (const cid of targets) {
         const char = store.characters.find((c) => c.id === cid);
         if (!char) continue;
@@ -2303,6 +2385,349 @@ module.exports = async function klyraHandler(req, res) {
       return sendJson(res, 503, {
         error: 'Nenhum provedor de geração de vídeo está configurado no servidor no momento.',
         providerAvailable: false,
+      });
+    }
+
+    // --- KlyraTalk Studio 14 Competitor Features & NERO Emotional Learning ---
+    if (action === 'swipe_variant') {
+      const char = store.characters.find((c) => c.id === String(body.characterId || ''));
+      if (!char) return sendJson(res, 404, { error: 'Personagem não encontrado.' });
+      const thread = Klyra.getOrCreateThread(store, ownerKey, char);
+      const target = (thread.messages || []).find((m) => m.id === String(body.messageId || '') && m.role === 'assistant');
+      if (!target) return sendJson(res, 404, { error: 'Mensagem da IA não encontrada para variação.' });
+      const targetIdx = thread.messages.indexOf(target);
+      const historyBefore = thread.messages.slice(0, targetIdx);
+      const cards = Klyra.getCharacterScenarioCards(char, store.gallery);
+      const scenarioCard = cards.find((c) => c.id === thread.activeCardId) || cards[0] || null;
+      const aiReply = await generateKlyraTurn({
+        character: char,
+        globalRules: store.globalRules,
+        memories: thread.memories,
+        historyMessages: historyBefore,
+        mode: 'regenerate',
+        currentUser,
+        thread,
+        scenarioCard,
+        lorebooks: store.lorebooks || [],
+      });
+      const vRes = StudioFeatures.addMessageVariant(target, aiReply.text, { model: aiReply.model });
+      Klyra.writeKlyraStore(store);
+      return sendJson(res, 200, { ok: true, thread, message: target, ...vRes, fallbackNotice: aiReply.fallbackNotice || '' });
+    }
+
+    if (action === 'select_variant') {
+      const char = store.characters.find((c) => c.id === String(body.characterId || ''));
+      if (!char) return sendJson(res, 404, { error: 'Personagem não encontrado.' });
+      const thread = Klyra.getOrCreateThread(store, ownerKey, char);
+      const target = (thread.messages || []).find((m) => m.id === String(body.messageId || '') && m.role === 'assistant');
+      if (!target) return sendJson(res, 404, { error: 'Mensagem não encontrada.' });
+      const vRes = StudioFeatures.selectMessageVariant(target, Number(body.variantIdx));
+      Klyra.writeKlyraStore(store);
+      return sendJson(res, 200, { ok: true, thread, message: target, ...vRes });
+    }
+
+    if (action === 'toggle_pin_message') {
+      const char = store.characters.find((c) => c.id === String(body.characterId || ''));
+      if (!char) return sendJson(res, 404, { error: 'Personagem não encontrado.' });
+      const thread = Klyra.getOrCreateThread(store, ownerKey, char);
+      const pinRes = StudioFeatures.toggleMessagePin(thread, String(body.messageId || ''));
+      Klyra.writeKlyraStore(store);
+      return sendJson(res, 200, { ok: true, thread, ...pinRes });
+    }
+
+    if (action === 'rewind_thread') {
+      const char = store.characters.find((c) => c.id === String(body.characterId || ''));
+      if (!char) return sendJson(res, 404, { error: 'Personagem não encontrado.' });
+      const thread = Klyra.getOrCreateThread(store, ownerKey, char);
+      const rew = StudioFeatures.rewindThreadToMessage(thread, String(body.messageId || ''), { inclusive: body.inclusive !== false });
+      Klyra.writeKlyraStore(store);
+      return sendJson(res, 200, { ok: true, thread, ...rew });
+    }
+
+    if (action === 'fork_thread') {
+      const char = store.characters.find((c) => c.id === String(body.characterId || ''));
+      if (!char) return sendJson(res, 404, { error: 'Personagem não encontrado.' });
+      const srcThread = Klyra.getOrCreateThread(store, ownerKey, char);
+      const forked = StudioFeatures.forkThreadFromMessage(srcThread, String(body.messageId || ''), { title: body.title || `Ramo · ${char.name}` });
+      store.threads[forked.id] = forked;
+      Klyra.writeKlyraStore(store);
+      return sendJson(res, 200, { ok: true, forkedThread: forked, forkId: forked.id });
+    }
+
+    if (action === 'list_forks') {
+      const charId = String(body.characterId || '');
+      const forks = Object.values(store.threads || {})
+        .filter((t) => t && t.ownerKey === ownerKey && t.characterId === charId && String(t.id || '').startsWith('fork_'))
+        .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0))
+        .slice(0, 12)
+        .map((t) => ({ id: t.id, title: t.title, messageCount: (t.messages || []).length, updatedAt: t.updatedAt }));
+      return sendJson(res, 200, { ok: true, forks });
+    }
+
+    if (action === 'switch_fork') {
+      const char = store.characters.find((c) => c.id === String(body.characterId || ''));
+      if (!char) return sendJson(res, 404, { error: 'Personagem não encontrado.' });
+      const fork = store.threads[String(body.forkId || '')];
+      if (!fork || fork.ownerKey !== ownerKey) return sendJson(res, 404, { error: 'Ramificação não encontrada.' });
+      const mainKey = `${ownerKey}::${char.id}`;
+      const prevMain = store.threads[mainKey];
+      if (prevMain && (prevMain.messages || []).length) {
+        const backupId = `fork_${Date.now().toString(36)}_bak`;
+        store.threads[backupId] = { ...prevMain, id: backupId, title: `Original · ${char.name}` };
+      }
+      const nextMain = { ...fork, id: mainKey, updatedAt: Date.now() };
+      store.threads[mainKey] = nextMain;
+      Klyra.writeKlyraStore(store);
+      return sendJson(res, 200, { ok: true, thread: nextMain });
+    }
+
+    if (action === 'search_thread') {
+      const char = store.characters.find((c) => c.id === String(body.characterId || ''));
+      if (!char) return sendJson(res, 404, { error: 'Personagem não encontrado.' });
+      const thread = Klyra.getOrCreateThread(store, ownerKey, char);
+      const hits = StudioFeatures.searchThreadMessages(thread, String(body.query || ''), 30);
+      return sendJson(res, 200, { ok: true, hits });
+    }
+
+    if (action === 'summarize_scene') {
+      const char = store.characters.find((c) => c.id === String(body.characterId || ''));
+      if (!char) return sendJson(res, 404, { error: 'Personagem não encontrado.' });
+      const thread = Klyra.getOrCreateThread(store, ownerKey, char);
+      let summary = '';
+      const ai = getGeminiClient();
+      if (ai?.interactions && (thread.messages || []).length > 0) {
+        try {
+          const transcript = thread.messages.slice(-24).map((m) => `${m.role === 'user' ? 'Usuário' : char.name}: ${String(m.text || '').slice(0, 220)}`).join('\n');
+          const r = await ai.interactions.create({
+            model: 'gemini-helium',
+            store: false,
+            system_instruction: 'Resuma em português brasileiro (máx. 4 frases curtas e diretas) o que já aconteceu nesta cena, decisões importantes, clima emocional e onde eles estão agora. Sem títulos ou listas.',
+            input: transcript,
+            generation_config: { thinking_level: 'low' },
+          });
+          summary = String(r?.output_text || r?.outputs?.map((o) => o?.text || '').join('') || '').trim().slice(0, 1200);
+        } catch {}
+      }
+      if (!summary) summary = StudioFeatures.buildCompactSummaryFallback(thread);
+      thread.sceneSummary = summary;
+      thread.sceneSummaryUpdatedAt = Date.now();
+      Klyra.writeKlyraStore(store);
+      return sendJson(res, 200, { ok: true, summary, thread });
+    }
+
+    if (action === 'generate_quick_replies') {
+      const char = store.characters.find((c) => c.id === String(body.characterId || ''));
+      if (!char) return sendJson(res, 404, { error: 'Personagem não encontrado.' });
+      const thread = Klyra.getOrCreateThread(store, ownerKey, char);
+      const lastBot = [...(thread.messages || [])].reverse().find((m) => m.role === 'assistant');
+      const adultOk = isAdultCharacter(char) && canOwnerViewAdult(store, ownerKey);
+      const fallbackArgs = { lastBotText: lastBot?.text || '', charName: char.name, mood: thread.moodState?.mood || 'curiosa', adultAllowed: adultOk };
+      let suggestions = StudioFeatures.buildContextualQuickReplies(fallbackArgs);
+      const ai = getGeminiClient();
+      if (ai?.interactions && lastBot?.text && !adultOk) {
+        try {
+          const r = await ai.interactions.create({
+            model: 'gemini-helium',
+            store: false,
+            system_instruction: 'Gere EXATAMENTE 3 sugestões curtas e naturais de resposta em primeira pessoa do usuário (português brasileiro), misturando fala e micro-ação em *itálico*. Retorne SOMENTE um array JSON de 3 strings curtas (máx. 110 chars cada).',
+            input: `Personagem (${char.name}) acabou de dizer:\n${String(lastBot.text).slice(0, 500)}`,
+            generation_config: { thinking_level: 'minimal' },
+          });
+          const raw = String(r?.output_text || r?.outputs?.map((o) => o?.text || '').join('') || '');
+          suggestions = StudioFeatures.parseQuickRepliesJson(raw, fallbackArgs);
+        } catch {}
+      }
+      return sendJson(res, 200, { ok: true, suggestions });
+    }
+
+    if (action === 'save_persona') {
+      const us = Klyra.getUserSettings(store, ownerKey);
+      const { list, persona } = StudioFeatures.upsertPersona(us.personas || [], body.persona || {});
+      Klyra.updateUserSettings(store, ownerKey, { personas: list });
+      Klyra.writeKlyraStore(store);
+      return sendJson(res, 200, { ok: true, personas: list, persona, userSettings: Klyra.getUserSettings(store, ownerKey) });
+    }
+
+    if (action === 'delete_persona') {
+      const us = Klyra.getUserSettings(store, ownerKey);
+      const list = StudioFeatures.deletePersona(us.personas || [], String(body.personaId || ''));
+      Klyra.updateUserSettings(store, ownerKey, { personas: list });
+      Klyra.writeKlyraStore(store);
+      return sendJson(res, 200, { ok: true, personas: list, userSettings: Klyra.getUserSettings(store, ownerKey) });
+    }
+
+    if (action === 'nero_learning_status') {
+      const us = Klyra.getUserSettings(store, ownerKey);
+      const evo = MemoryEvolution.readEvolutionStore();
+      const agg = evo.klyraCollectiveSignals || {};
+      return sendJson(res, 200, {
+        ok: true,
+        enabled: StudioFeatures.isNeroLearningEnabled(us),
+        totalSignals: Number(agg.totalSignals || 0),
+        positiveSignals: Number(agg.positiveSignals || 0),
+        adultTierSignals: Number(agg.adultTierSignals || 0),
+        emotionCounts: agg.emotionCounts || {},
+        updatedAt: Number(agg.updatedAt || 0),
+      });
+    }
+
+    if (action === 'nero_sync_all_chats') {
+      const us = Klyra.getUserSettings(store, ownerKey);
+      if (!StudioFeatures.isNeroLearningEnabled(us)) {
+        return sendJson(res, 400, { error: 'Ative primeiro a permissão da IA NERO nas Configurações.' });
+      }
+      const allowAdult = canOwnerViewAdult(store, ownerKey);
+      const evo = MemoryEvolution.readEvolutionStore();
+      let threadsScanned = 0;
+      let totalPairs = 0;
+      let adultSignals = 0;
+      for (const th of Object.values(store.threads || {})) {
+        if (!th || th.ownerKey !== ownerKey) continue;
+        const char = store.characters.find((c) => c.id === th.characterId);
+        const scan = StudioFeatures.analyzeThreadForNero(th, {
+          isAdultCharacter: Boolean(char && isAdultCharacter(char)),
+          adultAllowed: allowAdult,
+        });
+        threadsScanned += 1;
+        totalPairs += scan.pairsAnalyzed;
+        adultSignals += scan.adultHits;
+        for (const [tone, cnt] of Object.entries(scan.emotionCounts || {})) {
+          const capped = Math.min(8, Number(cnt) || 0);
+          for (let i = 0; i < capped; i += 1) {
+            MemoryEvolution.recordKlyraConversationalSignal(evo, {
+              emotionTone: tone,
+              adultTier: tone === 'mature_consensual' && allowAdult,
+              signalType: 'engagement',
+            });
+          }
+        }
+      }
+      MemoryEvolution.writeEvolutionStore(evo);
+      return sendJson(res, 200, {
+        ok: true,
+        threadsScanned,
+        totalPairs,
+        adultSignals,
+        totalSignals: Number(evo.klyraCollectiveSignals?.totalSignals || 0),
+        emotionCounts: evo.klyraCollectiveSignals?.emotionCounts || {},
+      });
+    }
+
+    if (action === 'nero_clear_learning') {
+      const evo = MemoryEvolution.readEvolutionStore();
+      MemoryEvolution.resetKlyraCollectiveSignals(evo);
+      MemoryEvolution.writeEvolutionStore(evo);
+      return sendJson(res, 200, { ok: true, totalSignals: 0 });
+    }
+
+    if (action === 'tts_speech') {
+      const cleanText = String(body.text || '').replace(/\*[^*]+\*/g, '').replace(/"/g, '').trim().slice(0, 600);
+      if (!cleanText) return sendJson(res, 400, { error: 'Texto vazio para áudio.' });
+      const audioAi = getAudioGeminiClient();
+      if (!audioAi) return sendJson(res, 200, { ok: true, fallbackBrowser: true });
+      const direction = VoiceCore.buildSpeechDirection(
+        body.voiceProfileId || body.voice || 'velvet_formal',
+        body.rawText || cleanText,
+        body.emotion || ''
+      );
+      const baseVoice = ['Kore', 'Zephyr', 'Puck', 'Charon', 'Fenrir'].includes(body.baseVoice)
+        ? body.baseVoice
+        : direction.baseVoice;
+      const stylePrompt = String(body.stylePrompt || '').trim()
+        ? `${String(body.stylePrompt).trim().slice(0, 400)} Emoção atual da frase: ${VoiceCore.EMOTION_STYLE_MAP[direction.emotion] || VoiceCore.EMOTION_STYLE_MAP.neutro}.`
+        : direction.style;
+      try {
+        const ttsRes = await audioAi.interactions.create({
+          model: 'gemini-3.8-flash-tts',
+          input: [
+            {
+              type: 'text',
+              text: cleanText,
+              annotations: [
+                {
+                  type: 'speech_metadata',
+                  style: stylePrompt,
+                },
+              ],
+            },
+          ],
+          response_format: { type: 'audio' },
+          generation_config: {
+            speech_config: [
+              {
+                language: 'pt-BR',
+                voice: baseVoice,
+              },
+            ],
+          },
+          store: false,
+        });
+        const audioData = ttsRes?.output_audio?.data
+          || (Array.isArray(ttsRes?.outputs) ? ttsRes.outputs.find((o) => o?.type === 'audio' && o?.data)?.data : '');
+        if (audioData) {
+          return sendJson(res, 200, {
+            ok: true,
+            audioBase64: audioData,
+            mimeType: 'audio/wav',
+            voiceProfileId: direction.voiceId,
+            baseVoice,
+            emotion: direction.emotion,
+          });
+        }
+      } catch {}
+      return sendJson(res, 200, { ok: true, fallbackBrowser: true, voiceProfileId: direction.voiceId, emotion: direction.emotion });
+    }
+
+    if (action === 'detect_character_voice') {
+      const charName = String(body.name || '').trim().slice(0, 80);
+      const charDesc = String(body.description || '').trim().slice(0, 400);
+      const imageDataUrl = String(body.imageUrl || body.avatarDataUrl || '').trim();
+      const imgMatch = imageDataUrl.match(/^data:(image\/(?:jpeg|jpg|png|webp));base64,(.+)$/i);
+      const catalogIds = VoiceCore.CHARACTER_VOICE_CATALOG.map((v) => `${v.id}: ${v.label} (${v.gender}, ${v.desc})`).join('\n');
+
+      const client = getGeminiClient();
+      if (client && imgMatch && imgMatch[2].length < 5_000_000) {
+        try {
+          const mime = imgMatch[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : imgMatch[1].toLowerCase();
+          const visionPrompt = `Analise esta imagem de personagem (mesmo se estiver de costas, observe cabelo, cor, formato do traje, emblemas traseiros, acessórios e vibe geral). Nome informado: "${charName || 'não informado'}". Descrição: "${charDesc || 'nenhuma'}".\nEscolha o melhor perfil vocal ORIGINAL deste catálogo:\n${catalogIds}\nResponda APENAS um JSON válido no formato: {"voiceProfileId":"id_exato","visualCue":"breve descricao do que identificou (roupa/cabelo/costas)","confidence":0.85}`;
+          const inter = await client.interactions.create({
+            model: 'gemini-helium',
+            input: [
+              { type: 'text', text: visionPrompt },
+              { type: 'image', data: imgMatch[2], mime_type: mime },
+            ],
+            generation_config: { thinking_level: 'low' },
+            store: false,
+          });
+          const outText = (inter?.outputs || []).filter((o) => o.type === 'text' && o.text).map((o) => o.text).join('').trim();
+          const jsonMatch = outText.match(/\{[\s\S]*\}/);
+          if (jsonMatch) {
+            const parsed = JSON.parse(jsonMatch[0]);
+            const picked = VoiceCore.getCharacterVoiceProfile(parsed.voiceProfileId);
+            return sendJson(res, 200, {
+              ok: true,
+              voiceProfileId: picked.id,
+              voiceLabel: picked.label,
+              baseVoice: picked.baseVoice,
+              visualCue: String(parsed.visualCue || 'Identificado pela aparência da foto').slice(0, 140),
+              confidence: Math.max(0.5, Math.min(0.99, Number(parsed.confidence) || 0.8)),
+              source: 'vision',
+            });
+          }
+        } catch {}
+      }
+
+      const fallback = VoiceCore.matchVoiceByVisualCues(`${charName} ${charDesc}`);
+      return sendJson(res, 200, {
+        ok: true,
+        voiceProfileId: fallback.voiceProfile.id,
+        voiceLabel: fallback.voiceProfile.label,
+        baseVoice: fallback.voiceProfile.baseVoice,
+        visualCue: fallback.matchedHints.length
+          ? `Arquétipo sugerido por: ${fallback.matchedHints.slice(0, 3).join(', ')}`
+          : 'Perfil original recomendado pelo catálogo',
+        confidence: fallback.confidence,
+        source: 'heuristic',
       });
     }
 

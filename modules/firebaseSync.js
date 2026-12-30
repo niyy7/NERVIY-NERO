@@ -178,8 +178,54 @@ async function compressImageDataUrlForCloud(dataUrl, maxDim = 512, maxChars = 26
   });
 }
 
+function browserOnline() {
+  return typeof navigator === 'undefined' || navigator.onLine !== false;
+}
+
+function isTransientNetworkError(err) {
+  const code = String(err?.code || '').toLowerCase();
+  const msg = String(err?.message || err || '').toLowerCase();
+  return (
+    code === 'auth/network-request-failed'
+    || code === 'unavailable'
+    || msg.includes('network-request-failed')
+    || msg.includes('the client is offline')
+    || msg.includes('failed to fetch')
+    || msg.includes('networkerror')
+  );
+}
+
+function formatAuthError(err) {
+  const code = String(err?.code || '').toLowerCase();
+  const msg = String(err?.message || err || '');
+  if (code === 'auth/network-request-failed' || /network-request-failed|failed to fetch|networkerror/i.test(msg)) {
+    return 'Sem conexão com o servidor de login Google no momento. Verifique sua internet/bloqueador ou tente novamente — seus dados seguem salvos no dispositivo.';
+  }
+  if (code === 'auth/popup-blocked') {
+    return 'O navegador bloqueou a janela de login Google. Permita pop-ups para este site e tente novamente.';
+  }
+  if (code === 'auth/popup-closed-by-user') {
+    return 'Janela de login Google fechada antes de concluir.';
+  }
+  if (code === 'auth/cancelled-popup-request') {
+    return 'Solicitação de login Google cancelada por outra janela aberta.';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return 'Este domínio ainda não está autorizado no Firebase Authentication.';
+  }
+  if (code === 'auth/too-many-requests') {
+    return 'Muitas tentativas de login seguidas. Aguarde alguns segundos e tente novamente.';
+  }
+  return msg || 'Não foi possível conectar à conta Google agora.';
+}
+
 async function testConnection() {
   if (!firebaseDb || !firebaseAuth?.currentUser) return false;
+  if (!browserOnline()) {
+    lastCloudError = 'Sem conexão com a internet. Modo cofre local (IndexedDB) ativo.';
+    notifyListeners();
+    return false;
+  }
   try {
     await getDocFromServer(doc(firebaseDb, 'test', 'connection'));
     connectionVerified = true;
@@ -187,8 +233,8 @@ async function testConnection() {
     notifyListeners();
     return true;
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      lastCloudError = 'Sem conexão com o banco Firestore.';
+    if (isTransientNetworkError(error)) {
+      lastCloudError = 'Sem conexão com o banco Firestore agora. Usando cofre local (IndexedDB).';
     } else if (error instanceof Error && error.message.includes('permission-denied')) {
       connectionVerified = true;
       lastCloudError = '';
@@ -198,8 +244,40 @@ async function testConnection() {
   }
 }
 
+let authGuardsBound = false;
+
+function bindAuthNetworkGuards() {
+  if (authGuardsBound || typeof window === 'undefined') return;
+  authGuardsBound = true;
+  window.addEventListener('unhandledrejection', (event) => {
+    const reason = event?.reason;
+    const code = String(reason?.code || '').toLowerCase();
+    const msg = String(reason?.message || '');
+    if (code === 'auth/network-request-failed' || /auth\/network-request-failed/i.test(msg)) {
+      event.preventDefault();
+      lastCloudError = formatAuthError(reason);
+      console.warn('Firebase Auth background network request deferred:', lastCloudError);
+      notifyListeners();
+    }
+  });
+  window.addEventListener('online', () => {
+    if (firebaseAuth?.currentUser && firebaseDb) {
+      testConnection().catch(() => {});
+      if (dirtyWorkspace || workspaceSyncTimer) {
+        flushWorkspaceToCloud({ force: true }).catch(() => {});
+      }
+    }
+  });
+  window.addEventListener('offline', () => {
+    connectionVerified = false;
+    lastCloudError = 'Dispositivo offline. Salvando alterações localmente no IndexedDB.';
+    notifyListeners();
+  });
+}
+
 async function init() {
   if (initPromise) return initPromise;
+  bindAuthNetworkGuards();
   initPromise = (async () => {
     try {
       const res = await fetch('/firebase-applet-config.json', { cache: 'no-store' });
@@ -214,18 +292,30 @@ async function init() {
         ? getFirestore(firebaseApp, firebaseConfig.firestoreDatabaseId)
         : getFirestore(firebaseApp);
 
-      onAuthStateChanged(firebaseAuth, (fbUser) => {
-        currentCloudUser = fbUser || null;
-        if (fbUser) {
-          testConnection().catch(() => {});
-        } else {
-          connectionVerified = false;
+      onAuthStateChanged(
+        firebaseAuth,
+        (fbUser) => {
+          currentCloudUser = fbUser || null;
+          if (fbUser && browserOnline()) {
+            testConnection().catch(() => {});
+          } else if (!fbUser) {
+            connectionVerified = false;
+          }
+          notifyListeners();
+        },
+        (err) => {
+          if (isTransientNetworkError(err)) {
+            lastCloudError = formatAuthError(err);
+            console.warn('Firebase Auth state listener offline:', err?.code || err?.message);
+          } else {
+            lastCloudError = formatAuthError(err);
+          }
+          notifyListeners();
         }
-        notifyListeners();
-      });
+      );
       return true;
     } catch (err) {
-      lastCloudError = err?.message || 'Firebase não inicializado.';
+      lastCloudError = isTransientNetworkError(err) ? formatAuthError(err) : (err?.message || 'Firebase não inicializado.');
       notifyListeners();
       return false;
     }
@@ -234,17 +324,34 @@ async function init() {
 }
 
 async function signInGoogle() {
+  if (!browserOnline()) {
+    lastCloudError = formatAuthError({ code: 'auth/network-request-failed' });
+    notifyListeners();
+    const offlineErr = new Error(lastCloudError);
+    offlineErr.code = 'auth/network-request-failed';
+    throw offlineErr;
+  }
   const ready = await init();
   if (!ready || !firebaseAuth) {
     throw new Error(lastCloudError || 'Firebase Auth ainda não está disponível.');
   }
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
-  const cred = await signInWithPopup(firebaseAuth, provider);
-  currentCloudUser = cred.user;
-  await testConnection();
-  notifyListeners();
-  return cred.user;
+  try {
+    const cred = await signInWithPopup(firebaseAuth, provider);
+    currentCloudUser = cred.user;
+    lastCloudError = '';
+    await testConnection();
+    notifyListeners();
+    return cred.user;
+  } catch (err) {
+    const friendly = formatAuthError(err);
+    lastCloudError = friendly;
+    notifyListeners();
+    const wrapped = new Error(friendly);
+    if (err?.code) wrapped.code = err.code;
+    throw wrapped;
+  }
 }
 
 async function signOutGoogle() {
@@ -911,6 +1018,7 @@ function renderCloudCard(containerEl, opts = {}) {
       } catch (err) {
         onToast(err?.message || 'Não foi possível conectar ao Firebase.');
         signInBtn.disabled = false;
+        renderCloudCard(containerEl, opts);
       }
     };
   }
@@ -1606,12 +1714,26 @@ async function reconcileKlyraAgeProfile({ serverSettings = null, apiPost = null 
 }
 
 async function getIdToken(forceRefresh = false) {
+  if (!browserOnline()) return '';
   await init();
-  const user = firebaseAuth?.currentUser;
+  if (!firebaseAuth) return '';
+  try {
+    if (typeof firebaseAuth.authStateReady === 'function') {
+      await Promise.race([
+        firebaseAuth.authStateReady(),
+        new Promise((resolve) => setTimeout(resolve, 2500)),
+      ]);
+    }
+  } catch {}
+  const user = firebaseAuth.currentUser;
   if (!user) return '';
   try {
     return await user.getIdToken(Boolean(forceRefresh));
-  } catch {
+  } catch (err) {
+    if (isTransientNetworkError(err)) {
+      lastCloudError = formatAuthError(err);
+      notifyListeners();
+    }
     return '';
   }
 }

@@ -425,8 +425,10 @@
       systemFontSize: Boolean(us.systemFontSize),
       autoVoicePlay: Boolean(us.autoVoicePlay),
       pushNotifications: us.pushNotifications !== false,
-      nexusEmotionLearning: us.nexusEmotionLearning !== false,
+      neroEmotionLearning: typeof us.neroEmotionLearning === 'boolean' ? us.neroEmotionLearning : (us.nexusEmotionLearning !== false),
+      nexusEmotionLearning: typeof us.neroEmotionLearning === 'boolean' ? us.neroEmotionLearning : (us.nexusEmotionLearning !== false),
       enterToSend: us.enterToSend !== false,
+      personas: Array.isArray(us.personas) ? us.personas.slice(0, 12) : [],
       pureMode: Boolean(us.pureMode),
       parentalControl: Boolean(us.parentalControl),
       fontSize: String(us.fontSize || 'normal'),
@@ -518,7 +520,8 @@
         ...(typeof snap.systemFontSize === 'boolean' ? { systemFontSize: snap.systemFontSize } : {}),
         ...(typeof snap.autoVoicePlay === 'boolean' ? { autoVoicePlay: snap.autoVoicePlay } : {}),
         ...(typeof snap.pushNotifications === 'boolean' ? { pushNotifications: snap.pushNotifications } : {}),
-        ...(typeof snap.nexusEmotionLearning === 'boolean' ? { nexusEmotionLearning: snap.nexusEmotionLearning } : {}),
+        ...(typeof snap.neroEmotionLearning === 'boolean' ? { neroEmotionLearning: snap.neroEmotionLearning, nexusEmotionLearning: snap.neroEmotionLearning } : (typeof snap.nexusEmotionLearning === 'boolean' ? { neroEmotionLearning: snap.nexusEmotionLearning, nexusEmotionLearning: snap.nexusEmotionLearning } : {})),
+        ...(Array.isArray(snap.personas) ? { personas: snap.personas.slice(0, 12) } : {}),
         ...(typeof snap.enterToSend === 'boolean' ? { enterToSend: snap.enterToSend } : {}),
         ...(typeof snap.pureMode === 'boolean' ? { pureMode: snap.pureMode } : {}),
         ...(typeof snap.parentalControl === 'boolean' ? { parentalControl: snap.parentalControl } : {}),
@@ -643,6 +646,20 @@
     chatDrawerOpen: false,
     chatToolsOpen: false,
     chatMemoriesOpen: false,
+    visibleMsgLimit: 40,
+    memTab: 'facts',
+    threadSearchQuery: '',
+    threadSearchHits: [],
+    threadForks: [],
+    quickReplies: [],
+    quickRepliesCharId: '',
+    slashSuggestions: [],
+    personaModalOpen: false,
+    editMsgObj: null,
+    momentMsgObj: null,
+    neroStats: { totalSignals: 0, adultTierSignals: 0, emotionCounts: {} },
+    callState: { active: false, status: 'idle', muted: false, caption: '', elapsedSec: 0 },
+    groupNextCharId: '',
     // Group chat
     activeGroup: null,
     groupDraft: '',
@@ -873,7 +890,9 @@
                 systemFontSize: s.systemFontSize,
                 autoVoicePlay: s.autoVoicePlay,
                 pushNotifications: s.pushNotifications,
-                nexusEmotionLearning: s.nexusEmotionLearning,
+                neroEmotionLearning: typeof s.neroEmotionLearning === 'boolean' ? s.neroEmotionLearning : s.nexusEmotionLearning,
+                nexusEmotionLearning: typeof s.neroEmotionLearning === 'boolean' ? s.neroEmotionLearning : s.nexusEmotionLearning,
+                ...(Array.isArray(s.personas) ? { personas: s.personas.slice(0, 12) } : {}),
                 enterToSend: s.enterToSend,
                 pureMode: s.pureMode,
                 parentalControl: s.parentalControl,
@@ -919,6 +938,12 @@
 
   async function loadRouteData(route, params = {}) {
     try {
+      if (route !== 'chat' && state.callState?.active) {
+        endVoiceCall();
+      }
+      if (route === 'settings') {
+        loadNeroStats();
+      }
       if (route === 'discover') {
         await loadOverview();
       } else if (route === 'search') {
@@ -951,6 +976,12 @@
         render();
       } else if (route === 'chat' && params.id) {
         state.loading = true;
+        state.visibleMsgLimit = 40;
+        state.slashSuggestions = [];
+        state.threadSearchHits = [];
+        state.threadSearchQuery = '';
+        state.editMsgObj = null;
+        state.momentMsgObj = null;
         render();
         const res = await apiGet('thread', { characterId: params.id });
         state.activeChar = res.character;
@@ -961,9 +992,14 @@
         state.loading = false;
         render();
         scrollChatBottom();
+        if (res.character?.id) {
+          loadQuickReplies(res.character.id);
+          loadForks(res.character.id);
+        }
       } else if (route === 'group' && params.id) {
         const found = (state.groupThreads || []).find((g) => g.id === params.id);
         state.activeGroup = found || null;
+        state.groupNextCharId = '';
         render();
       } else if (route === 'editor') {
         const mRes = await apiGet('models').catch(() => ({ models: [] }));
@@ -1108,7 +1144,7 @@
         <button type="button" class="kl-icon-btn" data-kl-drawer-toggle aria-label="Abrir menu">
           ${klIcon('menu', 21)}
         </button>
-        <button type="button" class="kl-exit-chip" data-kl-exit-nexus title="Voltar ao NEXUS" aria-label="Sair do KlyraTalk e voltar ao NEXUS">
+        <button type="button" class="kl-exit-chip" data-kl-exit-nexus title="Voltar ao NERVIY" aria-label="Sair do KlyraTalk e voltar ao NERVIY">
           ${klIcon('back', 16)}
           <span>Sair</span>
         </button>
@@ -1132,22 +1168,18 @@
       </header>`;
   }
 
+  function KUI() { return root.KlyraStudioUI || null; }
+
   function renderSidebar() {
+    // Streamlined single-home drawer: ONLY real extras not already in the 5-tab bottom bar
     const items = [
-      { id: 'discover', label: tr('discover'), icon: 'discover' },
-      { id: 'plans', label: tr('plans'), icon: 'plans' },
-      { id: 'credits', label: tr('credits'), icon: 'credits' },
-      { id: 'ranking', label: tr('ranking'), icon: 'ranking' },
-      { id: 'chats', label: tr('chats'), icon: 'chats' },
       { id: 'studio-image', label: tr('createImage'), icon: 'studio-image' },
       { id: 'studio-video', label: tr('createVideo'), icon: 'studio-video' },
-      { id: 'create', label: tr('create'), icon: 'create' },
-      { id: 'notifications', label: tr('notifications'), icon: 'notifications', badge: state.unreadNotifications },
       { id: 'events', label: tr('events'), icon: 'events' },
-      { id: 'guide', label: tr('guide'), icon: 'guide' },
+      { id: 'ranking', label: tr('ranking'), icon: 'ranking' },
     ];
     if (isAdultAllowed()) {
-      items.splice(1, 0, { id: 'videos18', label: 'Vídeos 18+', icon: 'videos' });
+      items.unshift({ id: 'videos18', label: 'Vídeos 18+', icon: 'videos' });
     }
     if (state.isCreatorAdmin) {
       items.push({ id: 'rules', label: 'Regras globais (Admin)', icon: 'rules' });
@@ -1186,7 +1218,7 @@
         <div class="kl-sidebar-section" style="margin-top:auto">
           <button type="button" class="kl-nav-item kl-nav-exit" data-kl-exit-nexus>
             <span class="kl-nav-ico" aria-hidden="true">${klIcon('exit', 18)}</span>
-            <span>Sair para o NEXUS</span>
+            <span>Sair para o NERVIY</span>
           </button>
         </div>
       </aside>`;
@@ -1242,7 +1274,7 @@
       <div class="kl-page kl-pb-home">
         <div class="kl-pb-mode-tabs" role="tablist">
           <button type="button" role="tab" aria-selected="${state.discoverMode === 'following'}" class="kl-pb-mode-btn ${state.discoverMode === 'following' ? 'is-active' : ''}" data-kl-discover-mode="following">
-            <span>Assinaturas</span>
+            <span>Seguindo</span>
             ${state.discoverMode === 'following' ? '<i class="kl-pb-mode-pill"></i>' : ''}
           </button>
           <button type="button" role="tab" aria-selected="${state.discoverMode === 'explore'}" class="kl-pb-mode-btn ${state.discoverMode === 'explore' ? 'is-active' : ''}" data-kl-discover-mode="explore">
@@ -1648,17 +1680,37 @@
     if (state.loading || !c || !th) {
       return `<div class="kl-page"><div class="kl-empty"><p>${esc(state.error || 'Carregando conversa...')}</p><button type="button" class="kl-btn kl-btn-ghost" data-kl-back>Voltar</button></div></div>`;
     }
+    const ui = KUI();
     const cust = state.userSettings?.chatCustomization || {};
     const messages = Array.isArray(th.messages) ? th.messages : [];
+    const win = ui ? ui.sliceVisibleMessagesClient(messages, state.visibleMsgLimit || 40) : { items: messages, hiddenCount: 0 };
     const activeBgUrl = th.chatBackgroundUrl || c.chatBgUrl || '';
     const isBgVideo = isVideoAsset(activeBgUrl);
     const ambientBackdropUrl = activeBgUrl && !isBgVideo ? activeBgUrl : c.avatarUrl;
     const bgStyle = activeBgUrl && !isBgVideo ? `background-image:url('${esc(activeBgUrl)}')` : '';
     const activeSupporting = Array.isArray(th.activeSupporting) ? th.activeSupporting.filter((s) => s && s.label) : [];
-    const hasMemory = (th.memories || []).length > 0 || activeSupporting.length > 0;
-    const userAvatarUrl = state.userSettings?.avatarUrl || '';
-    const userInitial = (state.userSettings?.displayName || state.viewer?.displayName || 'U').slice(0, 1).toUpperCase();
+    const pinCount = messages.filter((m) => m && m.pinned).length;
+    const hasMemory = (th.memories || []).length > 0 || pinCount > 0 || Boolean(th.sceneSummary) || Boolean(th.authorsNote);
+    const userAvatarUrl = th.userPersona?.avatarUrl || state.userSettings?.avatarUrl || '';
+    const activeUserName = th.userPersona?.name || state.viewer?.displayName || 'Você';
+    const userInitial = activeUserName.slice(0, 1).toUpperCase();
     const lastBotMsg = [...messages].reverse().find((m) => m.role !== 'user');
+    const mood = ui ? ui.getMoodLabel(th.moodState) : { mood: 'Curiosa', pct: 24 };
+    const quickChips = (state.quickRepliesCharId === c.id && Array.isArray(state.quickReplies) && state.quickReplies.length)
+      ? state.quickReplies
+      : [];
+    const fmtMsg = (m) => ui
+      ? ui.formatRoleplayCached(m, c.name, activeUserName, formatRoleplayHtml)
+      : formatRoleplayHtml(m.text, c.name, activeUserName);
+    const msgActions = (m, isBot) => `
+      <div class="kl-msg-actions-row">
+        ${isBot ? `<button type="button" class="kl-mini-act" data-kl-speak-msg="${esc(m.id)}" title="Ouvir fala" aria-label="Ouvir fala">🔊</button>` : ''}
+        <button type="button" class="kl-mini-act ${m.pinned ? 'is-pinned' : ''}" data-kl-pin-msg="${esc(m.id)}" title="${m.pinned ? 'Desafixar' : 'Fixar na memória'}" aria-label="Fixar mensagem">${m.pinned ? '📌' : 'Pin'}</button>
+        <button type="button" class="kl-mini-act" data-kl-edit-msg="${esc(m.id)}" title="Editar" aria-label="Editar mensagem">✎</button>
+        <button type="button" class="kl-mini-act" data-kl-fork-msg="${esc(m.id)}" title="Ramificar daqui" aria-label="Ramificar conversa">⑂</button>
+        <button type="button" class="kl-mini-act" data-kl-rewind-msg="${esc(m.id)}" title="Voltar até aqui" aria-label="Voltar até aqui">↶</button>
+        ${isBot ? `<button type="button" class="kl-mini-act" data-kl-moment-msg="${esc(m.id)}" title="Card de Momento" aria-label="Gerar card de momento">Card</button>` : ''}
+      </div>`;
 
     return `
       <div class="kl-chat-shell kl-pb-chat-shell ${cust.fullscreen ? 'is-fullscreen' : ''}">
@@ -1666,15 +1718,11 @@
           <button type="button" class="kl-pb-head-btn" data-kl-back aria-label="Voltar">${klIcon('chevronLeft', 22)}</button>
           <button type="button" class="kl-pb-head-title" data-kl-open-char="${esc(c.id)}">
             <strong>${esc(c.name)}</strong>
+            <span class="kl-pb-mood-pill" title="Humor e vínculo na cena">${esc(mood.mood)} <b>${mood.pct}%</b></span>
           </button>
-          <button type="button" class="kl-pb-model-pill" data-kl-chat-drawer title="Trocar modelo e ajustes">
-            <span class="kl-pb-model-gem"></span>
-            <span>${esc(c.nsfw ? '18+' : 'S')}</span>
-            ${klIcon('arrowDown', 12)}
-          </button>
-          <button type="button" class="kl-pb-head-btn ${hasMemory ? 'is-glow' : ''}" data-kl-toggle-memories aria-label="Memória permanente">${klIcon('brain', 19)}</button>
-          <button type="button" class="kl-pb-head-btn ${state.chatIntroOpen ? 'is-active' : ''}" data-kl-toggle-chat-intro aria-label="Introdução e ficha">${klIcon('alertCard', 19)}</button>
-          <button type="button" class="kl-pb-head-btn" data-kl-chat-drawer aria-label="Menu do chat">${klIcon('menu', 19)}</button>
+          <button type="button" class="kl-pb-head-btn" data-kl-call-start aria-label="Chamada de voz" title="Modo Chamada de voz">📞</button>
+          <button type="button" class="kl-pb-head-btn ${hasMemory ? 'is-glow' : ''}" data-kl-toggle-memories aria-label="Memória da cena" title="Memórias, Pins, Nota e Busca">${klIcon('brain', 19)}</button>
+          <button type="button" class="kl-pb-head-btn" data-kl-chat-drawer aria-label="Ajustes da cena" title="Ajustes da cena">${klIcon('settings', 19)}</button>
         </header>
 
         ${activeSupporting.length ? `
@@ -1687,43 +1735,44 @@
               </button>`).join('')}
           </div>` : ''}
 
-        ${state.chatIntroOpen ? `
-          <div class="kl-chat-intro-strip">
-            <p>${esc(c.sceneIntro || c.shortDescription || '')}</p>
-            <div class="kl-row-gap">
-              <button type="button" class="kl-btn kl-btn-ghost kl-btn-sm" data-kl-open-char="${esc(c.id)}">Ver ficha e galeria</button>
-              <button type="button" class="kl-btn kl-btn-ghost kl-btn-sm" data-kl-toggle-memories>Memórias (${(th.memories || []).length})</button>
-            </div>
-          </div>` : ''}
-
         <div class="kl-chat-stage kl-pb-chat-stage" style="${bgStyle}">
           ${!activeBgUrl && ambientBackdropUrl ? `<div class="kl-chat-ambient-bg" style="background-image:url('${esc(ambientBackdropUrl)}')"></div>` : ''}
           ${isBgVideo ? `<video class="kl-chat-bg-video" src="${esc(activeBgUrl)}" autoplay loop muted playsinline></video>` : ''}
           <div class="kl-chat-scrim kl-pb-chat-scrim"></div>
           <div class="kl-chat-messages kl-pb-messages">
-            ${messages.length >= 6 && !(th.memories || []).length ? `
-              <div class="kl-pb-mem-cta">
-                <span>Mantenha sua história sempre coerente com a Memória Permanente.</span>
-                <button type="button" class="kl-btn kl-btn-primary kl-btn-sm" data-kl-toggle-memories>Ativar Memória</button>
-              </div>` : ''}
-            ${messages.map((m) => m.role === 'user' ? `
-              <div class="kl-pb-msg is-user">
-                <div class="kl-pb-bubble is-user">
-                  <div class="kl-msg-text">${formatRoleplayHtml(m.text, c.name, th.userPersona?.name || state.viewer?.displayName || 'Você')}</div>
-                </div>
-                ${userAvatarUrl
-                  ? `<img class="kl-pb-msg-ava" src="${esc(userAvatarUrl)}" alt="" />`
-                  : `<span class="kl-pb-msg-ava is-initial">${esc(userInitial)}</span>`}
-              </div>` : `
-              <div class="kl-pb-msg is-bot">
-                <img class="kl-pb-msg-ava" src="${esc(c.avatarUrl)}" alt="" />
-                <div class="kl-pb-bubble-wrap">
-                  <button type="button" class="kl-pb-voice-pill" data-kl-speak-msg="${esc(m.id)}" aria-label="Ouvir fala">${klIcon('volume', 13)}</button>
-                  <div class="kl-pb-bubble is-bot">
-                    <div class="kl-msg-text">${formatRoleplayHtml(m.text, c.name, th.userPersona?.name || state.viewer?.displayName || 'Você')}</div>
+            ${win.hiddenCount > 0 ? `<button type="button" class="kl-load-older-btn" data-kl-load-older>Carregar mensagens anteriores (${win.hiddenCount})</button>` : ''}
+            ${win.items.map((m) => {
+              const isLastBot = lastBotMsg && m.id === lastBotMsg.id;
+              const vars = Array.isArray(m.variants) && m.variants.length ? m.variants : [m.text];
+              const vIdx = Math.max(0, Math.min(vars.length - 1, Number(m.activeVariantIdx || 0)));
+              return m.role === 'user' ? `
+                <div class="kl-pb-msg is-user" data-kl-msg-id="${esc(m.id)}">
+                  <div class="kl-pb-bubble-wrap">
+                    <div class="kl-pb-bubble is-user">
+                      <div class="kl-msg-text">${fmtMsg(m)}</div>
+                    </div>
+                    ${msgActions(m, false)}
                   </div>
-                </div>
-              </div>`).join('')}
+                  ${userAvatarUrl
+                    ? `<img class="kl-pb-msg-ava" src="${esc(userAvatarUrl)}" alt="" />`
+                    : `<span class="kl-pb-msg-ava is-initial">${esc(userInitial)}</span>`}
+                </div>` : `
+                <div class="kl-pb-msg is-bot ${isLastBot ? 'is-last-bot' : ''}" data-kl-msg-id="${esc(m.id)}">
+                  <img class="kl-pb-msg-ava" src="${esc(c.avatarUrl)}" alt="" />
+                  <div class="kl-pb-bubble-wrap">
+                    <div class="kl-pb-bubble is-bot">
+                      <div class="kl-msg-text">${fmtMsg(m)}</div>
+                    </div>
+                    ${isLastBot ? `
+                      <div class="kl-swipe-bar" aria-label="Variações de resposta">
+                        <button type="button" class="kl-swipe-btn" data-kl-swipe-prev="${esc(m.id)}" ${vIdx <= 0 ? 'disabled' : ''} aria-label="Variação anterior">‹</button>
+                        <span class="kl-swipe-count">${vIdx + 1}/${vars.length}</span>
+                        <button type="button" class="kl-swipe-btn" data-kl-swipe-next="${esc(m.id)}" ${state.chatStreaming ? 'disabled' : ''} aria-label="Próxima variação">›</button>
+                      </div>` : ''}
+                    ${msgActions(m, true)}
+                  </div>
+                </div>`;
+            }).join('')}
             ${state.chatStreaming ? `
               <div class="kl-pb-msg is-bot is-streaming" data-kl-streaming-msg="1">
                 <img class="kl-pb-msg-ava" src="${esc(c.avatarUrl)}" alt="" />
@@ -1731,7 +1780,7 @@
                   <span class="kl-pb-voice-pill kl-stream-badge">${state.chatStreamText ? 'Respondendo' : '...'}</span>
                   <div class="kl-pb-bubble is-bot">
                     <div class="kl-msg-text">${state.chatStreamText
-                      ? formatRoleplayHtml(state.chatStreamText, c.name, 'Você')
+                      ? formatRoleplayHtml(state.chatStreamText, c.name, activeUserName)
                       : '<div class="kl-typing-wave" aria-label="Digitando"><span></span><span></span><span></span></div>'}</div>
                   </div>
                 </div>
@@ -1740,159 +1789,113 @@
               <div class="kl-alert is-error kl-chat-err">
                 <span>${esc(state.lastChatError)}</span>
                 <div class="kl-row-gap">
-                  ${state.isCreatorAdmin && /Cofre de IA|18\+ explícito/i.test(state.lastChatError)
-                    ? '<button type="button" class="kl-btn kl-btn-primary kl-btn-sm" data-kl-open-vault>Abrir Cofre de IA</button>'
-                    : ''}
                   <button type="button" class="kl-btn kl-btn-ghost kl-btn-sm" data-kl-retry-chat>Tentar novamente</button>
                 </div>
               </div>` : ''}
           </div>
-          <div class="kl-pb-chat-toolbar">
-            <div class="kl-pb-tb-group">
-              <button type="button" class="kl-pb-tb-btn" data-kl-fav="${esc(c.id)}" aria-label="Favoritar">${klIcon('heart', 18)}</button>
-              <button type="button" class="kl-pb-tb-btn" data-kl-chat-tools aria-label="Ferramentas">${klIcon('alertCard', 18)}</button>
-            </div>
-            <div class="kl-pb-tb-group">
-              ${lastBotMsg ? `<button type="button" class="kl-pb-tb-btn" data-kl-regen="${esc(lastBotMsg.id)}" aria-label="Regenerar resposta">${klIcon('regen', 18)}</button>` : ''}
-              <button type="button" class="kl-pb-tb-btn" data-kl-continue aria-label="Continuar cena">${klIcon('fastForward', 18)}</button>
-            </div>
-          </div>
+        </div>
+
+        ${state.slashSuggestions?.length ? `
+          <div class="kl-slash-menu" role="listbox" aria-label="Comandos rápidos">
+            ${state.slashSuggestions.map((sc) => `
+              <button type="button" class="kl-slash-item" data-kl-pick-slash="${esc(sc.cmd)}">
+                <strong>${esc(sc.cmd)}</strong>
+                <span>${esc(sc.desc)}</span>
+              </button>`).join('')}
+          </div>` : ''}
+
+        <div class="kl-quick-replies-bar" aria-label="Sugestões rápidas de resposta">
+          ${quickChips.map((q) => `<button type="button" class="kl-qr-chip" data-kl-qr-fill="${esc(q)}">${esc(q)}</button>`).join('')}
+          <button type="button" class="kl-qr-refresh" data-kl-qr-refresh title="Gerar novas sugestões" aria-label="Gerar sugestões rápidas">✦</button>
         </div>
 
         <form class="kl-pb-composer" data-kl-chat-form>
-          <button type="button" class="kl-pb-comp-side" data-kl-swap-scene title="Ferramentas / Nova cena" aria-label="Nova cena">${klIcon('swap', 19)}</button>
+          <button type="button" class="kl-pb-comp-side" data-kl-continue title="Continuar cena" aria-label="Continuar cena">${klIcon('fastForward', 19)}</button>
           <div class="kl-pb-input-pill">
-            <textarea id="kl-chat-input" class="kl-pb-textarea" rows="1" placeholder="Escreva sua fala ou *ação*...">${esc(state.chatDraft)}</textarea>
-            <button type="button" class="kl-pb-inspire-btn" data-kl-inspire-reply title="Sugerir uma fala" aria-label="Sugerir uma fala">${klIcon('sparkle', 17)}</button>
+            <textarea id="kl-chat-input" class="kl-pb-textarea" rows="1" placeholder="Fale, *ação*, /comando ou (OOC: nota)...">${esc(state.chatDraft)}</textarea>
+            <button type="button" class="kl-pb-inspire-btn" data-kl-open-personas title="Trocar Persona" aria-label="Trocar persona">${klIcon('user', 17)}</button>
           </div>
           <button type="submit" class="kl-pb-send-btn" ${state.chatStreaming ? 'disabled' : ''} aria-label="Enviar">${klIcon('send', 18)}</button>
         </form>
 
-        ${state.chatToolsOpen ? `
-          <div class="kl-sheet-backdrop" data-kl-chat-tools>
-            <div class="kl-bottom-sheet kl-tools-sheet" data-stop>
-              <div class="kl-sheet-handle"></div>
-              <div class="kl-sheet-head">
-                <div>
-                  <h3>Ferramentas da conversa</h3>
-                  <p class="kl-muted">Ações rápidas para esta cena</p>
-                </div>
-                <button type="button" class="kl-icon-btn kl-chat-nav-btn" data-kl-chat-tools aria-label="Fechar">${klIcon('close', 18)}</button>
-              </div>
-              <div class="kl-tool-grid">
-                <button type="button" class="kl-tool-card" data-kl-toggle-memories>
-                  <span class="kl-tool-ico is-violet">${klIcon('brain', 20)}</span>
-                  <strong>Memórias</strong>
-                  <span>${(th.memories || []).length} fatos salvos</span>
-                </button>
-                <button type="button" class="kl-tool-card" data-kl-continue>
-                  <span class="kl-tool-ico is-magenta">${klIcon('sparkle', 20)}</span>
-                  <strong>Continuar cena</strong>
-                  <span>Novo balão fluido</span>
-                </button>
-                <button type="button" class="kl-tool-card" data-kl-open-modal="new-group">
-                  <span class="kl-tool-ico is-indigo">${klIcon('group', 20)}</span>
-                  <strong>Chat em grupo</strong>
-                  <span>Vários personagens</span>
-                </button>
-                <button type="button" class="kl-tool-card" data-kl-nav="studio-image">
-                  <span class="kl-tool-ico is-pink">${klIcon('studio-image', 20)}</span>
-                  <strong>Pedir imagem</strong>
-                  <span>Gerar ou galeria</span>
-                </button>
-                <button type="button" class="kl-tool-card" data-kl-nav="studio-video">
-                  <span class="kl-tool-ico is-rose">${klIcon('studio-video', 20)}</span>
-                  <strong>Criar vídeo</strong>
-                  <span>Clipe ou feed 18+</span>
-                </button>
-                <button type="button" class="kl-tool-card" data-kl-chat-drawer>
-                  <span class="kl-tool-ico is-purple">${klIcon('settings', 20)}</span>
-                  <strong>Preferências</strong>
-                  <span>Fundo, voz e estilo</span>
-                </button>
-              </div>
-            </div>
-          </div>` : ''}
-
-        ${state.chatMemoriesOpen ? `
-          <div class="kl-modal-backdrop" data-kl-toggle-memories>
-            <div class="kl-modal" data-stop>
-              <div class="kl-modal-head"><h3>Memórias do chat</h3><button type="button" class="kl-icon-btn" data-kl-toggle-memories>✕</button></div>
-              <p class="kl-muted">Uma memória por linha (até 12 fatos importantes).</p>
-              <textarea id="kl-memories-text" class="kl-input" rows="6">${esc((th.memories || []).join('\n'))}</textarea>
-              <div class="kl-modal-foot">
-                <button type="button" class="kl-btn kl-btn-primary" data-kl-save-memories>Salvar memórias</button>
-              </div>
-            </div>
-          </div>` : ''}
-
+        ${state.chatMemoriesOpen && ui ? ui.renderSceneMemorySheet({
+          char: c,
+          th,
+          memTab: state.memTab || 'facts',
+          searchQuery: state.threadSearchQuery || '',
+          searchHits: state.threadSearchHits || [],
+          forks: state.threadForks || [],
+          esc,
+        }) : ''}
         ${state.chatDrawerOpen ? renderChatSettingsDrawer(c, th, cust) : ''}
+        ${state.editMsgObj && ui ? ui.renderEditMessageModal({ msg: state.editMsgObj, esc }) : ''}
+        ${state.momentMsgObj && ui ? ui.renderMomentCardModal({ char: c, msg: state.momentMsgObj, esc }) : ''}
+        ${state.callState?.active && ui ? ui.renderVoiceCallOverlay({ char: c, callState: state.callState, esc }) : ''}
       </div>`;
   }
 
   function renderChatSettingsDrawer(c, th, cust) {
+    const ui = KUI();
+    const personas = state.userSettings?.personas || [];
+    const scenarios = (ui?.SCENARIO_PRESETS_UI || []).filter((s) => isAdultAllowed() || !s.adultOnly);
+    const presets = ui?.WRITING_PRESETS_UI || [];
     return `
       <div class="kl-drawer-backdrop is-open" data-kl-chat-drawer></div>
-      <aside class="kl-chat-settings-drawer is-open" aria-label="Configurações da conversa">
+      <aside class="kl-chat-settings-drawer is-open" aria-label="Ajustes da cena">
         <div class="kl-sidebar-head">
-          <h3>Configurações</h3>
-          <button type="button" class="kl-icon-btn" data-kl-chat-drawer>✕</button>
+          <h3>Ajustes da Cena</h3>
+          <button type="button" class="kl-icon-btn" data-kl-chat-drawer aria-label="Fechar">✕</button>
         </div>
         <div class="kl-drawer-scroll">
           <section class="kl-set-sec">
-            <h4>1. Nova conversa</h4>
+            <h4>Persona neste chat</h4>
+            <select id="kl-set-active-persona" class="kl-input">
+              <option value="">Usar perfil principal</option>
+              ${personas.map((p) => `<option value="${esc(p.id)}" ${th.activePersonaId === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
+            </select>
+            <button type="button" class="kl-btn kl-btn-ghost kl-btn-sm kl-btn-block" data-kl-open-personas>Gerenciar Personas (${personas.length})</button>
+          </section>
+          <section class="kl-set-sec">
+            <h4>Preset de escrita & criatividade</h4>
+            <select id="kl-set-preset" class="kl-input">
+              ${presets.map((pr) => `<option value="${esc(pr.id)}" ${(th.writingPreset || 'balanced') === pr.id ? 'selected' : ''}>${esc(pr.label)} — ${esc(pr.desc)}</option>`).join('')}
+            </select>
+            <label class="kl-field-inline"><span>Criatividade (${Math.round(Number(th.creativity || 0.82) * 100)}%)</span><input type="range" id="kl-set-creativity" min="0.4" max="1.1" step="0.05" value="${Number(th.creativity || 0.82)}" /></label>
+          </section>
+          <section class="kl-set-sec">
+            <h4>Cenário pronto</h4>
+            <select id="kl-set-scenario" class="kl-input">
+              ${scenarios.map((sc) => `<option value="${esc(sc.id)}" ${(th.scenarioId || 'default') === sc.id ? 'selected' : ''}>${esc(sc.label)} — ${esc(sc.desc)}</option>`).join('')}
+            </select>
+          </section>
+          <section class="kl-set-sec">
+            <h4>Voz & Visual</h4>
+            <label class="kl-check"><input type="checkbox" id="kl-set-autovoice" ${th.autoVoice ? 'checked' : ''} /><span>Leitura de voz automática</span></label>
+            <label class="kl-field-stack">
+              <span>Voz travada do personagem</span>
+              <select id="kl-set-char-voice" class="kl-input">
+                ${((root.NexusVoiceCore?.CHARACTER_VOICE_CATALOG) || [
+                  { id: 'velvet_formal', label: 'Elegante & Sedutora' },
+                  { id: 'determinada_brilhante', label: 'Determinada & Firme' },
+                  { id: 'doce_serena', label: 'Doce & Delicada' },
+                  { id: 'inteligente_intensa', label: 'Focada & Estratégica' },
+                ]).map((v) => `<option value="${esc(v.id)}" ${(th.voiceProfileId || c?.voiceProfileId || 'velvet_formal') === v.id ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}
+              </select>
+            </label>
+            ${th.voiceCueLabel ? `<p class="kl-muted" style="margin:2px 0 6px;font-size:11.5px;">${esc(th.voiceCueLabel)}</p>` : ''}
+            <div class="kl-row-gap">
+              <button type="button" class="kl-btn kl-btn-ghost kl-btn-sm" data-kl-auto-voice-photo>Detectar pela foto</button>
+              <button type="button" class="kl-btn kl-btn-ghost kl-btn-sm" data-kl-open-voice-creator>Criar Voz</button>
+            </div>
+            <input type="url" id="kl-bg-url" class="kl-input" placeholder="Fundo HTTPS / GIF / MP4..." value="${esc(th.chatBackgroundUrl || '')}" />
+            <label class="kl-check"><input type="checkbox" id="kl-cust-full" ${cust.fullscreen ? 'checked' : ''} /><span>Modo tela cheia</span></label>
+          </section>
+          <section class="kl-set-sec">
+            <h4>Ações da cena</h4>
+            <button type="button" class="kl-btn kl-btn-ghost kl-btn-sm kl-btn-block" data-kl-open-char="${esc(c.id)}">Abrir ficha do personagem</button>
             <button type="button" class="kl-btn kl-btn-ghost kl-btn-sm kl-btn-block" data-kl-clear-thread>Iniciar nova conversa</button>
           </section>
-          <section class="kl-set-sec">
-            <h4>2. Nome e gênero do usuário</h4>
-            <input id="kl-set-user-name" class="kl-input" placeholder="Seu nome na história" value="${esc(th.userPersona?.name || '')}" />
-            <select id="kl-set-user-gender" class="kl-input">
-              <option value="">Gênero não informado</option>
-              <option value="Feminino" ${state.userSettings?.gender === 'Feminino' ? 'selected' : ''}>Feminino</option>
-              <option value="Masculino" ${state.userSettings?.gender === 'Masculino' ? 'selected' : ''}>Masculino</option>
-              <option value="Não Binário" ${state.userSettings?.gender === 'Não Binário' ? 'selected' : ''}>Não Binário</option>
-            </select>
-          </section>
-          <section class="kl-set-sec">
-            <h4>3. Preferências narrativas</h4>
-            <select id="kl-set-writing" class="kl-input">
-              <option value="chat" ${th.writingMode === 'chat' ? 'selected' : ''}>Diálogo natural</option>
-              <option value="novel" ${th.writingMode === 'novel' ? 'selected' : ''}>Estilo romance literário</option>
-            </select>
-          </section>
-          <section class="kl-set-sec">
-            <h4>4. Modelo de IA</h4>
-            <div class="kl-muted">${state.availableModels.length ? state.availableModels.map((m) => esc(m.providerLabel + ': ' + m.model)).join(' · ') : 'Usando modo local de contingência (configure um provedor no servidor).'}</div>
-          </section>
-          <section class="kl-set-sec">
-            <h4>5. Detalhes do personagem</h4>
-            <button type="button" class="kl-btn kl-btn-ghost kl-btn-sm kl-btn-block" data-kl-open-char="${esc(c.id)}">Abrir ficha completa</button>
-          </section>
-          <section class="kl-set-sec">
-            <h4>6. Voz</h4>
-            <label class="kl-check"><input type="checkbox" id="kl-set-autovoice" ${th.autoVoice ? 'checked' : ''} /><span>Leitura de voz automática (navegador)</span></label>
-          </section>
-          <section class="kl-set-sec">
-            <h4>7. Memória e histórico</h4>
-            <button type="button" class="kl-btn kl-btn-ghost kl-btn-sm kl-btn-block" data-kl-toggle-memories>Editar memórias (${(th.memories || []).length})</button>
-          </section>
-          <section class="kl-set-sec">
-            <h4>8. Fundo animado e visual</h4>
-            <label class="kl-field-inline"><span>Fundo do chat (GIF/MP4/WebM até 300 MB)</span>
-              <input type="file" id="kl-bg-file" accept="image/gif,image/webp,image/png,image/jpeg,video/mp4,video/webm" class="kl-input" />
-            </label>
-            <input type="url" id="kl-bg-url" class="kl-input" placeholder="Ou link direto HTTPS / /api/klyra-media/..." value="${esc(th.chatBackgroundUrl || '')}" />
-            ${state.uploadProgress !== null ? `<div class="kl-upload-progress"><div class="kl-upload-fill" style="width:${state.uploadProgress}%"></div><span>${state.uploadProgress}%</span></div>` : ''}
-            <label class="kl-check"><input type="checkbox" id="kl-cust-anim" ${cust.animateBg !== false ? 'checked' : ''} /><span>Animar fundo da cena</span></label>
-            <label class="kl-check"><input type="checkbox" id="kl-cust-full" ${cust.fullscreen ? 'checked' : ''} /><span>Modo tela cheia</span></label>
-            <label class="kl-field-inline"><span>Opacidade da cena (${cust.sceneOpacity ?? 72}%)</span><input type="range" id="kl-cust-scene-op" min="15" max="100" value="${cust.sceneOpacity ?? 72}" /></label>
-            <label class="kl-field-inline"><span>Opacidade dos balões (${cust.bubbleOpacity ?? 94}%)</span><input type="range" id="kl-cust-bubble-op" min="40" max="100" value="${cust.bubbleOpacity ?? 94}" /></label>
-            <select id="kl-cust-style" class="kl-input">
-              <option value="adaptive" ${cust.chatStyle !== 'classic' ? 'selected' : ''}>Estilo Adaptativo</option>
-              <option value="classic" ${cust.chatStyle === 'classic' ? 'selected' : ''}>Estilo Clássico</option>
-            </select>
-          </section>
-          <button type="button" class="kl-btn kl-btn-primary kl-btn-block" data-kl-save-chat-settings>Aplicar configurações</button>
+          <button type="button" class="kl-btn kl-btn-primary kl-btn-block" data-kl-save-chat-settings>Aplicar ajustes</button>
         </div>
       </aside>`;
   }
@@ -1900,11 +1903,12 @@
   function renderGroupChat() {
     const g = state.activeGroup;
     if (!g) return `<div class="kl-page"><div class="kl-empty"><p>Grupo não encontrado.</p><button type="button" class="kl-btn kl-btn-ghost" data-kl-nav="chats">Voltar</button></div></div>`;
+    const participants = Array.isArray(g.participants) ? g.participants : [];
     return `
       <div class="kl-chat-shell">
         <header class="kl-chat-header">
-          <button type="button" class="kl-icon-btn" data-kl-nav="chats">←</button>
-          <div class="kl-chat-head-char"><div><strong>${esc(g.title)}</strong><span>${(g.participants || []).map((p) => p.name).join(', ')}</span></div></div>
+          <button type="button" class="kl-icon-btn" data-kl-nav="chats" aria-label="Voltar">←</button>
+          <div class="kl-chat-head-char"><div><strong>${esc(g.title)}</strong><span>${participants.map((p) => p.name).join(', ')}</span></div></div>
         </header>
         <div class="kl-chat-stage">
           <div class="kl-chat-messages">
@@ -1917,6 +1921,12 @@
               </div>`).join('')}
             ${!(g.messages || []).length ? `<div class="kl-empty"><p>Envie a primeira mensagem para iniciar a cena em grupo.</p></div>` : ''}
           </div>
+        </div>
+        <div class="kl-group-speakers" aria-label="Escolher quem fala a seguir">
+          <button type="button" class="kl-group-spk-chip ${!state.groupNextCharId ? 'is-active' : ''}" data-kl-group-pick="">Auto</button>
+          ${participants.map((p) => `
+            <button type="button" class="kl-group-spk-chip ${state.groupNextCharId === p.id ? 'is-active' : ''}" data-kl-group-pick="${esc(p.id)}">${esc(String(p.name || '').split('(')[0].trim())}</button>`).join('')}
+          <button type="button" class="kl-group-spk-chip" data-kl-group-next>Próxima fala →</button>
         </div>
         <form class="kl-chat-composer" data-kl-group-form>
           <textarea id="kl-group-input" class="kl-chat-input" rows="1" placeholder="Fale com o grupo...">${esc(state.groupDraft)}</textarea>
@@ -2233,51 +2243,31 @@
               : `<div class="kl-pb-user-ava is-initial">${esc(displayName.slice(0, 1).toUpperCase())}</div>`}
             <div class="kl-pb-user-info">
               <h2>${esc(displayName)} ${genderSym ? `<span class="kl-pb-gender-sym">${genderSym}</span>` : ''}</h2>
-              <p>${myChars.length} Criados · ${state.subscriptions.length} Assinaturas</p>
+              <p>${myChars.length} Criados · ${state.subscriptions.length} Seguindo</p>
             </div>
             <span class="kl-pb-chev">${klIcon('chevronRight', 20)}</span>
           </button>
         </div>
 
-        <div class="kl-pb-plan-carousel">
-          <div class="kl-pb-plan-card is-primary">
-            <div class="kl-pb-plan-head">${klIcon('crown', 17)}<span>Klyra <strong>Planos & Cotas</strong></span></div>
-            <p>Memória Permanente + Pool Multi-IA rápido</p>
-            <div class="kl-pb-plan-cta-bar">
-              <div>
-                <strong>${u.requestsMonth} / ${u.monthlySoftLimit}</strong>
-                <span>Uso mensal real</span>
-              </div>
-              <button type="button" class="kl-pb-pill-btn" data-kl-nav="plans">Visualizar</button>
-            </div>
+        <div class="kl-account-unified">
+          <div class="kl-acc-top">
+            <strong>Central da Conta</strong>
+            <span class="kl-muted">${streak}d sequência</span>
           </div>
-          <div class="kl-pb-plan-card is-secondary">
-            <div class="kl-pb-plan-head">${klIcon('sparkle', 17)}<span>Uso <strong>Hoje</strong></span></div>
-            <p>${u.requestsToday} msgs · ${streak}d sequência</p>
-            <button type="button" class="kl-pb-pill-btn is-outline" data-kl-nav="credits">Detalhes</button>
+          <div class="kl-acc-metrics">
+            <div class="kl-acc-metric"><b>${u.requestsToday}</b><span>Hoje</span></div>
+            <div class="kl-acc-metric"><b>${u.requestsMonth}/${u.monthlySoftLimit}</b><span>Mês</span></div>
+            <div class="kl-acc-metric"><b>${coins}</b><span>Moedas</span></div>
+          </div>
+          <div class="kl-acc-actions">
+            <button type="button" class="kl-btn kl-btn-primary kl-btn-sm" data-kl-nav="plans">Planos & Cotas</button>
+            <button type="button" class="kl-btn kl-btn-ghost kl-btn-sm" data-kl-open-modal="tasks">Check-in diário</button>
           </div>
         </div>
 
-        <div class="kl-pb-coins-card">
-          <div class="kl-pb-coins-top">
-            <strong>${klIcon('credits', 17)}<span>Moedas & Bônus</span></strong>
-            <span class="kl-pb-coin-bal">${coins}</span>
-          </div>
-          <div class="kl-pb-coins-grid">
-            <button type="button" class="kl-pb-coin-action" data-kl-nav="plans">
-              <span>Ver planos</span>
-              ${klIcon('chevronRight', 15)}
-            </button>
-            <button type="button" class="kl-pb-coin-action" data-kl-open-modal="tasks">
-              <span>Ganhe grátis</span>
-              ${klIcon('chevronRight', 15)}
-            </button>
-          </div>
-        </div>
-
-        <button type="button" class="kl-pb-glow-banner" data-kl-nav="ranking">
-          <span class="kl-pb-banner-left">${klIcon('gem', 19)}<strong>Recursos & Extras</strong></span>
-          <span class="kl-pb-banner-right"><span>Ranking · Histórias · 18+</span>${klIcon('chevronRight', 17)}</span>
+        <button type="button" class="kl-pb-list-row is-card" data-kl-open-personas>
+          <span class="kl-pb-row-left">${klIcon('user', 19)}<strong>Minhas Personas (${(us.personas || []).length})</strong></span>
+          ${klIcon('chevronRight', 18)}
         </button>
 
         <button type="button" class="kl-pb-list-row is-card" data-kl-nav="create">
@@ -2344,44 +2334,37 @@
             <span>Conta</span>
             ${klIcon('chevronRight', 16)}
           </button>
-          <button type="button" class="kl-pb-set-row" data-kl-open-modal="tasks">
-            <span>Código promocional</span>
-            ${klIcon('chevronRight', 16)}
-          </button>
-          ${toggleRow('pureMode', 'Modo Puro', Boolean(us.pureMode))}
-          ${toggleRow('nexusEmotionLearning', 'Aprendizado de emoção do NEXUS', us.nexusEmotionLearning !== false)}
+          ${toggleRow('pureMode', 'Modo Puro (SFW)', Boolean(us.pureMode))}
           <button type="button" class="kl-pb-set-row" data-kl-open-modal="more-settings">
             <span>Lista de bloqueio</span>
             ${klIcon('chevronRight', 16)}
           </button>
           ${toggleRow('parentalControl', 'Controle parental', Boolean(us.parentalControl))}
-          <button type="button" class="kl-pb-set-row" data-kl-nav="guide">
-            <span>Centro de Segurança</span>
-            ${klIcon('chevronRight', 16)}
-          </button>
         </section>
+
+        ${KUI() ? KUI().renderNeroSettingsSection({ us, neroStats: state.neroStats || {}, esc }) : ''}
 
         <section class="kl-pb-set-group">
           <button type="button" class="kl-pb-set-row" data-kl-open-modal="age-gate-edit">
             <span>Verificação de idade</span>
             <span class="kl-pb-set-val">${isAdultAllowed() ? '18+' : 'SFW'} ${klIcon('chevronRight', 16)}</span>
           </button>
+          <button type="button" class="kl-pb-set-row" data-kl-open-voice-creator>
+            <span>Criar Voz (Voice Design / ElevenLabs)</span>
+            ${klIcon('chevronRight', 16)}
+          </button>
           <button type="button" class="kl-pb-set-row" data-kl-open-persistence-audit>
             <span>Auditor de Persistência</span>
             <span class="kl-pb-set-val">Nuvem + 90d ${klIcon('chevronRight', 16)}</span>
           </button>
-          <button type="button" class="kl-pb-set-row" data-kl-nav="events">
-            <span>Siga KlyraTalk</span>
-            ${klIcon('chevronRight', 16)}
-          </button>
           <button type="button" class="kl-pb-set-row" data-kl-nav="guide">
-            <span>Sobre nós</span>
+            <span>Centro de Ajuda & Guia</span>
             ${klIcon('chevronRight', 16)}
           </button>
         </section>
 
         <div class="kl-pb-sub-foot">
-          <button type="button" class="kl-pb-logout-btn" data-kl-exit-nexus>Sair</button>
+          <button type="button" class="kl-pb-logout-btn" data-kl-exit-nexus>Voltar ao NERVIY</button>
         </div>
       </div>`;
   }
@@ -2871,8 +2854,296 @@
     }
   }
 
+  // ==================== STUDIO HELPERS (PERF, VOICE, NERO) ====================
+  let streamRaf = 0;
+  let pendingStreamText = '';
+  let callTimer = null;
+  let activeSpeechAudio = null;
+  let activeRecognition = null;
+
+  function scheduleStreamPaint(fullText) {
+    pendingStreamText = fullText;
+    if (streamRaf) return;
+    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (cb) => setTimeout(cb, 16);
+    streamRaf = raf(() => {
+      streamRaf = 0;
+      const live = hostEl?.querySelector('[data-kl-streaming-msg="1"] .kl-msg-text');
+      if (live && state.activeChar) {
+        const userName = state.activeThread?.userPersona?.name || state.viewer?.displayName || 'Você';
+        live.innerHTML = formatRoleplayHtml(pendingStreamText, state.activeChar.name, userName);
+      }
+      const badge = hostEl?.querySelector('[data-kl-streaming-msg="1"] .kl-stream-badge');
+      if (badge && !badge.dataset.active) {
+        badge.dataset.active = '1';
+        badge.innerHTML = '<span class="kl-stream-dot"></span> Respondendo';
+      }
+      scrollChatBottom();
+    });
+  }
+
+  async function loadNeroStats() {
+    try {
+      const res = await apiPost('nero_learning_status');
+      if (res?.ok) {
+        state.neroStats = {
+          totalSignals: Number(res.totalSignals || 0),
+          adultTierSignals: Number(res.adultTierSignals || 0),
+          emotionCounts: res.emotionCounts || {},
+        };
+        if (state.route === 'settings') render();
+      }
+    } catch {}
+  }
+
+  async function loadQuickReplies(characterId) {
+    if (!characterId) return;
+    try {
+      const res = await apiPost('generate_quick_replies', { characterId });
+      if (res?.ok && Array.isArray(res.suggestions) && state.activeChar?.id === characterId) {
+        state.quickReplies = res.suggestions;
+        state.quickRepliesCharId = characterId;
+        const bar = hostEl?.querySelector('.kl-quick-replies-bar');
+        if (bar && !state.chatStreaming) {
+          bar.innerHTML = `
+            ${res.suggestions.map((q) => `<button type="button" class="kl-qr-chip" data-kl-qr-fill="${esc(q)}">${esc(q)}</button>`).join('')}
+            <button type="button" class="kl-qr-refresh" data-kl-qr-refresh title="Gerar novas sugestões" aria-label="Gerar sugestões rápidas">✦</button>`;
+          bindQuickReplyButtons();
+        }
+      }
+    } catch {}
+  }
+
+  async function loadForks(characterId) {
+    if (!characterId) return;
+    try {
+      const res = await apiPost('list_forks', { characterId });
+      if (res?.ok && state.activeChar?.id === characterId) {
+        state.threadForks = Array.isArray(res.forks) ? res.forks : [];
+        if (state.chatMemoriesOpen && state.memTab === 'forks') render();
+      }
+    } catch {}
+  }
+
+  let speechRunToken = 0;
+  let lockedBrowserVoiceUri = '';
+
+  function stopActiveSpeech() {
+    speechRunToken += 1;
+    if (activeSpeechAudio) {
+      try { activeSpeechAudio.pause(); activeSpeechAudio.src = ''; } catch {}
+      activeSpeechAudio = null;
+    }
+    try { if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel(); } catch {}
+  }
+
+  async function ensureCharacterVoiceProfile() {
+    const th = state.activeThread || {};
+    if (th.voiceProfileId) return th.voiceProfileId;
+    if (state.activeChar?.voiceProfileId) return state.activeChar.voiceProfileId;
+    if (!state.activeChar) return 'velvet_formal';
+    try {
+      const det = await apiPost('detect_character_voice', {
+        name: state.activeChar.name || '',
+        description: `${state.activeChar.tagline || ''} ${state.activeChar.description || ''}`,
+        imageUrl: state.activeChar.avatarUrl || '',
+      });
+      if (det?.voiceProfileId) {
+        state.activeThread = {
+          ...(state.activeThread || {}),
+          voiceProfileId: det.voiceProfileId,
+          voiceCueLabel: det.visualCue || '',
+        };
+        apiPost('update_thread_settings', {
+          characterId: state.activeChar.id,
+          settings: { voiceProfileId: det.voiceProfileId, voiceCueLabel: det.visualCue || '' },
+        }).catch(() => {});
+        return det.voiceProfileId;
+      }
+    } catch {}
+    return 'velvet_formal';
+  }
+
+  async function speakHybrid(text, { onEnd, muted } = {}) {
+    stopActiveSpeech();
+    const myToken = speechRunToken;
+    if (muted || !text) { if (onEnd) onEnd(); return; }
+    const voiceCore = root.NexusVoiceCore;
+    const chunks = voiceCore?.prepareSpeechChunks
+      ? voiceCore.prepareSpeechChunks(String(text).replace(/\*[^*]+\*/g, ''), 190, 8, 95)
+      : [String(text).replace(/\*[^*]+\*/g, '').replace(/"/g, '').trim().slice(0, 420)].filter(Boolean);
+    if (!chunks.length) { if (onEnd) onEnd(); return; }
+
+    const lockedProfileId = await ensureCharacterVoiceProfile();
+    if (myToken !== speechRunToken) return;
+    const th = state.activeThread || {};
+
+    for (let i = 0; i < chunks.length; i += 1) {
+      if (myToken !== speechRunToken) return;
+      const chunk = chunks[i];
+      const emotion = voiceCore?.detectEmotionCue ? voiceCore.detectEmotionCue(chunk) : 'neutro';
+      let played = false;
+      try {
+        const res = await apiPost('tts_speech', {
+          text: chunk,
+          rawText: String(text),
+          voiceProfileId: lockedProfileId,
+          baseVoice: th.voiceBaseVoice || '',
+          stylePrompt: th.voiceStylePrompt || '',
+          emotion,
+        });
+        if (myToken !== speechRunToken) return;
+        if (res?.audioBase64 && typeof Audio !== 'undefined') {
+          await new Promise((resolve) => {
+            const mime = res.mimeType || 'audio/wav';
+            const audio = new Audio(`data:${mime};base64,${res.audioBase64}`);
+            activeSpeechAudio = audio;
+            audio.onended = () => { if (activeSpeechAudio === audio) activeSpeechAudio = null; played = true; resolve(); };
+            audio.onerror = () => { if (activeSpeechAudio === audio) activeSpeechAudio = null; resolve(); };
+            audio.play().catch(() => resolve());
+          });
+        }
+      } catch {}
+      if (myToken !== speechRunToken) return;
+      if (!played) {
+        await new Promise((resolve) => speakBrowserFallback(chunk, resolve));
+      }
+    }
+    if (myToken === speechRunToken && onEnd) onEnd();
+  }
+
+  function speakBrowserFallback(clean, onEnd) {
+    if (typeof speechSynthesis === 'undefined') { if (onEnd) onEnd(); return; }
+    try {
+      const u = new SpeechSynthesisUtterance(clean);
+      u.lang = state.lang || 'pt-BR';
+      const voices = speechSynthesis.getVoices ? speechSynthesis.getVoices() : [];
+      if (voices.length > 0) {
+        if (!lockedBrowserVoiceUri && root.NexusVoiceCore?.selectPreferredFemaleVoice) {
+          const picked = root.NexusVoiceCore.selectPreferredFemaleVoice(voices, '');
+          if (picked?.voice) lockedBrowserVoiceUri = picked.voice.voiceURI || picked.voice.name || '';
+        }
+        const match = voices.find((v) => (v.voiceURI || v.name) === lockedBrowserVoiceUri);
+        if (match) u.voice = match;
+      }
+      u.onend = () => { if (onEnd) onEnd(); };
+      u.onerror = () => { if (onEnd) onEnd(); };
+      speechSynthesis.speak(u);
+    } catch { if (onEnd) onEnd(); }
+  }
+
+  function endVoiceCall() {
+    if (callTimer) { clearInterval(callTimer); callTimer = null; }
+    if (activeRecognition) { try { activeRecognition.stop(); } catch {} activeRecognition = null; }
+    stopActiveSpeech();
+    state.callState = { active: false, status: 'idle', muted: false, caption: '', elapsedSec: 0 };
+  }
+
+  function updateCallOverlayDom() {
+    if (!hostEl) return;
+    const cs = state.callState || {};
+    const statusMap = { idle: 'Pronto para falar', listening: 'Ouvindo você…', thinking: 'Pensando…', speaking: 'Falando…' };
+    const secs = Math.max(0, Number(cs.elapsedSec || 0));
+    const timerEl = hostEl.querySelector('.kl-call-timer');
+    if (timerEl) timerEl.textContent = `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
+    const stEl = hostEl.querySelector('.kl-call-status');
+    if (stEl) stEl.textContent = statusMap[cs.status] || 'Em chamada';
+    const capEl = hostEl.querySelector('.kl-call-caption');
+    if (capEl && cs.caption) capEl.textContent = cs.caption;
+    const wrap = hostEl.querySelector('.kl-call-avatar-wrap');
+    if (wrap) wrap.className = `kl-call-avatar-wrap is-${cs.status || 'idle'}`;
+    const micBtn = hostEl.querySelector('[data-kl-call-mic]');
+    if (micBtn) micBtn.classList.toggle('is-live', cs.status === 'listening');
+  }
+
+  function startVoiceCallMic() {
+    const SR = typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
+    if (!SR) {
+      notify('Reconhecimento de voz não disponível neste navegador. Use o chat de texto.');
+      return;
+    }
+    if (activeRecognition) { try { activeRecognition.stop(); } catch {} activeRecognition = null; }
+    stopActiveSpeech();
+    const rec = new SR();
+    rec.lang = state.lang || 'pt-BR';
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    activeRecognition = rec;
+    state.callState.status = 'listening';
+    state.callState.caption = 'Ouvindo você…';
+    updateCallOverlayDom();
+    rec.onresult = async (ev) => {
+      const spoken = String(ev.results?.[0]?.[0]?.transcript || '').trim();
+      if (!spoken || !state.callState?.active || !state.activeChar) return;
+      state.callState.status = 'thinking';
+      state.callState.caption = `Você: "${spoken}"`;
+      updateCallOverlayDom();
+      try {
+        const done = await apiStream('send_message', { characterId: state.activeChar.id, text: spoken }, {});
+        if (done?.thread) state.activeThread = done.thread;
+        const lastBot = [...(state.activeThread?.messages || [])].reverse().find((m) => m.role !== 'user');
+        const reply = String(lastBot?.text || '').trim();
+        if (state.callState?.active) {
+          state.callState.status = 'speaking';
+          state.callState.caption = reply.slice(0, 180) || '...';
+          updateCallOverlayDom();
+          speakHybrid(reply, {
+            muted: state.callState.muted,
+            onEnd: () => {
+              if (!state.callState?.active) return;
+              state.callState.status = 'idle';
+              updateCallOverlayDom();
+            },
+          });
+        }
+      } catch (err) {
+        if (state.callState?.active) {
+          state.callState.status = 'idle';
+          state.callState.caption = err.message || 'Falha na chamada.';
+          updateCallOverlayDom();
+        }
+      }
+    };
+    rec.onerror = () => {
+      if (state.callState?.active) {
+        state.callState.status = 'idle';
+        state.callState.caption = 'Toque no microfone e fale novamente.';
+        updateCallOverlayDom();
+      }
+    };
+    rec.onend = () => {
+      if (activeRecognition === rec) activeRecognition = null;
+      if (state.callState?.active && state.callState.status === 'listening') {
+        state.callState.status = 'idle';
+        updateCallOverlayDom();
+      }
+    };
+    try { rec.start(); } catch {}
+  }
+
+  function bindQuickReplyButtons() {
+    if (!hostEl) return;
+    hostEl.querySelectorAll('[data-kl-qr-fill]').forEach((b) => {
+      b.onclick = () => {
+        const txt = b.dataset.klQrFill || '';
+        state.chatDraft = txt;
+        const inp = hostEl.querySelector('#kl-chat-input');
+        if (inp) { inp.value = txt; inp.focus(); }
+      };
+    });
+    const qrRefresh = hostEl.querySelector('[data-kl-qr-refresh]');
+    if (qrRefresh) {
+      qrRefresh.onclick = () => {
+        if (state.activeChar?.id) {
+          notify('Gerando novas sugestões...');
+          loadQuickReplies(state.activeChar.id);
+        }
+      };
+    }
+  }
+
   function render() {
     if (!hostEl) return;
+    const ui = KUI();
     const prevSidebarScroll = hostEl.querySelector('.kl-sidebar')?.scrollTop || 0;
     syncThemeDom();
     const isImmersiveChat = state.route === 'chat' || state.route === 'group';
@@ -2893,6 +3164,7 @@
         </main>
         ${showBottomNav ? renderBottomNav() : ''}
         ${renderModals()}
+        ${state.personaModalOpen && ui ? ui.renderPersonaManagerModal({ personas: state.userSettings?.personas || [], esc }) : ''}
         ${showGate ? renderAgeGate() : ''}
       </div>`;
     const nextSidebar = hostEl.querySelector('.kl-sidebar');
@@ -2966,7 +3238,21 @@
       };
     });
     hostEl.querySelectorAll('[data-kl-open-modal]').forEach((b) => {
-      b.onclick = () => { state.modal = { type: b.dataset.klOpenModal }; render(); };
+      b.onclick = () => {
+        const nextType = b.dataset.klOpenModal;
+        if (state.modal && state.modal.type === nextType) {
+          state.modal = null;
+          state.importPreview = null;
+          state.importError = '';
+        } else {
+          state.modal = { type: nextType };
+          state.chatDrawerOpen = false;
+          state.chatToolsOpen = false;
+          state.chatMemoriesOpen = false;
+          state.personaModalOpen = false;
+        }
+        render();
+      };
     });
     hostEl.querySelectorAll('[data-kl-close-modal]').forEach((b) => {
       b.onclick = () => { state.modal = null; state.importPreview = null; state.importError = ''; render(); };
@@ -3296,9 +3582,53 @@
     // Chat
     const chatForm = hostEl.querySelector('[data-kl-chat-form]');
     const chatInput = hostEl.querySelector('#kl-chat-input');
+    const syncSlashDom = (val) => {
+      const ui = KUI();
+      const hits = ui ? ui.matchSlashSuggestions(val) : [];
+      state.slashSuggestions = hits;
+      const existing = hostEl.querySelector('.kl-slash-menu');
+      if (!hits.length) {
+        if (existing) existing.remove();
+        return;
+      }
+      const html = hits.map((sc) => `
+        <button type="button" class="kl-slash-item" data-kl-pick-slash="${esc(sc.cmd)}">
+          <strong>${esc(sc.cmd)}</strong>
+          <span>${esc(sc.desc)}</span>
+        </button>`).join('');
+      let menu = existing;
+      if (!menu) {
+        menu = document.createElement('div');
+        menu.className = 'kl-slash-menu';
+        menu.setAttribute('role', 'listbox');
+        menu.setAttribute('aria-label', 'Comandos rápidos');
+        const qrBar = hostEl.querySelector('.kl-quick-replies-bar');
+        if (qrBar?.parentNode) qrBar.parentNode.insertBefore(menu, qrBar);
+      }
+      menu.innerHTML = html;
+      menu.querySelectorAll('[data-kl-pick-slash]').forEach((sb) => {
+        sb.onclick = () => {
+          const cmd = sb.dataset.klPickSlash || '';
+          const inp = hostEl.querySelector('#kl-chat-input');
+          if (!inp) return;
+          if (cmd === '/nota') {
+            inp.value = '/nota ';
+            state.chatDraft = '/nota ';
+            inp.focus();
+          } else {
+            inp.value = cmd;
+            state.chatDraft = cmd;
+            menu.remove();
+            state.slashSuggestions = [];
+            chatForm?.requestSubmit();
+          }
+        };
+      });
+    };
     if (chatInput) {
       chatInput.oninput = () => {
         state.chatDraft = chatInput.value;
+        syncSlashDom(chatInput.value);
         if (state.activeChar?.id) {
           if (!state.chatDraftsByChar) state.chatDraftsByChar = {};
           if (chatInput.value.trim()) state.chatDraftsByChar[state.activeChar.id] = chatInput.value;
@@ -3307,9 +3637,28 @@
         }
       };
       chatInput.onkeydown = (e) => {
-        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); chatForm?.requestSubmit(); }
+        const enterSend = state.userSettings?.enterToSend !== false;
+        if (e.key === 'Enter' && !e.shiftKey && enterSend) { e.preventDefault(); chatForm?.requestSubmit(); }
       };
     }
+    hostEl.querySelectorAll('[data-kl-pick-slash]').forEach((sb) => {
+      sb.onclick = () => {
+        const cmd = sb.dataset.klPickSlash || '';
+        const inp = hostEl.querySelector('#kl-chat-input');
+        state.slashSuggestions = [];
+        if (cmd === '/nota' && inp) {
+          inp.value = '/nota ';
+          state.chatDraft = '/nota ';
+          inp.focus();
+          render();
+        } else {
+          state.chatDraft = cmd;
+          if (inp) inp.value = cmd;
+          chatForm?.requestSubmit();
+        }
+      };
+    });
+    bindQuickReplyButtons();
     const openVaultBtn = hostEl.querySelector('[data-kl-open-vault]');
     if (openVaultBtn) {
       openVaultBtn.onclick = () => {
@@ -3318,8 +3667,79 @@
         notify('Abra a aba "Cofre de IA" para ativar o provedor 18+ explícito.');
       };
     }
+    const handleSlashCommand = async (rawText) => {
+      if (!rawText.startsWith('/') || !state.activeChar) return false;
+      const spaceIdx = rawText.indexOf(' ');
+      const cmd = (spaceIdx === -1 ? rawText : rawText.slice(0, spaceIdx)).toLowerCase();
+      const arg = spaceIdx === -1 ? '' : rawText.slice(spaceIdx + 1).trim();
+      state.slashSuggestions = [];
+      state.chatDraft = '';
+      if (state.chatDraftsByChar && state.activeChar?.id) {
+        delete state.chatDraftsByChar[state.activeChar.id];
+        persistKlyraPrefs();
+      }
+      if (cmd === '/resumir') {
+        notify('Atualizando resumo da cena...');
+        try {
+          const res = await apiPost('summarize_scene', { characterId: state.activeChar.id });
+          if (res.thread) state.activeThread = res.thread;
+          state.chatMemoriesOpen = true;
+          state.memTab = 'note';
+          notify('Resumo da cena atualizado!');
+        } catch (err) { notify(err.message); }
+        render();
+        return true;
+      }
+      if (cmd === '/nota') {
+        if (!arg) {
+          state.chatMemoriesOpen = true;
+          state.memTab = 'note';
+          render();
+          return true;
+        }
+        try {
+          const res = await apiPost('update_thread_settings', { characterId: state.activeChar.id, settings: { authorsNote: arg } });
+          if (res.thread) state.activeThread = res.thread;
+          notify('Nota da cena aplicada!');
+        } catch (err) { notify(err.message); }
+        render();
+        return true;
+      }
+      if (cmd === '/continuar') {
+        render();
+        hostEl.querySelector('[data-kl-continue]')?.click();
+        return true;
+      }
+      if (cmd === '/fork') {
+        const lastMsg = [...(state.activeThread?.messages || [])].pop();
+        if (lastMsg) {
+          try {
+            const res = await apiPost('fork_thread', { characterId: state.activeChar.id, messageId: lastMsg.id, title: arg || `Ramo · ${state.activeChar.name}` });
+            if (res?.ok) {
+              notify('Ramificação criada! Veja em Memória > Ramos.');
+              loadForks(state.activeChar.id);
+            }
+          } catch (err) { notify(err.message); }
+        }
+        render();
+        return true;
+      }
+      if (cmd === '/persona') {
+        state.personaModalOpen = true;
+        render();
+        return true;
+      }
+      if (cmd === '/cena') {
+        state.chatDrawerOpen = true;
+        render();
+        return true;
+      }
+      return false;
+    };
     const runChatSend = async (text) => {
       if (!text || state.chatStreaming) return;
+      if (await handleSlashCommand(text)) return;
+      state.slashSuggestions = [];
       state.chatDraft = '';
       if (state.activeChar?.id && state.chatDraftsByChar) {
         delete state.chatDraftsByChar[state.activeChar.id];
@@ -3336,15 +3756,16 @@
         const done = await apiStream('send_message', { characterId: state.activeChar.id, text }, {
           onDelta: (_d, full) => {
             state.chatStreamText = full;
-            const live = hostEl.querySelector('[data-kl-streaming-msg="1"] .kl-msg-text');
-            if (live) live.innerHTML = formatRoleplayHtml(full, state.activeChar.name, 'Você');
-            const badge = hostEl.querySelector('[data-kl-streaming-msg="1"] .kl-stream-badge');
-            if (badge && !badge.dataset.active) { badge.dataset.active = '1'; badge.innerHTML = '<span class="kl-stream-dot"></span> Respondendo'; }
-            scrollChatBottom();
+            scheduleStreamPaint(full);
           },
         });
         if (done.thread) state.activeThread = done.thread;
         state.lastChatPayload = null;
+        if (state.activeChar?.id) loadQuickReplies(state.activeChar.id);
+        const lastBot = [...(state.activeThread?.messages || [])].reverse().find((m) => m.role !== 'user');
+        if (lastBot?.text && (state.activeThread?.autoVoice || state.userSettings?.autoVoicePlay)) {
+          speakHybrid(lastBot.text);
+        }
       } catch (err) {
         state.lastChatError = err.message || 'Falha ao obter resposta da IA.';
         notify(state.lastChatError);
@@ -3362,6 +3783,313 @@
         await runChatSend(text);
       };
     }
+
+    // Windowing: load older messages
+    const loadOlderBtn = hostEl.querySelector('[data-kl-load-older]');
+    if (loadOlderBtn) {
+      loadOlderBtn.onclick = () => {
+        const box = hostEl.querySelector('.kl-chat-messages');
+        const prevH = box?.scrollHeight || 0;
+        state.visibleMsgLimit = (state.visibleMsgLimit || 40) + 40;
+        render();
+        const nextBox = hostEl.querySelector('.kl-chat-messages');
+        if (nextBox) nextBox.scrollTop = Math.max(0, nextBox.scrollHeight - prevH);
+      };
+    }
+
+    // Swipe variations & horizontal touch swipe on last bot bubble
+    hostEl.querySelectorAll('[data-kl-swipe-prev]').forEach((b) => {
+      b.onclick = async () => {
+        if (!state.activeChar || state.chatStreaming) return;
+        const msgId = b.dataset.klSwipePrev;
+        const msg = (state.activeThread?.messages || []).find((m) => m.id === msgId);
+        if (!msg) return;
+        const nextIdx = Math.max(0, Number(msg.activeVariantIdx || 0) - 1);
+        try {
+          const res = await apiPost('select_variant', { characterId: state.activeChar.id, messageId: msgId, variantIdx: nextIdx });
+          if (res.thread) state.activeThread = res.thread;
+          KUI()?.clearRenderCache?.();
+          render();
+          loadQuickReplies(state.activeChar.id);
+        } catch (err) { notify(err.message); }
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-swipe-next]').forEach((b) => {
+      b.onclick = async () => {
+        if (!state.activeChar || state.chatStreaming) return;
+        const msgId = b.dataset.klSwipeNext;
+        const msg = (state.activeThread?.messages || []).find((m) => m.id === msgId);
+        if (!msg) return;
+        const vars = Array.isArray(msg.variants) && msg.variants.length ? msg.variants : [msg.text];
+        const curIdx = Number(msg.activeVariantIdx || 0);
+        if (curIdx + 1 < vars.length) {
+          try {
+            const res = await apiPost('select_variant', { characterId: state.activeChar.id, messageId: msgId, variantIdx: curIdx + 1 });
+            if (res.thread) state.activeThread = res.thread;
+            KUI()?.clearRenderCache?.();
+            render();
+            loadQuickReplies(state.activeChar.id);
+          } catch (err) { notify(err.message); }
+        } else {
+          state.chatStreaming = true;
+          state.chatStreamText = '';
+          render();
+          try {
+            const res = await apiPost('swipe_variant', { characterId: state.activeChar.id, messageId: msgId });
+            if (res.thread) state.activeThread = res.thread;
+            KUI()?.clearRenderCache?.();
+            loadQuickReplies(state.activeChar.id);
+          } catch (err) { notify(err.message); }
+          finally {
+            state.chatStreaming = false;
+            render();
+            scrollChatBottom();
+          }
+        }
+      };
+    });
+    const lastBotBubble = hostEl.querySelector('.kl-pb-msg.is-last-bot');
+    if (lastBotBubble) {
+      let sx = 0; let sy = 0;
+      lastBotBubble.ontouchstart = (e) => { sx = e.touches?.[0]?.clientX || 0; sy = e.touches?.[0]?.clientY || 0; };
+      lastBotBubble.ontouchend = (e) => {
+        const ex = e.changedTouches?.[0]?.clientX || 0;
+        const ey = e.changedTouches?.[0]?.clientY || 0;
+        const dx = ex - sx;
+        const dy = Math.abs(ey - sy);
+        if (Math.abs(dx) > 64 && dy < 48) {
+          if (dx < 0) hostEl.querySelector('[data-kl-swipe-next]')?.click();
+          else hostEl.querySelector('[data-kl-swipe-prev]:not([disabled])')?.click();
+        }
+      };
+    }
+
+    // Per-message actions: Pin, Edit, Fork, Rewind, Moment Card
+    hostEl.querySelectorAll('[data-kl-pin-msg]').forEach((b) => {
+      b.onclick = async () => {
+        if (!state.activeChar) return;
+        try {
+          const res = await apiPost('toggle_pin_message', { characterId: state.activeChar.id, messageId: b.dataset.klPinMsg });
+          if (res.thread) state.activeThread = res.thread;
+          notify(res.pinned ? 'Mensagem fixada na memória!' : 'Mensagem desafixada.');
+          render();
+        } catch (err) { notify(err.message); }
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-edit-msg]').forEach((b) => {
+      b.onclick = () => {
+        const msg = (state.activeThread?.messages || []).find((m) => m.id === b.dataset.klEditMsg);
+        if (msg) { state.editMsgObj = { ...msg }; render(); }
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-close-edit-msg]').forEach((b) => {
+      b.onclick = () => { state.editMsgObj = null; render(); };
+    });
+    const saveEditBtn = hostEl.querySelector('[data-kl-save-edit-msg]');
+    if (saveEditBtn) {
+      saveEditBtn.onclick = async () => {
+        const text = String(hostEl.querySelector('#kl-edit-msg-text')?.value || '').trim();
+        if (!text || !state.activeChar) return;
+        try {
+          const res = await apiPost('edit_message', { characterId: state.activeChar.id, messageId: saveEditBtn.dataset.klSaveEditMsg, text });
+          if (res.thread) state.activeThread = res.thread;
+          state.editMsgObj = null;
+          KUI()?.clearRenderCache?.();
+          notify('Mensagem editada!');
+          render();
+        } catch (err) { notify(err.message); }
+      };
+    }
+    hostEl.querySelectorAll('[data-kl-rewind-msg]').forEach((b) => {
+      b.onclick = async () => {
+        if (!state.activeChar) return;
+        try {
+          const res = await apiPost('rewind_thread', { characterId: state.activeChar.id, messageId: b.dataset.klRewindMsg, inclusive: true });
+          if (res.thread) state.activeThread = res.thread;
+          KUI()?.clearRenderCache?.();
+          notify('Conversa retornada até este ponto.');
+          render();
+        } catch (err) { notify(err.message); }
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-fork-msg]').forEach((b) => {
+      b.onclick = async () => {
+        if (!state.activeChar) return;
+        try {
+          const res = await apiPost('fork_thread', { characterId: state.activeChar.id, messageId: b.dataset.klForkMsg, title: `Ramo · ${state.activeChar.name}` });
+          if (res?.ok) {
+            notify('História ramificada! Abra Memória > Ramos.');
+            loadForks(state.activeChar.id);
+          }
+        } catch (err) { notify(err.message); }
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-moment-msg]').forEach((b) => {
+      b.onclick = () => {
+        const msg = (state.activeThread?.messages || []).find((m) => m.id === b.dataset.klMomentMsg);
+        if (msg) { state.momentMsgObj = msg; render(); }
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-close-moment]').forEach((b) => {
+      b.onclick = () => { state.momentMsgObj = null; render(); };
+    });
+    const dlMoment = hostEl.querySelector('[data-kl-download-moment]');
+    if (dlMoment) {
+      dlMoment.onclick = () => {
+        const ok = KUI()?.downloadMomentCardPng?.(state.activeChar, state.momentMsgObj);
+        if (ok) notify('Card de Momento salvo em PNG!');
+      };
+    }
+
+    // Voice Call Overlay
+    hostEl.querySelectorAll('[data-kl-call-start]').forEach((b) => {
+      b.onclick = () => {
+        if (!state.activeChar) return;
+        stopActiveSpeech();
+        if (callTimer) clearInterval(callTimer);
+        state.callState = { active: true, status: 'idle', muted: false, caption: 'Toque no microfone e fale naturalmente.', elapsedSec: 0 };
+        callTimer = setInterval(() => {
+          if (!state.callState?.active) { clearInterval(callTimer); callTimer = null; return; }
+          state.callState.elapsedSec = (state.callState.elapsedSec || 0) + 1;
+          updateCallOverlayDom();
+        }, 1000);
+        render();
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-call-end]').forEach((b) => {
+      b.onclick = () => { endVoiceCall(); render(); };
+    });
+    hostEl.querySelectorAll('[data-kl-call-mute]').forEach((b) => {
+      b.onclick = () => {
+        state.callState.muted = !state.callState.muted;
+        if (state.callState.muted) stopActiveSpeech();
+        render();
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-call-mic]').forEach((b) => {
+      b.onclick = () => startVoiceCallMic();
+    });
+
+    // Multi-Persona Manager (works from Profile & Chat)
+    hostEl.querySelectorAll('[data-kl-open-personas]').forEach((b) => {
+      b.onclick = () => {
+        state.personaModalOpen = !state.personaModalOpen;
+        state.chatDrawerOpen = false;
+        if (state.personaModalOpen) {
+          state.chatMemoriesOpen = false;
+          state.chatToolsOpen = false;
+          state.modal = null;
+        }
+        render();
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-close-personas]').forEach((b) => {
+      b.onclick = () => { state.personaModalOpen = false; render(); };
+    });
+    const personaForm = hostEl.querySelector('[data-kl-persona-form]');
+    if (personaForm) {
+      personaForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const name = String(hostEl.querySelector('#kl-per-name')?.value || '').trim();
+        if (!name) return;
+        try {
+          const res = await apiPost('save_persona', {
+            persona: {
+              name,
+              gender: hostEl.querySelector('#kl-per-gender')?.value || '',
+              traits: hostEl.querySelector('#kl-per-traits')?.value || '',
+              isDefault: Boolean(hostEl.querySelector('#kl-per-default')?.checked),
+            },
+          });
+          if (res.userSettings) state.userSettings = res.userSettings;
+          else state.userSettings = { ...(state.userSettings || {}), personas: res.personas || [] };
+          persistKlyraPrefs(true);
+          notify(`Persona "${name}" salva!`);
+          render();
+        } catch (err) { notify(err.message); }
+      };
+    }
+    hostEl.querySelectorAll('[data-kl-apply-persona]').forEach((b) => {
+      b.onclick = async () => {
+        const pId = b.dataset.klApplyPersona;
+        const p = (state.userSettings?.personas || []).find((x) => x.id === pId);
+        if (!p) return;
+        state.personaModalOpen = false;
+        if (state.route === 'chat' && state.activeChar) {
+          try {
+            const res = await apiPost('update_thread_settings', {
+              characterId: state.activeChar.id,
+              settings: { activePersonaId: p.id, userPersona: { name: p.name, gender: p.gender, bio: p.traits } },
+            });
+            if (res.thread) state.activeThread = res.thread;
+            notify(`Usando persona "${p.name}" neste chat.`);
+          } catch (err) { notify(err.message); }
+        } else {
+          notify(`Persona "${p.name}" pronta para usar no chat.`);
+        }
+        render();
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-del-persona]').forEach((b) => {
+      b.onclick = async () => {
+        try {
+          const res = await apiPost('delete_persona', { personaId: b.dataset.klDelPersona });
+          if (res.userSettings) state.userSettings = res.userSettings;
+          else state.userSettings = { ...(state.userSettings || {}), personas: res.personas || [] };
+          persistKlyraPrefs(true);
+          notify('Persona removida.');
+          render();
+        } catch (err) { notify(err.message); }
+      };
+    });
+
+    // NERO Emotional Learning controls
+    hostEl.querySelectorAll('[data-kl-nero-toggle]').forEach((b) => {
+      b.onclick = async () => {
+        const cur = state.userSettings || {};
+        const isOn = typeof cur.neroEmotionLearning === 'boolean' ? cur.neroEmotionLearning : (cur.nexusEmotionLearning !== false);
+        const nextVal = !isOn;
+        state.userSettings = { ...cur, neroEmotionLearning: nextVal, nexusEmotionLearning: nextVal };
+        render();
+        try {
+          const res = await apiPost('update_settings', { neroEmotionLearning: nextVal, nexusEmotionLearning: nextVal });
+          if (res.settings) state.userSettings = res.settings;
+          persistKlyraPrefs(true);
+          notify(nextVal ? 'IA NERO autorizada a aprender padrões emocionais.' : 'Aprendizado da IA NERO pausado.');
+          loadNeroStats();
+        } catch (err) { notify(err.message); }
+      };
+    });
+    const neroSyncBtn = hostEl.querySelector('[data-kl-nero-sync]');
+    if (neroSyncBtn) {
+      neroSyncBtn.onclick = async () => {
+        try {
+          notify('Sincronizando conversas com a NERO...');
+          const res = await apiPost('nero_sync_all_chats');
+          if (res?.ok) {
+            state.neroStats = {
+              totalSignals: Number(res.totalSignals || 0),
+              adultTierSignals: Number(res.adultSignals || 0),
+              emotionCounts: res.emotionCounts || {},
+            };
+            notify(`NERO analisou ${res.threadsScanned || 0} conversa(s) (${res.totalPairs || 0} trocas).`);
+            render();
+          }
+        } catch (err) { notify(err.message); }
+      };
+    }
+    const neroClearBtn = hostEl.querySelector('[data-kl-nero-clear]');
+    if (neroClearBtn) {
+      neroClearBtn.onclick = async () => {
+        try {
+          await apiPost('nero_clear_learning');
+          state.neroStats = { totalSignals: 0, adultTierSignals: 0, emotionCounts: {} };
+          notify('Sinais aprendidos pela NERO foram limpos.');
+          render();
+        } catch (err) { notify(err.message); }
+      };
+    }
+
     hostEl.querySelectorAll('[data-kl-dismiss-npc]').forEach((b) => {
       b.onclick = async () => {
         if (!state.activeChar) return;
@@ -3396,13 +4124,8 @@
     hostEl.querySelectorAll('[data-kl-speak-msg]').forEach((b) => {
       b.onclick = () => {
         const msg = (state.activeThread?.messages || []).find((m) => m.id === b.dataset.klSpeakMsg);
-        if (!msg?.text || typeof speechSynthesis === 'undefined') return;
-        try {
-          speechSynthesis.cancel();
-          const u = new SpeechSynthesisUtterance(String(msg.text).replace(/\*[^*]+\*/g, '').replace(/"/g, '').trim());
-          u.lang = state.lang || 'pt-BR';
-          speechSynthesis.speak(u);
-        } catch {}
+        if (!msg?.text) return;
+        speakHybrid(msg.text);
       };
     });
     const retryChatBtn = hostEl.querySelector('[data-kl-retry-chat]');
@@ -3435,15 +4158,12 @@
           const done = await apiStream('regenerate_message', { characterId: state.activeChar.id, messageId }, {
             onDelta: (_d, full) => {
               state.chatStreamText = full;
-              const live = hostEl.querySelector('[data-kl-streaming-msg="1"] .kl-msg-text');
-              if (live) live.innerHTML = formatRoleplayHtml(full, state.activeChar.name, 'Você');
-              const badge = hostEl.querySelector('[data-kl-streaming-msg="1"] .kl-stream-badge');
-              if (badge && !badge.dataset.active) { badge.dataset.active = '1'; badge.innerHTML = '<span class="kl-stream-dot"></span> Respondendo'; }
-              scrollChatBottom();
+              scheduleStreamPaint(full);
             },
           });
           if (done.thread) state.activeThread = done.thread;
           state.lastChatPayload = null;
+          if (state.activeChar?.id) loadQuickReplies(state.activeChar.id);
         } catch (err) {
           state.lastChatError = err.message || 'Falha ao regerar resposta.';
           notify(state.lastChatError);
@@ -3469,15 +4189,12 @@
           const done = await apiStream('continue_message', { characterId: state.activeChar.id, appendInline: false }, {
             onDelta: (_d, full) => {
               state.chatStreamText = full;
-              const live = hostEl.querySelector('[data-kl-streaming-msg="1"] .kl-msg-text');
-              if (live) live.innerHTML = formatRoleplayHtml(full, state.activeChar.name, 'Você');
-              const badge = hostEl.querySelector('[data-kl-streaming-msg="1"] .kl-stream-badge');
-              if (badge && !badge.dataset.active) { badge.dataset.active = '1'; badge.innerHTML = '<span class="kl-stream-dot"></span> Respondendo'; }
-              scrollChatBottom();
+              scheduleStreamPaint(full);
             },
           });
           if (done.thread) state.activeThread = done.thread;
           state.lastChatPayload = null;
+          if (state.activeChar?.id) loadQuickReplies(state.activeChar.id);
         } catch (err) {
           state.lastChatError = err.message || 'Falha ao continuar cena.';
           notify(state.lastChatError);
@@ -3509,7 +4226,99 @@
     hostEl.querySelectorAll('[data-kl-toggle-chat-intro]').forEach((b) => { b.onclick = () => { state.chatIntroOpen = !state.chatIntroOpen; persistKlyraPrefs(); render(); }; });
     hostEl.querySelectorAll('[data-kl-chat-drawer]').forEach((b) => { b.onclick = () => { state.chatDrawerOpen = !state.chatDrawerOpen; state.chatToolsOpen = false; render(); }; });
     hostEl.querySelectorAll('[data-kl-chat-tools]').forEach((b) => { b.onclick = () => { state.chatToolsOpen = !state.chatToolsOpen; render(); }; });
-    hostEl.querySelectorAll('[data-kl-toggle-memories]').forEach((b) => { b.onclick = () => { state.chatMemoriesOpen = !state.chatMemoriesOpen; state.chatToolsOpen = false; render(); }; });
+    hostEl.querySelectorAll('[data-kl-toggle-memories]').forEach((b) => {
+      b.onclick = () => {
+        state.chatMemoriesOpen = !state.chatMemoriesOpen;
+        state.chatToolsOpen = false;
+        if (state.chatMemoriesOpen && state.activeChar?.id && state.memTab === 'forks') {
+          loadForks(state.activeChar.id);
+        }
+        render();
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-mem-tab]').forEach((b) => {
+      b.onclick = () => {
+        state.memTab = b.dataset.klMemTab || 'facts';
+        if (state.memTab === 'forks' && state.activeChar?.id) loadForks(state.activeChar.id);
+        render();
+      };
+    });
+    const saveNoteBtn = hostEl.querySelector('[data-kl-save-note]');
+    if (saveNoteBtn) {
+      saveNoteBtn.onclick = async () => {
+        const authorsNote = String(hostEl.querySelector('#kl-authors-note')?.value || '').trim().slice(0, 500);
+        try {
+          const res = await apiPost('update_thread_settings', { characterId: state.activeChar.id, settings: { authorsNote } });
+          if (res.thread) state.activeThread = res.thread;
+          notify('Nota da cena aplicada!');
+          render();
+        } catch (err) { notify(err.message); }
+      };
+    }
+    const genSummaryBtn = hostEl.querySelector('[data-kl-gen-summary]');
+    if (genSummaryBtn) {
+      genSummaryBtn.onclick = async () => {
+        try {
+          genSummaryBtn.disabled = true;
+          genSummaryBtn.textContent = 'Resumindo...';
+          const res = await apiPost('summarize_scene', { characterId: state.activeChar.id });
+          if (res.thread) state.activeThread = res.thread;
+          notify('Resumo atualizado!');
+          render();
+        } catch (err) { notify(err.message); genSummaryBtn.disabled = false; genSummaryBtn.textContent = 'Atualizar resumo'; }
+      };
+    }
+    const runThreadSearch = async () => {
+      const q = String(hostEl.querySelector('#kl-thread-search-input')?.value || '').trim();
+      state.threadSearchQuery = q;
+      if (!q || !state.activeChar) { state.threadSearchHits = []; render(); return; }
+      try {
+        const res = await apiPost('search_thread', { characterId: state.activeChar.id, query: q });
+        state.threadSearchHits = res.hits || [];
+        render();
+      } catch (err) { notify(err.message); }
+    };
+    const tsBtn = hostEl.querySelector('[data-kl-run-thread-search]');
+    if (tsBtn) tsBtn.onclick = runThreadSearch;
+    const tsInput = hostEl.querySelector('#kl-thread-search-input');
+    if (tsInput) tsInput.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); runThreadSearch(); } };
+    hostEl.querySelectorAll('[data-kl-jump-msg]').forEach((b) => {
+      b.onclick = () => {
+        const id = b.dataset.klJumpMsg;
+        const msgs = state.activeThread?.messages || [];
+        const idx = msgs.findIndex((m) => m.id === id);
+        if (idx >= 0) {
+          const needed = msgs.length - idx + 6;
+          if (needed > (state.visibleMsgLimit || 40)) state.visibleMsgLimit = needed;
+        }
+        state.chatMemoriesOpen = false;
+        render();
+        requestAnimationFrame(() => {
+          const target = hostEl?.querySelector(`[data-kl-msg-id="${id}"]`);
+          if (target) {
+            target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            target.classList.add('kl-msg-highlight');
+            setTimeout(() => target.classList.remove('kl-msg-highlight'), 1800);
+          }
+        });
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-switch-fork]').forEach((b) => {
+      b.onclick = async () => {
+        if (!state.activeChar) return;
+        try {
+          const res = await apiPost('switch_fork', { characterId: state.activeChar.id, forkId: b.dataset.klSwitchFork });
+          if (res.thread) state.activeThread = res.thread;
+          state.chatMemoriesOpen = false;
+          state.visibleMsgLimit = 40;
+          KUI()?.clearRenderCache?.();
+          notify('Linha do tempo trocada!');
+          render();
+          scrollChatBottom();
+          loadForks(state.activeChar.id);
+        } catch (err) { notify(err.message); }
+      };
+    });
     const saveMem = hostEl.querySelector('[data-kl-save-memories]');
     if (saveMem) saveMem.onclick = async () => {
       const lines = (hostEl.querySelector('#kl-memories-text')?.value || '').split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 12);
@@ -3527,6 +4336,8 @@
         const res = await apiPost('clear_thread', { characterId: state.activeChar.id, carryoverMode: 'fresh' });
         state.activeThread = res.thread;
         state.chatDrawerOpen = false;
+        state.visibleMsgLimit = 40;
+        KUI()?.clearRenderCache?.();
         notify('Nova conversa iniciada.');
         render();
       } catch (err) { notify(err.message); }
@@ -3559,27 +4370,99 @@
         render();
       }
     };
+    const creativityInput = hostEl.querySelector('#kl-set-creativity');
+    if (creativityInput) {
+      creativityInput.oninput = () => {
+        const lbl = creativityInput.closest('label')?.querySelector('span');
+        if (lbl) lbl.textContent = `Criatividade (${Math.round(Number(creativityInput.value || 0.82) * 100)}%)`;
+      };
+    }
+    hostEl.querySelectorAll('[data-kl-open-voice-creator]').forEach((b) => {
+      b.onclick = () => {
+        if (typeof root.NexusOpenVoiceCreator === 'function') {
+          root.NexusOpenVoiceCreator({
+            onSelectVoice: async (voice) => {
+              if (!voice || !state.activeChar?.id) return;
+              try {
+                const patch = {
+                  voiceProfileId: voice.id,
+                  voiceBaseVoice: voice.baseVoice || 'Kore',
+                  voiceStylePrompt: voice.stylePrompt || '',
+                  voiceCueLabel: `Voz personalizada: ${voice.label}`,
+                };
+                const r = await apiPost('update_thread_settings', { characterId: state.activeChar.id, settings: patch });
+                state.activeThread = r.thread || { ...(state.activeThread || {}), ...patch };
+                notify(`Voz "${voice.label}" aplicada ao personagem!`);
+                render();
+              } catch (err) { notify(err.message); }
+            },
+          });
+        } else {
+          notify('Abra Criar Voz pelo menu principal.');
+        }
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-auto-voice-photo]').forEach((b) => {
+      b.onclick = async () => {
+        if (!state.activeChar?.id) return;
+        b.disabled = true;
+        b.textContent = 'Analisando foto…';
+        try {
+          const det = await apiPost('detect_character_voice', {
+            name: state.activeChar.name || '',
+            description: `${state.activeChar.tagline || ''} ${state.activeChar.description || ''}`,
+            imageUrl: state.activeChar.avatarUrl || '',
+          });
+          if (det?.voiceProfileId) {
+            const patch = {
+              voiceProfileId: det.voiceProfileId,
+              voiceCueLabel: `${det.voiceLabel} · ${det.visualCue || 'Auto-detectada'}`,
+            };
+            const r = await apiPost('update_thread_settings', { characterId: state.activeChar.id, settings: patch });
+            state.activeThread = r.thread || { ...(state.activeThread || {}), ...patch };
+            notify(`Voz sugerida: ${det.voiceLabel}`);
+            render();
+          }
+        } catch (err) {
+          notify(err.message || 'Falha ao analisar foto.');
+        } finally {
+          b.disabled = false;
+          b.textContent = 'Detectar pela foto';
+        }
+      };
+    });
     const saveChatSet = hostEl.querySelector('[data-kl-save-chat-settings]');
     if (saveChatSet) saveChatSet.onclick = async () => {
       try {
-        const userName = hostEl.querySelector('#kl-set-user-name')?.value || '';
-        const gender = hostEl.querySelector('#kl-set-user-gender')?.value || '';
-        const writingMode = hostEl.querySelector('#kl-set-writing')?.value || 'chat';
+        const activePersonaId = hostEl.querySelector('#kl-set-active-persona')?.value || '';
+        const chosenPersona = (state.userSettings?.personas || []).find((p) => p.id === activePersonaId);
+        const writingPreset = hostEl.querySelector('#kl-set-preset')?.value || 'balanced';
+        const creativity = Number(hostEl.querySelector('#kl-set-creativity')?.value || 0.82);
+        const scenarioId = hostEl.querySelector('#kl-set-scenario')?.value || 'default';
         const autoVoice = Boolean(hostEl.querySelector('#kl-set-autovoice')?.checked);
+        const voiceProfileId = hostEl.querySelector('#kl-set-char-voice')?.value || state.activeThread?.voiceProfileId || 'velvet_formal';
         const chatBackgroundUrl = hostEl.querySelector('#kl-bg-url')?.value?.trim() || '';
+        const fullscreen = Boolean(hostEl.querySelector('#kl-cust-full')?.checked);
         const chatCustomization = {
-          animateBg: Boolean(hostEl.querySelector('#kl-cust-anim')?.checked),
-          fullscreen: Boolean(hostEl.querySelector('#kl-cust-full')?.checked),
-          sceneOpacity: Number(hostEl.querySelector('#kl-cust-scene-op')?.value || 72),
-          bubbleOpacity: Number(hostEl.querySelector('#kl-cust-bubble-op')?.value || 94),
-          chatStyle: hostEl.querySelector('#kl-cust-style')?.value || 'adaptive',
+          ...(state.userSettings?.chatCustomization || {}),
+          fullscreen,
         };
-        const r1 = await apiPost('update_thread_settings', { characterId: state.activeChar.id, settings: { writingMode, autoVoice, userPersona: { name: userName }, chatBackgroundUrl } });
-        const r2 = await apiPost('update_user_settings', { settings: { gender, chatCustomization } });
+        const threadPatch = {
+          writingPreset,
+          creativity,
+          scenarioId,
+          autoVoice,
+          voiceProfileId,
+          chatBackgroundUrl,
+          activePersonaId,
+          ...(chosenPersona ? { userPersona: { name: chosenPersona.name, gender: chosenPersona.gender, bio: chosenPersona.traits } } : {}),
+        };
+        const r1 = await apiPost('update_thread_settings', { characterId: state.activeChar.id, settings: threadPatch });
+        const r2 = await apiPost('update_user_settings', { settings: { chatCustomization } });
         state.activeThread = r1.thread || state.activeThread;
         state.userSettings = r2.userSettings || state.userSettings;
         state.chatDrawerOpen = false;
-        notify('Configurações aplicadas.');
+        notify('Ajustes da cena aplicados!');
         render();
       } catch (err) { notify(err.message); }
     };
@@ -3593,6 +4476,26 @@
 
     // Group Chat
     hostEl.querySelectorAll('[data-kl-open-group]').forEach((b) => { b.onclick = () => navigate('group', { id: b.dataset.klOpenGroup }); });
+    hostEl.querySelectorAll('[data-kl-group-pick]').forEach((b) => {
+      b.onclick = () => {
+        state.groupNextCharId = b.dataset.klGroupPick || '';
+        render();
+      };
+    });
+    const grpNextBtn = hostEl.querySelector('[data-kl-group-next]');
+    if (grpNextBtn) grpNextBtn.onclick = async () => {
+      if (!state.activeGroup || state.groupSending) return;
+      state.groupSending = true; render();
+      try {
+        const res = await apiPost('send_group_message', {
+          groupId: state.activeGroup.id,
+          nextOnly: true,
+          nextCharacterId: state.groupNextCharId || '',
+        });
+        state.activeGroup = res.group;
+      } catch (err) { notify(err.message); }
+      finally { state.groupSending = false; render(); }
+    };
     const createGrp = hostEl.querySelector('[data-kl-create-group]');
     if (createGrp) createGrp.onclick = async () => {
       const ids = Array.from(hostEl.querySelectorAll('input[name="kl-grp-char"]:checked')).map((el) => el.value);
@@ -3614,7 +4517,11 @@
       if (!text || state.groupSending) return;
       state.groupSending = true; render();
       try {
-        const res = await apiPost('send_group_message', { groupId: state.activeGroup.id, text });
+        const res = await apiPost('send_group_message', {
+          groupId: state.activeGroup.id,
+          text,
+          nextCharacterId: state.groupNextCharId || '',
+        });
         state.activeGroup = res.group;
         state.groupDraft = '';
       } catch (err) { notify(err.message); }
@@ -4147,8 +5054,10 @@
       b.onclick = async () => {
         const key = b.dataset.klSettingToggle;
         const cur = state.userSettings || {};
-        const nextVal = !(key === 'enterToSend' || key === 'nexusEmotionLearning' ? cur[key] !== false : Boolean(cur[key]));
-        const patch = { [key]: nextVal };
+        const nextVal = !(key === 'enterToSend' || key === 'nexusEmotionLearning' || key === 'neroEmotionLearning' ? cur[key] !== false : Boolean(cur[key]));
+        const patch = (key === 'nexusEmotionLearning' || key === 'neroEmotionLearning')
+          ? { neroEmotionLearning: nextVal, nexusEmotionLearning: nextVal }
+          : { [key]: nextVal };
         state.userSettings = { ...cur, ...patch };
         render();
         try {
@@ -4380,6 +5289,21 @@
     if (!flushListenersBound && typeof window !== 'undefined') {
       flushListenersBound = true;
       window.addEventListener('pagehide', () => persistKlyraPrefs(true));
+      window.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape' || !hostEl || !hostEl.offsetParent) return;
+        let closed = false;
+        if (state.modal) { state.modal = null; state.importPreview = null; state.importError = ''; closed = true; }
+        if (state.personaModalOpen) { state.personaModalOpen = false; closed = true; }
+        if (state.voiceCreatorOpen) { state.voiceCreatorOpen = false; closed = true; }
+        if (state.editModal) { state.editModal = null; closed = true; }
+        if (state.chatMemoriesOpen) { state.chatMemoriesOpen = false; closed = true; }
+        if (state.chatDrawerOpen) { state.chatDrawerOpen = false; closed = true; }
+        if (state.chatToolsOpen) { state.chatToolsOpen = false; closed = true; }
+        if (closed) {
+          e.preventDefault();
+          render();
+        }
+      });
       if (typeof document !== 'undefined') {
         document.addEventListener('visibilitychange', () => {
           if (document.visibilityState === 'hidden') persistKlyraPrefs(true);

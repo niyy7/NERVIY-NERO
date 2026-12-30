@@ -2835,41 +2835,21 @@
 
   function computeRegionalPing(measuredRtt) {
     const realMs = Math.max(1, Math.round(Number(measuredRtt) || 1));
-    const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone || '').toLowerCase();
-    const lang = (navigator.language || '').toLowerCase();
-    const isBrazil = tz.includes('sao_paulo') || tz.includes('rio') || tz.includes('recife') || tz.includes('fortaleza') || tz.includes('cuiaba') || tz.includes('manaus') || tz.includes('belem') || tz.includes('bahia') || tz.includes('brazil') || lang === 'pt-br' || lang.startsWith('pt');
-    const isUS = tz.includes('america') || tz.includes('new_york') || tz.includes('chicago') || tz.includes('los_angeles') || tz.includes('denver') || lang.startsWith('en-us');
-    const isEurope = tz.includes('europe') || tz.includes('london') || tz.includes('paris') || tz.includes('berlin');
-
-    if (isBrazil) {
+    const srvRegion = String(state.serverRegion || '').trim().toLowerCase();
+    const srvNode = String(state.serverEdgeNode || '').trim();
+    if (srvNode) {
       return {
         ms: realMs,
-        nodeName: 'BR-GRU · São Paulo (NEXUS)',
-        nodeSub: `RTT real (/api/ping) · ${realMs} ms`,
-        regionLabel: 'São Paulo · Brasil',
-      };
-    }
-    if (isUS) {
-      return {
-        ms: realMs,
-        nodeName: 'Servidor NEXUS · US',
-        nodeSub: `RTT real (/api/ping) · ${realMs} ms`,
-        regionLabel: 'América do Norte',
-      };
-    }
-    if (isEurope) {
-      return {
-        ms: realMs,
-        nodeName: 'Servidor NEXUS · EU',
-        nodeSub: `RTT real (/api/ping) · ${realMs} ms`,
-        regionLabel: 'Europa',
+        nodeName: srvNode,
+        nodeSub: `RTT real servidor (${srvRegion || 'auto'}) · ${realMs} ms`,
+        regionLabel: srvRegion === 'gru1' ? 'São Paulo · Brasil' : (srvRegion === 'us-east1' ? 'EUA (us-east1 · preview)' : srvNode),
       };
     }
     return {
       ms: realMs,
-      nodeName: 'Servidor NEXUS · Global',
+      nodeName: 'Servidor NERVIY',
       nodeSub: `RTT real (/api/ping) · ${realMs} ms`,
-      regionLabel: 'Global',
+      regionLabel: srvRegion || 'Medição direta',
     };
   }
 
@@ -2906,13 +2886,13 @@
     const srvEl = $('hudServerUsChip');
     const sepEl = document.querySelector('#hudLatencyBadge .lat-sep');
     const mode = state.latencyRegionMode || 'both';
-    const edgeLabel = state.edgeColo ? `Edge ${state.edgeColo}` : 'SP Edge';
+    const edgeLabel = state.edgeColo ? `Edge ${state.edgeColo}` : 'Edge';
     const edgeValid = Number.isFinite(state.edgePingMs) && state.edgePingMs > 0;
 
     if (!valid) {
       if (edgeEl) {
         edgeEl.hidden = mode === 'us';
-        edgeEl.textContent = edgeValid ? `${edgeLabel}: ${state.edgePingMs}ms` : 'SP Edge: --';
+        edgeEl.textContent = edgeValid ? `${edgeLabel}: ${state.edgePingMs}ms` : 'Região: --';
         edgeEl.classList.toggle('is-primary', mode !== 'us');
       }
       if (srvEl) {
@@ -2945,13 +2925,15 @@
 
     if (edgeEl) {
       edgeEl.hidden = mode === 'us';
-      edgeEl.textContent = edgeValid ? `${edgeLabel}: ${state.edgePingMs}ms` : 'SP Edge: --';
+      edgeEl.textContent = edgeValid ? `${edgeLabel}: ${state.edgePingMs}ms` : 'Região: --';
       edgeEl.classList.toggle('is-primary', mode !== 'us');
       edgeEl.classList.toggle('is-fast', edgeValid && state.edgePingMs <= 35);
     }
     if (srvEl) {
+      const regShort = state.serverRegion === 'gru1' ? 'GRU' : (state.serverRegion === 'us-east1' ? 'US' : (state.serverRegion || 'SRV').toUpperCase().slice(0, 4));
       srvEl.hidden = mode === 'sp' && edgeValid;
-      srvEl.textContent = `Server: ${val}ms`;
+      srvEl.textContent = `${regShort}: ${val}ms`;
+      srvEl.title = `RTT real até o servidor (${state.serverEdgeNode || regShort}). Em produção na Vercel usa região gru1 (São Paulo).`;
       srvEl.classList.toggle('is-primary', mode === 'us' || (!edgeValid && mode !== 'sp'));
       srvEl.classList.toggle('is-fast', val <= 45);
     }
@@ -3007,7 +2989,11 @@
         shouldProbeEdge ? measureEdgeBrLatency().catch(() => null) : Promise.resolve(null),
       ]);
       if (srvRes && srvRes.ok) {
-        await srvRes.json().catch(() => ({}));
+        const pingData = await srvRes.json().catch(() => ({}));
+        if (pingData && typeof pingData === 'object') {
+          if (pingData.serverRegion) state.serverRegion = String(pingData.serverRegion);
+          if (pingData.edgeNode) state.serverEdgeNode = String(pingData.edgeNode);
+        }
         const rtt = Math.max(1, Math.round(performance.now() - t0));
         updateLatencyBadge(rtt, edgeRes);
         updateConnectionBanner(true, '');
@@ -6184,12 +6170,24 @@
     return raw.replace(/[^a-z0-9_-]/g, '').slice(0, 24) || 'auto';
   }
 
+  function formatDisplayModelLabel(rawName) {
+    const val = String(rawName || '').trim();
+    if (!val) return 'NERO (IA Própria)';
+    if (/^(nexus-neural-free|nerviy-native|nero-native-local|nero)$/i.test(val)) return 'NERO (IA Própria)';
+    if (/^gemini-helium/i.test(val)) return 'Gemini Helium';
+    if (/^gemini-3\.5-flash-lite/i.test(val)) return 'Gemini Flash-Lite';
+    if (/^infinall:/i.test(val)) return `Infinall · ${val.replace(/^infinall:/i, '')}`;
+    const tail = val.includes('/') ? val.split('/').pop() : val;
+    return tail.slice(0, 32);
+  }
+
   function applyAssistantAvatarEl(avatarEl, fallbackAgent = '') {
     if (!avatarEl) return;
     const avatarsMap = getMergedAiAvatars();
     const agentKey = resolveAgentAvatarKey(fallbackAgent);
     const customUrl = String(avatarsMap[agentKey] || avatarsMap.auto || state.chatAssistantAvatarUrl || '').trim();
-    const label = String(state.chatAssistantName || '').trim() || (fallbackAgent ? String(fallbackAgent).slice(0, 6) : 'ORIO');
+    const cleanAgent = fallbackAgent ? formatDisplayModelLabel(fallbackAgent) : '';
+    const label = cleanAgent || String(state.chatAssistantName || '').trim() || 'NERO';
     avatarEl.innerHTML = '';
     if (customUrl) {
       avatarEl.classList.add('has-custom-img');
@@ -6200,7 +6198,7 @@
       avatarEl.append(img);
     } else {
       avatarEl.classList.remove('has-custom-img');
-      avatarEl.textContent = label.slice(0, 6);
+      avatarEl.textContent = label.split(/\s+/)[0].slice(0, 6);
     }
   }
 
@@ -6239,6 +6237,13 @@
 
       const body = document.createElement('div');
       body.className = 'message-body';
+      if (m.role === 'assistant') {
+        const metaRow = document.createElement('div');
+        metaRow.className = 'message-model-tag';
+        const resolvedModelLabel = formatDisplayModelLabel(m.model || m.agentName || $('aiPowerMode')?.value || 'nero');
+        metaRow.textContent = resolvedModelLabel;
+        body.append(metaRow);
+      }
       if (m.imageOmitted) {
         const note = document.createElement('div');
         note.className = 'panel-note';
@@ -8582,6 +8587,53 @@
     }
     if ($('chatMemProfileBtn')) {
       $('chatMemProfileBtn').onclick = () => {
+        const pop = $('chatLocalPrefsPopover');
+        if (pop) {
+          pop.hidden = !pop.hidden;
+          const webBtn = $('chatToggleWebQuickBtn');
+          if (webBtn && $('webSearchToggle')) {
+            webBtn.textContent = `🌐 Busca Web: ${$('webSearchToggle').checked ? 'Ativa' : 'Auto'}`;
+          }
+        }
+      };
+    }
+    if ($('closeChatLocalPrefsBtn')) {
+      $('closeChatLocalPrefsBtn').onclick = () => { if ($('chatLocalPrefsPopover')) $('chatLocalPrefsPopover').hidden = true; };
+    }
+    if ($('chatOpenVoiceCreatorBtn')) {
+      $('chatOpenVoiceCreatorBtn').onclick = () => {
+        if ($('chatLocalPrefsPopover')) $('chatLocalPrefsPopover').hidden = true;
+        closeChatMemoriesDrawer();
+        if (typeof window.NexusOpenVoiceCreator === 'function') {
+          window.NexusOpenVoiceCreator();
+        } else {
+          navigate('settings');
+          setTimeout(() => document.getElementById('voiceSettingsSection')?.scrollIntoView({ behavior: 'smooth' }), 120);
+        }
+      };
+    }
+    if ($('chatToggleWebQuickBtn')) {
+      $('chatToggleWebQuickBtn').onclick = () => {
+        const chk = $('webSearchToggle');
+        if (chk) {
+          chk.checked = !chk.checked;
+          $('chatToggleWebQuickBtn').textContent = `🌐 Busca Web: ${chk.checked ? 'Ativa' : 'Auto'}`;
+          showToast(chk.checked ? 'Busca Web ativada neste chat.' : 'Busca Web em modo automático.');
+        }
+      };
+    }
+    if ($('chatSelectNeroQuickBtn')) {
+      $('chatSelectNeroQuickBtn').onclick = () => {
+        if ($('chatLocalPrefsPopover')) $('chatLocalPrefsPopover').hidden = true;
+        closeChatMemoriesDrawer();
+        state.userPickedChatModel = true;
+        window.__nexusSyncModelEffort?.('nexus-neural-free', state.effortLevel || 'default');
+        showToast('NERO (IA Própria) ativada neste chat.');
+      };
+    }
+    if ($('chatGoGlobalSettingsBtn')) {
+      $('chatGoGlobalSettingsBtn').onclick = () => {
+        if ($('chatLocalPrefsPopover')) $('chatLocalPrefsPopover').hidden = true;
         closeChatMemoriesDrawer();
         navigate('settings');
       };
@@ -8660,7 +8712,7 @@
       { id: 'max', label: 'Máximo', shortLabel: 'Máximo', color: '#ff5c7c', desc: 'Profundidade máxima suportada pelo modelo.' },
     ];
     const DEFAULT_MODEL_MATRIX = [
-      { id: 'nexus-neural-free', name: 'NEXUS Neural Free (Integrado)', shortName: 'NEXUS Free', desc: 'Motor próprio independente sem conta Google', supportedEfforts: ['default', 'low', 'medium', 'high', 'extra_high', 'max'], defaultEffort: 'default' },
+      { id: 'nexus-neural-free', name: 'NERO (IA Própria Independente)', shortName: 'NERO', desc: 'Motor próprio sem APIs externas de IA + memória eterna verificada', supportedEfforts: ['default', 'low', 'medium', 'high', 'extra_high', 'max'], defaultEffort: 'default' },
       { id: 'infinall::auto', name: 'Infinall · Auto Router', shortName: 'Infinall Auto', desc: 'Roteador automático das IAs do Infinall', supportedEfforts: ['default', 'low', 'medium', 'high', 'extra_high', 'max'], defaultEffort: 'high' },
     ];
     let prevBeforeMax = { model: 'nexus-neural-free', effort: 'default' };

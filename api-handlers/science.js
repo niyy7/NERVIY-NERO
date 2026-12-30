@@ -100,15 +100,23 @@ async function handlePing(req, res) {
     });
   }
 
-  const acceptLang = String(req.headers['accept-language'] || '').toLowerCase();
-  const isPtBr = acceptLang.includes('pt-br') || acceptLang.includes('pt');
-  const isSaoPaulo = process.env.VERCEL_REGION === 'gru1' || isPtBr;
+  const vercelRegion = String(process.env.VERCEL_REGION || '').trim().toLowerCase();
+  const isSaoPaulo = vercelRegion === 'gru1';
+  const isCloudRunPreview = Boolean(process.env.K_SERVICE || process.env.GOOGLE_CLOUD_PROJECT);
+  const serverRegion = isSaoPaulo
+    ? 'gru1'
+    : (vercelRegion || (isCloudRunPreview ? 'us-east1' : 'local'));
+  const edgeNode = isSaoPaulo
+    ? 'BR-GRU (São Paulo)'
+    : (isCloudRunPreview ? 'US-EAST1 (Preview Cloud Run)' : (vercelRegion ? vercelRegion.toUpperCase() : 'Servidor Local'));
   return sendJson(res, 200, {
     ok: true,
     serverTime: Date.now(),
     iso: new Date().toISOString(),
-    edgeNode: isSaoPaulo ? 'BR-GRU (São Paulo)' : 'US-EAST (Ashburn Edge)',
-    nominalMs: isSaoPaulo ? 7 : 14,
+    serverRegion,
+    edgeNode,
+    isSaoPaulo,
+    nominalMs: isSaoPaulo ? 8 : (isCloudRunPreview ? 165 : 1),
     apkStatus: inspectApkBinary(),
     lanMode: {
       isLanClient: lanPolicy.isLanClient,

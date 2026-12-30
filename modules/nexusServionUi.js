@@ -96,6 +96,9 @@
     notifiedBugIds: [],
     releasesOpen: false,
     blenderMounts: new Map(),
+    neroVault: null,
+    neroBusy: false,
+    neroLastMsg: '',
   };
 
   function getAuthHeaders() {
@@ -1202,6 +1205,61 @@
 
         <div class="ns-dcard">
           <div class="ns-dhead">
+            <span class="ns-dkicker">APRENDIZADO WEB · NERO</span>
+            <button class="ns-mini-btn ${ui.neroVault?.enabled ? 'green' : 'primary'}" id="nsNeroToggleBtn" type="button" ${ui.neroBusy ? 'disabled' : ''}>${ui.neroVault?.enabled ? '⏸ Pausar' : '▶ Start'}</button>
+          </div>
+          ${(() => {
+            const nv = ui.neroVault || {
+              enabled: false,
+              totalFacts: 0,
+              totalDiscarded: 0,
+              topicsTotal: 16,
+              recentFacts: [],
+              eta: {
+                topicsTotal: 16,
+                topicsCovered: 0,
+                topicsRemaining: 16,
+                nextTopic: 'Física quântica',
+                queueEtaLabel: '~8h no modo automático (30 min/tema) · ~2 min se rodar manualmente',
+                fullInternetNote: 'A internet pública é contínua e praticamente infinita — não existe tempo fixo para baixar "tudo". O tempo acima mostra apenas quanto falta para concluir a fila inicial de temas confiáveis.',
+              },
+            };
+            const eta = nv.eta || {};
+            const totalT = Math.max(1, Number(eta.topicsTotal || nv.topicsTotal || 16));
+            const covT = Math.max(0, Math.min(totalT, Number(eta.topicsCovered || 0)));
+            const pctT = Math.round((covT / totalT) * 100);
+            return `
+              <div class="ns-mini-stats" style="grid-template-columns:repeat(3,1fr);">
+                <div class="ns-mstat"><b>${Number(nv.totalFacts) || 0}</b><span>Verificados</span></div>
+                <div class="ns-mstat"><b>${Number(nv.totalDiscarded) || 0}</b><span>Descartados</span></div>
+                <div class="ns-mstat"><b>${covT}/${totalT}</b><span>Fila inicial</span></div>
+              </div>
+              <div style="font-size:11px;color:#cbd5e1;line-height:1.42;background:rgba(6,11,22,0.75);border:1px solid rgba(56,189,248,0.22);border-radius:9px;padding:8px 9px;margin:6px 0;">
+                <div style="display:flex;justify-content:space-between;gap:6px;margin-bottom:4px;">
+                  <b style="color:#7dd3fc;">Tempo estimado (fila)</b>
+                  <span style="color:#86efac;font-weight:700;">${pctT}%</span>
+                </div>
+                <div class="ns-video-bar" style="margin:0 0 6px;"><div class="ns-video-bar-fill" style="width:${Math.max(2, pctT)}%"></div></div>
+                <div style="color:#f8fafc;font-weight:600;margin-bottom:4px;">${esc(eta.queueEtaLabel || 'Calculando…')}</div>
+                <div style="font-size:10.5px;color:#94a3b8;">Próximo tema: <b style="color:#e2e8f0;">${esc(eta.nextTopic || '—')}</b></div>
+                <div style="font-size:10.5px;color:#fbbf24;margin-top:5px;">${esc(eta.fullInternetNote || '')}</div>
+              </div>
+              <div style="display:flex;gap:6px;align-items:center;margin:6px 0;">
+                <input class="ns-mini-input" id="nsNeroTopicInput" type="text" maxlength="90" placeholder="Tema opcional (ou próximo da fila)">
+                <button class="ns-mini-btn primary" id="nsNeroStudyNowBtn" type="button" ${ui.neroBusy ? 'disabled' : ''}>${ui.neroBusy ? 'Buscando…' : 'Estudar agora'}</button>
+              </div>
+              <div style="font-size:10.5px;color:#86efac;margin-bottom:4px;">Memória permanente (anti-reset ativo)${ui.neroLastMsg ? ` · ${esc(ui.neroLastMsg)}` : ''}</div>
+              ${(nv.recentFacts || []).length > 0
+                ? `<div style="display:flex;flex-direction:column;gap:4px;max-height:110px;overflow-y:auto;">
+                    ${(nv.recentFacts || []).slice(0, 4).map((f) => `<a href="${esc(f.sourceUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:#93c5fd;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">↗ ${esc(f.title)} <span style="color:#64748b;">(${esc(f.sourceDomain || f.sourceName || 'fonte')})</span></a>`).join('')}
+                  </div>`
+                : `<div style="font-size:11px;color:#64748b;">Clique em <b>Start</b> ou <b>Estudar agora</b> para buscar fontes confiáveis verificadas (HTTPS).</div>`}
+            `;
+          })()}
+        </div>
+
+        <div class="ns-dcard">
+          <div class="ns-dhead">
             <span class="ns-dkicker">AGENTE QA (${openOcc} ocorr. · ${openReports.length} únicos)</span>
             <div style="display:flex;gap:5px;">
               ${openReports.length > 0 ? `<button class="ns-mini-btn green" id="nsFixAllBugsBtn" type="button">Corrigir Tudo</button>` : ''}
@@ -1964,6 +2022,60 @@
       render();
     });
 
+    rootEl.querySelector('#nsNeroToggleBtn')?.addEventListener('click', async () => {
+      if (ui.neroBusy) return;
+      ui.neroBusy = true;
+      render();
+      try {
+        const nextEnabled = !ui.neroVault?.enabled;
+        const r = await authedFetch('/api/servion', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'nero_learn_toggle', enabled: nextEnabled }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok && d.vaultSummary) {
+          ui.neroVault = d.vaultSummary;
+          ui.neroLastMsg = nextEnabled ? 'Modo Start ativado' : 'Aprendizado pausado';
+        } else {
+          ui.neroLastMsg = d.error || 'Falha ao alternar Start/Pausar';
+        }
+      } catch (err) {
+        ui.neroLastMsg = err?.message || 'Erro de rede';
+      } finally {
+        ui.neroBusy = false;
+        render();
+      }
+    });
+
+    rootEl.querySelector('#nsNeroStudyNowBtn')?.addEventListener('click', async () => {
+      if (ui.neroBusy) return;
+      const topic = String(rootEl.querySelector('#nsNeroTopicInput')?.value || '').trim();
+      ui.neroBusy = true;
+      ui.neroLastMsg = 'Consultando fontes confiáveis…';
+      render();
+      try {
+        const r = await authedFetch('/api/servion', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'nero_learn_step', topic }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok && d.vaultSummary) {
+          ui.neroVault = d.vaultSummary;
+          ui.neroLastMsg = `${d.topic}: +${d.addedCount || 0} novo(s), ${d.discardedCount || 0} descartado(s)`;
+          if ((d.addedCount || 0) > 0) burstLearningVfx();
+        } else {
+          ui.neroLastMsg = d.error || 'Falha no estudo manual';
+        }
+      } catch (err) {
+        ui.neroLastMsg = err?.message || 'Erro de rede';
+      } finally {
+        ui.neroBusy = false;
+        render();
+      }
+    });
+
     rootEl.querySelector('#nsSaveBugNameBtn')?.addEventListener('click', () => {
       const inp = rootEl.querySelector('#nsBugNameInput');
       if (inp) root.NerviyBugAgent?.rename?.(inp.value);
@@ -2230,6 +2342,7 @@
         if (Array.isArray(ov.recentLessons)) ui.lessons = ov.recentLessons;
         if (Array.isArray(ov.recentVideoSessions)) ui.videoSessions = ov.recentVideoSessions;
         if (Array.isArray(ov.plans)) ui.plans = ov.plans;
+        if (ov.neroVault) ui.neroVault = ov.neroVault;
         saveLocalCache();
         if (ui.open) render();
       }

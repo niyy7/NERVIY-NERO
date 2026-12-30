@@ -9,6 +9,7 @@ const ReasoningCore = require('../lib/nexusReasoningCore');
 const TaskEngine = require('../lib/nexusTaskEngine');
 const MemoryEvolution = require('../lib/nexusMemoryEvolution');
 const ModelRouter = require('../lib/modelRouterCore');
+const NeroVault = require('../lib/neroKnowledgeVault');
 const { isAuthorized, getAccessCode, getCurrentUser } = require('./auth');
 
 // Pre-warm live free models list non-blockingly to eliminate cold-start delay on fallback
@@ -76,10 +77,10 @@ const EFFORT_TIERS = [
 const CORE_LOCAL_MODELS = [
   {
     id: 'nexus-neural-free',
-    name: 'NERVIY Core (Roteamento Real)',
-    shortName: 'NERVIY Core',
-    provider: 'nerviy-native',
-    desc: 'Roteia pela melhor IA real configurada com persona e memória NERVIY',
+    name: 'NERO (IA Própria Independente)',
+    shortName: 'NERO',
+    provider: 'nero-native-local',
+    desc: 'Motor próprio local com memória permanente verificada (sem APIs externas de IA)',
     supportedEfforts: ['default', 'low', 'medium', 'high', 'extra_high', 'max'],
     defaultEffort: 'default',
   },
@@ -644,7 +645,7 @@ async function callGeminiInteractionsProvider(input, systemInstruction, requeste
 
   const lastUserItem = [...input].reverse().find((m) => m.role === 'user');
   const historyLines = [];
-  for (const item of input.slice(-8)) {
+  for (const item of input.slice(-6)) {
     const txt = (item.content || []).filter((p) => p.type === 'input_text').map((p) => p.text).join('\n').trim();
     if (txt) historyLines.push(`${item.role === 'assistant' ? 'Assistente' : 'Usuário'}: ${txt}`);
   }
@@ -1341,7 +1342,59 @@ module.exports = async function handler(req, res) {
     });
   }
 
-  const isNerviyAliasRequested = Boolean(ModelRouter.isNerviyNativeAlias?.(requestedModel) || requestedModel === 'nexus-neural-free');
+  const isNerviyAliasRequested = Boolean(
+    ModelRouter.isNerviyNativeAlias?.(requestedModel)
+    || requestedModel === 'nexus-neural-free'
+    || /^nero(-|$)/i.test(String(requestedModel || ''))
+  );
+
+  // PURE INDEPENDENT NERO PATH — ZERO Gemini, OpenRouter, or external LLM APIs
+  if (isNerviyAliasRequested && !accountProposal) {
+    let localOut = NeroVault.answerWithNeroLocal(lastUserText, null, { suggestLearn: true });
+    if (localOut.matchedCount === 0 && body?.webSearch && lastUserText.trim().length >= 3) {
+      try {
+        await NeroVault.runLearningCycle(lastUserText.slice(0, 90));
+        localOut = NeroVault.answerWithNeroLocal(lastUserText, null, { suggestLearn: true });
+      } catch {}
+    }
+    const neroAgent = { id: 'nero-local', name: 'NERO', role: 'IA Própria Independente' };
+    if (wantsStream) {
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      if (typeof res.flushHeaders === 'function') res.flushHeaders();
+      sendSseEvent(res, 'meta', {
+        agent: neroAgent,
+        provider: 'nero-native-local',
+        model: 'nero-native-local',
+        intentMode: strategicIntent.mode,
+      });
+      sendSseEvent(res, 'delta', { text: localOut.reply });
+      sendSseEvent(res, 'done', {
+        reply: localOut.reply,
+        agent: neroAgent,
+        provider: 'nero-native-local',
+        model: 'nero-native-local',
+        elapsedMs: Date.now() - startedAt,
+        groundingSources: localOut.sources || [],
+        intentMode: strategicIntent.mode,
+        needsLearning: Boolean(localOut.needsLearning),
+      });
+      return res.end();
+    }
+    return sendJson(res, 200, {
+      reply: localOut.reply,
+      agent: neroAgent,
+      provider: 'nero-native-local',
+      model: 'nero-native-local',
+      elapsedMs: Date.now() - startedAt,
+      groundingSources: localOut.sources || [],
+      intentMode: strategicIntent.mode,
+      needsLearning: Boolean(localOut.needsLearning),
+    });
+  }
+
   if (!providers.configured) {
     if (accountProposal) {
       const reply = ReasoningCore.stripInternalThoughts(buildProposalReplyNote(accountProposal));
@@ -1380,7 +1433,7 @@ module.exports = async function handler(req, res) {
         intentMode: strategicIntent.mode,
       });
     }
-    const errMsg = 'Nenhum provedor real de IA configurado no servidor. Adicione uma chave real (OpenRouter, Groq ou Gemini) em Configurações para conversar com o NERVIY.';
+    const errMsg = 'Nenhum provedor externo de IA configurado no servidor. Escolha o NERO (IA Própria) ou configure uma chave externa (Gemini/OpenRouter/Groq) nas variáveis de ambiente.';
     if (wantsStream) {
       res.statusCode = 503;
       res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
