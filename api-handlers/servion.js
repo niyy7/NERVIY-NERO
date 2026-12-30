@@ -78,6 +78,11 @@ async function handler(req, res) {
       if (!isCreator) return sendJson(res, 403, { error: 'Apenas o Criador pode exportar o estado completo.' });
       return sendJson(res, 200, { ok: true, app: 'NERVIY-NERO', exportedAt: new Date().toISOString(), store, neroVault: NeroVault.readVault() });
     }
+    if (action === 'nero_vault_export') {
+      if (!isCreator) return sendJson(res, 403, { error: 'Apenas o Criador pode ler o cofre completo do NERO.' });
+      const vault = NeroVault.readVault();
+      return sendJson(res, 200, { ok: true, vault, summary: NeroVault.getVaultSummary(vault) });
+    }
     return sendJson(res, 400, { error: 'Ação GET inválida.' });
   }
 
@@ -134,6 +139,48 @@ async function handler(req, res) {
     const customTopic = ServionCore.scrubText(String(body.topic || ''), 90);
     const cycle = await NeroVault.runLearningCycle(customTopic);
     return sendJson(res, 200, cycle);
+  }
+
+  if (postAction === 'nero_vault_merge') {
+    if (!isCreator) return sendJson(res, 403, { error: 'Somente o Criador pode mesclar a memória do NERO.' });
+    const currentVault = NeroVault.readVault();
+    const rawFacts = Array.isArray(body.facts) ? body.facts.slice(0, 500) : [];
+    const validatedFacts = [];
+    for (const item of rawFacts) {
+      const check = NeroVault.validateKnowledgeCandidate(item);
+      if (check.ok) {
+        validatedFacts.push({
+          ...check.record,
+          id: String(item.id || check.record.id).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 120) || check.record.id,
+          updatedAt: Number(item.clientUpdatedMs || item.updatedAt || check.record.updatedAt),
+        });
+      }
+    }
+    const cloudState = body.state && typeof body.state === 'object' ? body.state : null;
+    const cloudTs = Number(cloudState?.clientUpdatedMs || 0);
+    const localEmpty = currentVault.records.length === 0;
+    const shouldAdoptState = Boolean(cloudState && (localEmpty || cloudTs > Number(currentVault.updatedAt || 0)));
+    const nextPatch = {
+      ...currentVault,
+      records: validatedFacts,
+      enabled: shouldAdoptState && typeof cloudState.enabled === 'boolean' ? cloudState.enabled : currentVault.enabled,
+      topicCursor: shouldAdoptState && Number.isFinite(Number(cloudState.topicCursor))
+        ? Math.max(currentVault.topicCursor, Math.floor(Number(cloudState.topicCursor)))
+        : currentVault.topicCursor,
+      totalDiscardedCount: Math.max(
+        Number(currentVault.totalDiscardedCount || 0),
+        Number(cloudState?.totalDiscardedCount || 0),
+      ),
+      lastRunAt: Math.max(Number(currentVault.lastRunAt || 0), Number(cloudState?.lastRunAt || 0)),
+      lastTopic: shouldAdoptState && cloudState.lastTopic ? String(cloudState.lastTopic).slice(0, 120) : currentVault.lastTopic,
+    };
+    const saved = NeroVault.writeVaultSafe(nextPatch);
+    return sendJson(res, 200, {
+      ok: true,
+      addedCount: saved.addedCount,
+      updatedCount: saved.updatedCount,
+      vaultSummary: NeroVault.getVaultSummary(saved.vault),
+    });
   }
 
   // ---- Creator-only Bug Agent controls ----

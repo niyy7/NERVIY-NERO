@@ -374,6 +374,7 @@
           if (typeof state.onSelectVoice === 'function' && data.voice) {
             state.onSelectVoice(data.voice);
           }
+          try { window.dispatchEvent(new CustomEvent('nerviy:custom-voice-updated')); } catch {}
           await loadCatalog();
         } catch (err) {
           state.errorMsg = err?.message || 'Erro ao salvar voz.';
@@ -417,6 +418,7 @@
           if (typeof state.onSelectVoice === 'function' && data.voice) {
             state.onSelectVoice(data.voice);
           }
+          try { window.dispatchEvent(new CustomEvent('nerviy:custom-voice-updated')); } catch {}
           await loadCatalog();
         } catch (err) {
           state.errorMsg = err?.message || 'Erro ao enviar amostra.';

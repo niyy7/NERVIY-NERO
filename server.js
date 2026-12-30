@@ -48,6 +48,7 @@ const nexusAgentHandler = require('./api-handlers/nexus-agent');
 const mcpHandler = require('./api-handlers/mcp');
 const satellitesHandler = require('./api-handlers/satellites');
 const servionHandler = require('./api-handlers/servion');
+const NeroVault = require('./lib/neroKnowledgeVault');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -278,13 +279,11 @@ app.all('/api/satellites', (req, res) => satellitesHandler(req, res));
 app.all('/api/servion', (req, res) => servionHandler(req, res));
 
 app.get(['/api/chatgpt', '/inspect', '/api/preview_summary'], (req, res) => {
-  if (process.env.NEXUS_CLOSED_BETA !== '0') {
-    const cur = authHandler.getCurrentUser(req);
-    if (!cur || !cur.isCreator) {
-      return res.status(403).json({ error: 'Acesso restrito exclusivamente à conta do Criador.' });
-    }
-  }
   const Accounts = require('./lib/accountsCore');
+  const cur = authHandler.getCurrentUser(req);
+  if (!cur || !Accounts.isVerifiedCreatorUser(cur)) {
+    return res.status(403).json({ error: 'Acesso restrito exclusivamente à conta do Criador.' });
+  }
   const store = Accounts.readStore();
   const summary = {
     appName: 'NERVIY-NERO',
@@ -430,4 +429,22 @@ app.listen(PORT, HOST, () => {
   } catch {
     // Non-fatal
   }
+
+  // Lightweight in-process NERO scheduler (runs every 30 min only when Start is enabled)
+  const NERO_INTERVAL_MS = 30 * 60 * 1000;
+  let neroCycleRunning = false;
+  const neroTimer = setInterval(async () => {
+    if (neroCycleRunning) return;
+    try {
+      const vault = NeroVault.readVault();
+      if (!vault.enabled) return;
+      neroCycleRunning = true;
+      await NeroVault.runLearningCycle('');
+    } catch {
+      // Non-fatal: retries on next cycle
+    } finally {
+      neroCycleRunning = false;
+    }
+  }, NERO_INTERVAL_MS);
+  if (typeof neroTimer.unref === 'function') neroTimer.unref();
 });

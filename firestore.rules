@@ -542,5 +542,207 @@ service cloud.firestore {
         ]);
       allow delete: if isValidId(eventId) && isAdmin();
     }
+
+    function isValidUserChatConversation(data) {
+      return data.keys().hasAll([
+        'ownerId', 'convId', 'title', 'projectId', 'messageCount', 'messages',
+        'clientUpdatedMs', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId', 'convId', 'title', 'projectId', 'messageCount', 'messages',
+        'clientUpdatedMs', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.ownerId)
+      && isValidId(data.convId)
+      && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+      && data.projectId is string && data.projectId.size() <= 80
+      && data.messageCount is number && data.messageCount >= 0 && data.messageCount <= 60
+      && data.messages is list && data.messages.size() <= 60
+      && (data.messages.size() == 0 || data.messages[0] is map)
+      && data.clientUpdatedMs is number && data.clientUpdatedMs >= 0;
+    }
+
+    function isValidNeroKnowledgeState(data) {
+      return data.keys().hasAll([
+        'updatedByUid', 'enabled', 'eternalGuard', 'topicCursor',
+        'totalVerifiedCount', 'totalDiscardedCount', 'lastRunAt', 'lastTopic',
+        'clientUpdatedMs', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'updatedByUid', 'enabled', 'eternalGuard', 'topicCursor',
+        'totalVerifiedCount', 'totalDiscardedCount', 'lastRunAt', 'lastTopic',
+        'clientUpdatedMs', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.updatedByUid)
+      && data.enabled is bool
+      && data.eternalGuard is bool && data.eternalGuard == true
+      && data.topicCursor is number && data.topicCursor >= 0 && data.topicCursor <= 10000
+      && data.totalVerifiedCount is number && data.totalVerifiedCount >= 0 && data.totalVerifiedCount <= 10000000
+      && data.totalDiscardedCount is number && data.totalDiscardedCount >= 0 && data.totalDiscardedCount <= 10000000
+      && data.lastRunAt is number && data.lastRunAt >= 0
+      && data.lastTopic is string && data.lastTopic.size() <= 120
+      && data.clientUpdatedMs is number && data.clientUpdatedMs >= 0;
+    }
+
+    function isValidNeroKnowledgeFact(data) {
+      return data.keys().hasAll([
+        'updatedByUid', 'id', 'title', 'summary', 'topic',
+        'sourceUrl', 'sourceDomain', 'sourceName', 'verified',
+        'fetchedAt', 'clientUpdatedMs', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'updatedByUid', 'id', 'title', 'summary', 'topic',
+        'sourceUrl', 'sourceDomain', 'sourceName', 'verified',
+        'fetchedAt', 'clientUpdatedMs', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.updatedByUid)
+      && isValidId(data.id)
+      && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+      && data.summary is string && data.summary.size() >= 10 && data.summary.size() <= 2000
+      && data.topic is string && data.topic.size() <= 100
+      && data.sourceUrl is string && data.sourceUrl.size() >= 8 && data.sourceUrl.size() <= 500 && data.sourceUrl.matches('^https://.*')
+      && data.sourceDomain is string && data.sourceDomain.size() <= 120
+      && data.sourceName is string && data.sourceName.size() <= 80
+      && data.verified is bool && data.verified == true
+      && data.fetchedAt is number && data.fetchedAt >= 0
+      && data.clientUpdatedMs is number && data.clientUpdatedMs >= 0;
+    }
+
+    function isValidCustomVoiceRecord(data) {
+      return data.keys().hasAll([
+        'ownerId', 'voiceId', 'label', 'provider', 'baseVoice', 'externalVoiceId',
+        'stylePrompt', 'ownerDisplayName', 'ownerHandle', 'visibility',
+        'hasUploadedSample', 'consentAccepted', 'rate', 'pitch', 'stability', 'similarity',
+        'clientUpdatedMs', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId', 'voiceId', 'label', 'provider', 'baseVoice', 'externalVoiceId',
+        'stylePrompt', 'ownerDisplayName', 'ownerHandle', 'visibility',
+        'hasUploadedSample', 'consentAccepted', 'rate', 'pitch', 'stability', 'similarity',
+        'clientUpdatedMs', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.ownerId)
+      && isValidId(data.voiceId)
+      && data.label is string && data.label.size() >= 1 && data.label.size() <= 80
+      && data.provider is string && data.provider in ['gemini_voice_design', 'elevenlabs']
+      && data.baseVoice is string && data.baseVoice.size() <= 40
+      && data.externalVoiceId is string && data.externalVoiceId.size() <= 128
+      && data.stylePrompt is string && data.stylePrompt.size() <= 1000
+      && data.ownerDisplayName is string && data.ownerDisplayName.size() <= 80
+      && data.ownerHandle is string && data.ownerHandle.size() <= 60
+      && data.visibility is string && data.visibility in ['public', 'private']
+      && data.hasUploadedSample is bool
+      && data.consentAccepted is bool
+      && data.rate is number && data.rate >= 0.5 && data.rate <= 2.0
+      && data.pitch is number && data.pitch >= 0.5 && data.pitch <= 2.0
+      && data.stability is number && data.stability >= 0 && data.stability <= 1
+      && data.similarity is number && data.similarity >= 0 && data.similarity <= 1
+      && data.clientUpdatedMs is number && data.clientUpdatedMs >= 0;
+    }
+
+    match /userChats/{userId}/conversations/{conversationId} {
+      allow get: if isValidId(userId) && isValidId(conversationId) && (isOwner(userId) || isAdmin());
+      allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid && request.query.limit <= 60;
+      allow create: if isValidId(userId)
+        && isValidId(conversationId)
+        && isValidUserChatConversation(incoming())
+        && isOwner(userId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().convId == conversationId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidId(conversationId)
+        && isValidUserChatConversation(incoming())
+        && (isOwner(userId) || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().convId == existing().convId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'projectId', 'messageCount', 'messages', 'clientUpdatedMs', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isValidId(conversationId) && (isOwner(userId) || isAdmin());
+    }
+
+    match /neroKnowledgeVault/state {
+      allow get: if isAdmin();
+      allow list: if false;
+      allow create: if isValidNeroKnowledgeState(incoming())
+        && isAdmin()
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidNeroKnowledgeState(incoming())
+        && isAdmin()
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'updatedByUid', 'enabled', 'eternalGuard', 'topicCursor',
+          'totalVerifiedCount', 'totalDiscardedCount', 'lastRunAt', 'lastTopic',
+          'clientUpdatedMs', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /neroKnowledgeVault/state/facts/{factId} {
+      allow get: if isValidId(factId) && isAdmin();
+      allow list: if isAdmin() && resource.data.verified == true && request.query.limit <= 100;
+      allow create: if isValidId(factId)
+        && isValidNeroKnowledgeFact(incoming())
+        && isAdmin()
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().id == factId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(factId)
+        && isValidNeroKnowledgeFact(incoming())
+        && isAdmin()
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'updatedByUid', 'title', 'summary', 'topic', 'sourceUrl',
+          'sourceDomain', 'sourceName', 'verified', 'fetchedAt',
+          'clientUpdatedMs', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /customVoices/{voiceId} {
+      allow get: if isValidId(voiceId) && isVerifiedUser() && (
+        existing().visibility == 'public'
+        || existing().ownerId == request.auth.uid
+        || isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        resource.data.visibility == 'public'
+        || resource.data.ownerId == request.auth.uid
+      ) && request.query.limit <= 100;
+      allow create: if isValidId(voiceId)
+        && isValidCustomVoiceRecord(incoming())
+        && isVerifiedUser()
+        && incoming().ownerId == request.auth.uid
+        && incoming().voiceId == voiceId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(voiceId)
+        && isValidCustomVoiceRecord(incoming())
+        && isVerifiedUser()
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().voiceId == existing().voiceId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'label', 'provider', 'baseVoice', 'externalVoiceId', 'stylePrompt',
+          'ownerDisplayName', 'ownerHandle', 'visibility', 'hasUploadedSample',
+          'consentAccepted', 'rate', 'pitch', 'stability', 'similarity',
+          'clientUpdatedMs', 'updatedAt'
+        ]);
+      allow delete: if isValidId(voiceId) && isVerifiedUser() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
   }
 }

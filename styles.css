@@ -3422,6 +3422,49 @@ input[type="text"], input[type="email"], input[type="url"], input[type="search"]
 .creator-passcode-details summary { cursor: pointer; color: var(--cyan); }
 .onboard-avatar-row { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
 
+.topbar-cloud-sync-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.01em;
+  border-radius: 999px;
+  padding: 5px 10px;
+  transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
+}
+.topbar-cloud-sync-btn[data-sync-tone="ok"] {
+  border-color: rgba(56, 189, 248, 0.48);
+  background: rgba(8, 47, 73, 0.72);
+  color: #7dd3fc;
+}
+.topbar-cloud-sync-btn[data-sync-tone="warn"] {
+  border-color: rgba(251, 191, 36, 0.55);
+  background: rgba(120, 53, 15, 0.38);
+  color: #fde68a;
+}
+.topbar-cloud-sync-btn[data-sync-tone="info"] {
+  border-color: rgba(129, 140, 248, 0.52);
+  background: rgba(49, 46, 129, 0.45);
+  color: #c7d2fe;
+}
+.topbar-cloud-sync-btn[data-sync-tone="error"] {
+  border-color: rgba(248, 113, 113, 0.62);
+  background: rgba(127, 29, 29, 0.45);
+  color: #fecaca;
+}
+@media (max-width: 720px) {
+  .topbar-cloud-sync-btn {
+    max-width: 148px;
+    font-size: 10px;
+    padding: 4px 8px;
+  }
+}
+
 .topbar-account-mount { display: flex; align-items: center; }
 .topbar-account-wrap { position: relative; display: flex; align-items: center; gap: 7px; }
 .topbar-veyra-pill {

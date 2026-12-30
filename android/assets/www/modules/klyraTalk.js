@@ -136,13 +136,6 @@
   }
 
   function appendAiInspectQuery(basePath) {
-    try {
-      const p = new URLSearchParams(window.location.search || '');
-      if (p.has('chatgpt') || p.has('ai') || p.get('token') === 'nexus2026' || (p.get('email') || '').toLowerCase() === CREATOR_EMAIL) {
-        const sep = basePath.includes('?') ? '&' : '?';
-        return `${basePath}${sep}${p.toString()}`;
-      }
-    } catch {}
     return basePath;
   }
 

@@ -403,6 +403,90 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "stateJson", "klyraStateJson", "clientUpdatedMs", "createdAt", "updatedAt"]
+    },
+    "UserChatConversation": {
+      "title": "UserChatConversation",
+      "description": "Owner-only chat conversation stored individually to avoid JSON truncation and keep chat history permanently synced.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "convId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "projectId": { "type": "string", "maxLength": 80 },
+        "messageCount": { "type": "number" },
+        "messages": { "type": "array" },
+        "clientUpdatedMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "convId", "title", "projectId", "messageCount", "messages", "clientUpdatedMs", "createdAt", "updatedAt"]
+    },
+    "NeroKnowledgeState": {
+      "title": "NeroKnowledgeState",
+      "description": "Creator-only persistent state for NERO continuous web learner (enabled toggle, topic cursor, verified/discarded counts).",
+      "type": "object",
+      "properties": {
+        "updatedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "enabled": { "type": "boolean" },
+        "eternalGuard": { "type": "boolean" },
+        "topicCursor": { "type": "number" },
+        "totalVerifiedCount": { "type": "number" },
+        "totalDiscardedCount": { "type": "number" },
+        "lastRunAt": { "type": "number" },
+        "lastTopic": { "type": "string", "maxLength": 120 },
+        "clientUpdatedMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["updatedByUid", "enabled", "eternalGuard", "topicCursor", "totalVerifiedCount", "totalDiscardedCount", "lastRunAt", "lastTopic", "clientUpdatedMs", "createdAt", "updatedAt"]
+    },
+    "NeroKnowledgeFact": {
+      "title": "NeroKnowledgeFact",
+      "description": "Individual append-only verified factual knowledge record learned by NERO from trusted HTTPS sources.",
+      "type": "object",
+      "properties": {
+        "updatedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "summary": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "topic": { "type": "string", "maxLength": 100 },
+        "sourceUrl": { "type": "string", "maxLength": 500, "pattern": "^https://" },
+        "sourceDomain": { "type": "string", "maxLength": 120 },
+        "sourceName": { "type": "string", "maxLength": 80 },
+        "verified": { "type": "boolean" },
+        "fetchedAt": { "type": "number" },
+        "clientUpdatedMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["updatedByUid", "id", "title", "summary", "topic", "sourceUrl", "sourceDomain", "sourceName", "verified", "fetchedAt", "clientUpdatedMs", "createdAt", "updatedAt"]
+    },
+    "CustomVoiceRecord": {
+      "title": "CustomVoiceRecord",
+      "description": "Custom voice profile created in Criar Voz (Voice Design or optional ElevenLabs) attributed to its real authenticated creator.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "voiceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "provider": { "type": "string", "enum": ["gemini_voice_design", "elevenlabs"] },
+        "baseVoice": { "type": "string", "maxLength": 40 },
+        "externalVoiceId": { "type": "string", "maxLength": 128 },
+        "stylePrompt": { "type": "string", "maxLength": 1000 },
+        "ownerDisplayName": { "type": "string", "maxLength": 80 },
+        "ownerHandle": { "type": "string", "maxLength": 60 },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "hasUploadedSample": { "type": "boolean" },
+        "consentAccepted": { "type": "boolean" },
+        "rate": { "type": "number" },
+        "pitch": { "type": "number" },
+        "stability": { "type": "number" },
+        "similarity": { "type": "number" },
+        "clientUpdatedMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "voiceId", "label", "provider", "baseVoice", "externalVoiceId", "stylePrompt", "ownerDisplayName", "ownerHandle", "visibility", "hasUploadedSample", "consentAccepted", "rate", "pitch", "stability", "similarity", "clientUpdatedMs", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -459,6 +543,22 @@
     "/appWorkspaceState/{userId}": {
       "schema": { "$ref": "#/entities/AppWorkspaceState" },
       "description": "Owner-only full workspace settings, module preferences, and compact state synced automatically to Firestore."
+    },
+    "/userChats/{userId}/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/UserChatConversation" },
+      "description": "Owner-only chat conversation documents synced individually without JSON truncation."
+    },
+    "/neroKnowledgeVault/state": {
+      "schema": { "$ref": "#/entities/NeroKnowledgeState" },
+      "description": "Creator-only NERO continuous web learner global state (never deleted)."
+    },
+    "/neroKnowledgeVault/state/facts/{factId}": {
+      "schema": { "$ref": "#/entities/NeroKnowledgeFact" },
+      "description": "Append-only verified HTTPS factual records learned by NERO (never deleted)."
+    },
+    "/customVoices/{voiceId}": {
+      "schema": { "$ref": "#/entities/CustomVoiceRecord" },
+      "description": "Custom voice profiles created by authenticated users; owner/admin writable."
     }
   }
 }

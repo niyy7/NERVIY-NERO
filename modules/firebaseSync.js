@@ -6,6 +6,8 @@ import {
   getAuth,
   GoogleAuthProvider,
   onAuthStateChanged,
+  setPersistence,
+  browserLocalPersistence,
   signInWithPopup,
   signOut,
 } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-auth.js';
@@ -18,6 +20,7 @@ import {
   getDocFromServer,
   query,
   orderBy,
+  where,
   limit,
   setDoc,
   updateDoc,
@@ -46,8 +49,33 @@ let currentCloudUser = null;
 let connectionVerified = false;
 let lastCloudError = '';
 let lastSyncAt = 0;
+let isSyncing = false;
 let reconcileBootDone = false;
 const statusListeners = new Set();
+
+function syncCore() {
+  return (typeof window !== 'undefined' && window.NexusCloudSyncCore) ? window.NexusCloudSyncCore : null;
+}
+
+function safeDocId(raw, prefix = 'doc') {
+  const c = syncCore();
+  if (c?.sanitizeDocId) return c.sanitizeDocId(raw, prefix);
+  return String(raw || '').trim().replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120) || `${prefix}_${Date.now().toString(36)}`;
+}
+
+function isCreatorCloudUser() {
+  const email = String(firebaseAuth?.currentUser?.email || '').toLowerCase();
+  return Boolean(
+    firebaseDb
+    && firebaseAuth?.currentUser?.emailVerified
+    && email === 'fellipealvesdossantosreidelas@gmail.com'
+  );
+}
+
+function setSyncing(next) {
+  isSyncing = Boolean(next);
+  notifyListeners();
+}
 
 function notifyListeners() {
   const status = getStatus();
@@ -288,6 +316,11 @@ async function init() {
       }
       firebaseApp = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
       firebaseAuth = getAuth(firebaseApp);
+      try {
+        await setPersistence(firebaseAuth, browserLocalPersistence);
+      } catch (persistErr) {
+        console.warn('Firebase Auth persistence fallback:', persistErr?.message || persistErr);
+      }
       firebaseDb = firebaseConfig.firestoreDatabaseId
         ? getFirestore(firebaseApp, firebaseConfig.firestoreDatabaseId)
         : getFirestore(firebaseApp);
@@ -925,6 +958,43 @@ async function reconcileOnBoot({ serverUser, apiFetch, force = false } = {}) {
     }
   } catch {}
 
+  // 4. Reconcile Chat Conversations (per-document Firestore sync, anti-reset merge)
+  try {
+    const cloudConvs = await loadConversationsFromCloud().catch(() => []);
+    if (cloudConvs.length > 0 && restoredWorkspace && typeof restoredWorkspace === 'object') {
+      const c = syncCore();
+      const mergedConvs = c?.mergeConversationsSafe
+        ? c.mergeConversationsSafe(restoredWorkspace.conversations || [], cloudConvs)
+        : cloudConvs;
+      restoredWorkspace = { ...restoredWorkspace, conversations: mergedConvs, clientUpdatedMs: Math.max(Number(restoredWorkspace.clientUpdatedMs || 0), Date.now()) };
+      restoredAnything = true;
+    } else if (cloudConvs.length > 0 && !restoredWorkspace) {
+      restoredWorkspace = { conversations: cloudConvs, clientUpdatedMs: Date.now() };
+      restoredAnything = true;
+    }
+  } catch {}
+
+  // 5. Reconcile Custom Voices (Firestore <-> server .data/custom-voices.json)
+  try {
+    const voiceRes = await loadCustomVoicesFromCloud({ apiFetch }).catch(() => null);
+    if (voiceRes?.mergedCount > 0) {
+      restoredAnything = true;
+    }
+  } catch {}
+
+  // 6. Reconcile NERO Eternal Knowledge Vault (Creator-only, append-only)
+  if (serverUser.isCreator && isCreatorCloudUser()) {
+    try {
+      const neroRes = await loadNeroVaultFromCloud({ apiFetch }).catch(() => null);
+      if (neroRes?.restored) {
+        restoredAnything = true;
+      }
+    } catch {}
+    try {
+      await loadServionSnapshot().catch(() => null);
+    } catch {}
+  }
+
   return {
     restored: restoredAnything,
     user: restoredUser,
@@ -943,6 +1013,7 @@ function getStatus() {
     displayName: currentCloudUser?.displayName || '',
     uid: currentCloudUser?.uid || '',
     connectionVerified,
+    syncing: isSyncing,
     lastSyncAt,
     lastError: lastCloudError,
   };
@@ -1038,10 +1109,17 @@ function renderCloudCard(containerEl, opts = {}) {
       syncNowBtn.disabled = true;
       try {
         const user = getCurrentUser();
-        if (user) await saveProfile(user);
         const curRules = window.NexusAppRulesEditorUi?.getCachedRules?.();
-        if (user?.isCreator && curRules) await saveRules(curRules);
-        onToast('☁ Perfil e Regras salvos na nuvem Firebase!');
+        const out = await syncAllToCloud({
+          serverUser: user,
+          apiFetch,
+          getRules: () => curRules,
+        });
+        if (out?.cloud) {
+          onToast('☁ Tudo salvo na nuvem Firebase (Conta, Chats, KlyraTalk, Servion, NERO e Vozes)!');
+        } else {
+          onToast(out?.error || 'Salvo apenas neste aparelho. Conecte Google para sincronizar na nuvem.');
+        }
         renderCloudCard(containerEl, opts);
       } catch (err) {
         onToast(err?.message || 'Falha ao enviar para a nuvem.');
@@ -1059,7 +1137,7 @@ function renderCloudCard(containerEl, opts = {}) {
         const result = await reconcileOnBoot({ serverUser: user, apiFetch, force: true });
         if (result.restored) {
           onRestored(result);
-          onToast('✔ Perfil e Regras restaurados com sucesso!');
+          onToast('✔ Conta, chats, KlyraTalk, NERO e vozes restaurados com sucesso!');
         } else {
           onToast('Seus dados já estão sincronizados e atualizados.');
         }
@@ -1400,11 +1478,28 @@ async function flushWorkspaceToCloud(opts = {}) {
   try {
     const localSettings = pendingWorkspaceObj || (await idbGet('app_settings')) || {};
     const localKlyra = pendingKlyraObj || (await idbGet('klyra_workspace')) || {};
-    const stateJson = JSON.stringify(localSettings).slice(0, 239000);
-    const klyraStateJson = JSON.stringify(localKlyra).slice(0, 119000);
+    const c = syncCore();
+    const compactSettings = { ...localSettings };
+    const convsToSync = Array.isArray(compactSettings.conversations) ? compactSettings.conversations : [];
+    // Conversations live in their own subcollection to prevent JSON truncation
+    if (convsToSync.length > 0) {
+      delete compactSettings.conversations;
+    }
+    const stateJson = c?.safeJsonStringifyBounded
+      ? c.safeJsonStringifyBounded(compactSettings, 235000).json
+      : JSON.stringify(compactSettings);
+    const klyraStateJson = c?.safeJsonStringifyBounded
+      ? c.safeJsonStringifyBounded(localKlyra, 118000).json
+      : JSON.stringify(localKlyra);
+    if (stateJson.length > 239000 || klyraStateJson.length > 119000) {
+      lastCloudError = 'Espaço local muito grande; conversas continuam salvas individualmente na nuvem.';
+    }
     const sig = simplePayloadSig(stateJson, klyraStateJson);
     if (!force && sig === lastWorkspaceSig && !dirtyWorkspace) {
       return { ok: true, cloud: true, skippedNoOp: true };
+    }
+    if (convsToSync.length > 0) {
+      syncConversationsToCloud(convsToSync).catch(() => {});
     }
     const clientUpdatedMs = Math.max(Number(localSettings.clientUpdatedMs || 0), Number(localKlyra.clientUpdatedMs || 0), Date.now());
     const ref = doc(firebaseDb, 'appWorkspaceState', uid);
@@ -1721,7 +1816,7 @@ async function getIdToken(forceRefresh = false) {
     if (typeof firebaseAuth.authStateReady === 'function') {
       await Promise.race([
         firebaseAuth.authStateReady(),
-        new Promise((resolve) => setTimeout(resolve, 2500)),
+        new Promise((resolve) => setTimeout(resolve, 5000)),
       ]);
     }
   } catch {}
@@ -1736,6 +1831,362 @@ async function getIdToken(forceRefresh = false) {
     }
     return '';
   }
+}
+
+async function syncConversationsToCloud(conversations = []) {
+  await init();
+  if (!firebaseDb || !firebaseAuth?.currentUser?.emailVerified) {
+    return { ok: true, localOnly: true };
+  }
+  const uid = firebaseAuth.currentUser.uid;
+  const list = Array.isArray(conversations) ? conversations.slice(0, 40) : [];
+  if (list.length === 0) return { ok: true, cloud: true, count: 0 };
+  const c = syncCore();
+  let savedCount = 0;
+  for (const conv of list) {
+    if (!conv || !conv.id) continue;
+    const payload = c?.sanitizeConversationForCloud
+      ? c.sanitizeConversationForCloud(conv, uid)
+      : null;
+    if (!payload) continue;
+    const docPath = `userChats/${uid}/conversations/${payload.convId}`;
+    try {
+      const ref = doc(firebaseDb, 'userChats', uid, 'conversations', payload.convId);
+      const existingSnap = await getDoc(ref);
+      if (!existingSnap.exists()) {
+        await setDoc(ref, { ...payload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+      } else {
+        const prevMs = Number(existingSnap.data()?.clientUpdatedMs || 0);
+        const prevCount = Number(existingSnap.data()?.messageCount || 0);
+        if (payload.clientUpdatedMs >= prevMs || payload.messageCount > prevCount) {
+          await updateDoc(ref, {
+            title: payload.title,
+            projectId: payload.projectId,
+            messageCount: payload.messageCount,
+            messages: payload.messages,
+            clientUpdatedMs: payload.clientUpdatedMs,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+      savedCount += 1;
+    } catch (err) {
+      console.warn('Conversation cloud sync skipped:', docPath, err?.message || err);
+    }
+  }
+  if (savedCount > 0) {
+    lastSyncAt = Date.now();
+    notifyListeners();
+  }
+  return { ok: true, cloud: true, count: savedCount };
+}
+
+async function loadConversationsFromCloud() {
+  await init();
+  if (!firebaseDb || !firebaseAuth?.currentUser?.emailVerified) return [];
+  const uid = firebaseAuth.currentUser.uid;
+  try {
+    const q = query(
+      collection(firebaseDb, 'userChats', uid, 'conversations'),
+      where('ownerId', '==', uid),
+      limit(50)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: data.convId || d.id,
+        title: data.title || 'Nova conversa',
+        projectId: data.projectId || '',
+        messages: Array.isArray(data.messages) ? data.messages : [],
+        updatedAt: Number(data.clientUpdatedMs || 0),
+        clientUpdatedMs: Number(data.clientUpdatedMs || 0),
+      };
+    });
+  } catch (err) {
+    console.warn('Cloud conversations read skipped:', err?.message || err);
+    return [];
+  }
+}
+
+async function syncNeroVaultToCloud({ apiFetch } = {}) {
+  await init();
+  if (!isCreatorCloudUser()) return { ok: true, localOnly: true };
+  const fetcher = apiFetch || (typeof window !== 'undefined' && window.NexusApiFetch) || fetch;
+  try {
+    const res = await fetcher('/api/servion?action=nero_vault_export', { cache: 'no-store' });
+    if (!res.ok) return { ok: false, error: 'Não foi possível exportar o cofre do NERO.' };
+    const data = await res.json().catch(() => null);
+    const vault = data?.vault;
+    if (!vault || typeof vault !== 'object') return { ok: false };
+    const uid = firebaseAuth.currentUser.uid;
+    const stateRef = doc(firebaseDb, 'neroKnowledgeVault', 'state');
+    const statePayload = {
+      updatedByUid: uid,
+      enabled: Boolean(vault.enabled),
+      eternalGuard: true,
+      topicCursor: Math.max(0, Math.min(10000, Math.floor(Number(vault.topicCursor) || 0))),
+      totalVerifiedCount: Math.max(0, Number(vault.totalVerifiedCount || vault.records?.length || 0)),
+      totalDiscardedCount: Math.max(0, Number(vault.totalDiscardedCount || 0)),
+      lastRunAt: Math.max(0, Number(vault.lastRunAt || 0)),
+      lastTopic: String(vault.lastTopic || '').slice(0, 120),
+      clientUpdatedMs: Math.max(Date.now(), Number(vault.updatedAt || 0)),
+    };
+    const existingState = await getDoc(stateRef);
+    if (!existingState.exists()) {
+      await setDoc(stateRef, { ...statePayload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    } else {
+      await updateDoc(stateRef, { ...statePayload, updatedAt: serverTimestamp() });
+    }
+
+    const facts = Array.isArray(vault.records) ? vault.records.slice(0, 200) : [];
+    let factsSynced = 0;
+    for (const f of facts) {
+      if (!f || !f.id || !f.summary || !String(f.sourceUrl || '').startsWith('https://')) continue;
+      const factId = safeDocId(f.id, 'nf');
+      const fRef = doc(firebaseDb, 'neroKnowledgeVault', 'state', 'facts', factId);
+      const factPayload = {
+        updatedByUid: uid,
+        id: factId,
+        title: String(f.title || '').trim().slice(0, 180),
+        summary: String(f.summary || '').trim().slice(0, 2000),
+        topic: String(f.topic || '').trim().slice(0, 100),
+        sourceUrl: String(f.sourceUrl || '').trim().slice(0, 500),
+        sourceDomain: String(f.sourceDomain || '').trim().slice(0, 120),
+        sourceName: String(f.sourceName || '').trim().slice(0, 80),
+        verified: true,
+        fetchedAt: Math.max(0, Number(f.fetchedAt || Date.now())),
+        clientUpdatedMs: Math.max(0, Number(f.updatedAt || Date.now())),
+      };
+      if (!factPayload.title || factPayload.summary.length < 10) continue;
+      const existingFact = await getDoc(fRef);
+      if (!existingFact.exists()) {
+        await setDoc(fRef, { ...factPayload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+        factsSynced += 1;
+      } else if (factPayload.summary.length > String(existingFact.data()?.summary || '').length || factPayload.clientUpdatedMs > Number(existingFact.data()?.clientUpdatedMs || 0)) {
+        await updateDoc(fRef, {
+          updatedByUid: uid,
+          title: factPayload.title,
+          summary: factPayload.summary,
+          topic: factPayload.topic,
+          sourceUrl: factPayload.sourceUrl,
+          sourceDomain: factPayload.sourceDomain,
+          sourceName: factPayload.sourceName,
+          verified: true,
+          fetchedAt: factPayload.fetchedAt,
+          clientUpdatedMs: factPayload.clientUpdatedMs,
+          updatedAt: serverTimestamp(),
+        });
+        factsSynced += 1;
+      }
+    }
+    lastSyncAt = Date.now();
+    notifyListeners();
+    return { ok: true, cloud: true, factsSynced };
+  } catch (err) {
+    console.warn('NERO cloud sync skipped:', err?.message || err);
+    return { ok: false, error: err?.message || String(err) };
+  }
+}
+
+async function loadNeroVaultFromCloud({ apiFetch } = {}) {
+  await init();
+  if (!isCreatorCloudUser()) return { ok: true, localOnly: true, restored: false };
+  const fetcher = apiFetch || (typeof window !== 'undefined' && window.NexusApiFetch) || fetch;
+  try {
+    const stateSnap = await getDoc(doc(firebaseDb, 'neroKnowledgeVault', 'state'));
+    const cloudState = stateSnap.exists() ? stateSnap.data() : null;
+    const fq = query(
+      collection(firebaseDb, 'neroKnowledgeVault', 'state', 'facts'),
+      where('verified', '==', true),
+      limit(100)
+    );
+    const factsSnap = await getDocs(fq);
+    const facts = factsSnap.docs.map((d) => d.data());
+    if (!cloudState && facts.length === 0) return { ok: true, restored: false };
+    const r = await fetcher('/api/servion', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'nero_vault_merge',
+        state: cloudState || null,
+        facts,
+      }),
+    });
+    const out = await r.json().catch(() => ({}));
+    return { ok: r.ok, restored: Boolean((out?.addedCount || 0) > 0 || (out?.updatedCount || 0) > 0), summary: out?.vaultSummary || null };
+  } catch (err) {
+    console.warn('NERO cloud restore skipped:', err?.message || err);
+    return { ok: false, restored: false };
+  }
+}
+
+async function syncCustomVoicesToCloud({ apiFetch } = {}) {
+  await init();
+  if (!firebaseDb || !firebaseAuth?.currentUser?.emailVerified) return { ok: true, localOnly: true };
+  const fetcher = apiFetch || (typeof window !== 'undefined' && window.NexusApiFetch) || fetch;
+  try {
+    const res = await fetcher('/api/voice?action=catalog', { cache: 'no-store' });
+    if (!res.ok) return { ok: false };
+    const data = await res.json().catch(() => null);
+    const list = Array.isArray(data?.customVoices) ? data.customVoices : [];
+    const uid = firebaseAuth.currentUser.uid;
+    let synced = 0;
+    for (const v of list.slice(0, 60)) {
+      if (!v || !v.id || !v.label || !v.isMine) continue;
+      const voiceId = safeDocId(v.id, 'vc');
+      const vRef = doc(firebaseDb, 'customVoices', voiceId);
+      const payload = {
+        ownerId: uid,
+        voiceId,
+        label: String(v.label).trim().slice(0, 80),
+        provider: v.provider === 'elevenlabs' ? 'elevenlabs' : 'gemini_voice_design',
+        baseVoice: String(v.baseVoice || 'Kore').slice(0, 40),
+        externalVoiceId: String(v.externalVoiceId || '').slice(0, 128),
+        stylePrompt: String(v.stylePrompt || '').slice(0, 1000),
+        ownerDisplayName: String(v.ownerDisplayName || firebaseAuth.currentUser.displayName || 'Criador').slice(0, 80),
+        ownerHandle: String(v.ownerHandle || '').slice(0, 60),
+        visibility: v.visibility === 'private' ? 'private' : 'public',
+        hasUploadedSample: Boolean(v.hasUploadedSample),
+        consentAccepted: Boolean(v.consentAccepted),
+        rate: Math.max(0.5, Math.min(2, Number(v.settings?.rate ?? 0.95))),
+        pitch: Math.max(0.5, Math.min(2, Number(v.settings?.pitch ?? 1.0))),
+        stability: Math.max(0, Math.min(1, Number(v.settings?.stability ?? 0.5))),
+        similarity: Math.max(0, Math.min(1, Number(v.settings?.similarity ?? 0.78))),
+        clientUpdatedMs: Math.max(0, Number(v.updatedAt || v.createdAt || Date.now())),
+      };
+      const existing = await getDoc(vRef);
+      if (!existing.exists()) {
+        await setDoc(vRef, { ...payload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+        synced += 1;
+      } else if (existing.data()?.ownerId === uid) {
+        const { ownerId, voiceId: _vid, ...patch } = payload;
+        await updateDoc(vRef, { ...patch, updatedAt: serverTimestamp() });
+        synced += 1;
+      }
+    }
+    return { ok: true, cloud: true, synced };
+  } catch (err) {
+    console.warn('Custom voices cloud sync skipped:', err?.message || err);
+    return { ok: false };
+  }
+}
+
+async function loadCustomVoicesFromCloud({ apiFetch } = {}) {
+  await init();
+  if (!firebaseDb || !firebaseAuth?.currentUser?.emailVerified) return { ok: true, localOnly: true, mergedCount: 0 };
+  const fetcher = apiFetch || (typeof window !== 'undefined' && window.NexusApiFetch) || fetch;
+  try {
+    const q = query(
+      collection(firebaseDb, 'customVoices'),
+      where('visibility', '==', 'public'),
+      limit(80)
+    );
+    const snap = await getDocs(q);
+    const voices = snap.docs.map((d) => {
+      const x = d.data();
+      return { ...x, id: x.voiceId || d.id };
+    });
+    if (voices.length === 0) return { ok: true, mergedCount: 0 };
+    const r = await fetcher('/api/voice', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'merge_custom_voices', voices }),
+    });
+    const out = await r.json().catch(() => ({}));
+    return { ok: r.ok, mergedCount: Number(out?.total || 0) };
+  } catch (err) {
+    console.warn('Custom voices cloud restore skipped:', err?.message || err);
+    return { ok: false, mergedCount: 0 };
+  }
+}
+
+async function syncAllToCloud({ serverUser, apiFetch, getState, getRules } = {}) {
+  await init();
+  if (!firebaseDb || !firebaseAuth?.currentUser?.emailVerified) {
+    return { ok: true, localOnly: true, error: 'Conecte sua conta Google para salvar tudo na nuvem Firebase.' };
+  }
+  setSyncing(true);
+  try {
+    const user = serverUser || null;
+    if (user) await saveProfile(user);
+    const rulesObj = typeof getRules === 'function' ? getRules() : window.NexusAppRulesEditorUi?.getCachedRules?.();
+    if (user?.isCreator && rulesObj) await saveRules(rulesObj);
+    await flushWorkspaceToCloud({ force: true });
+    const curState = typeof getState === 'function' ? getState() : window.NerviyPersistenceBridge?.getState?.();
+    if (curState?.conversations?.length) {
+      await syncConversationsToCloud(curState.conversations);
+    }
+    await syncCustomVoicesToCloud({ apiFetch });
+    await saveServionSnapshot().catch(() => {});
+    if (user?.isCreator && isCreatorCloudUser()) {
+      await syncNeroVaultToCloud({ apiFetch });
+    }
+    lastSyncAt = Date.now();
+    lastCloudError = '';
+    return { ok: true, cloud: true, syncedAt: lastSyncAt };
+  } catch (err) {
+    lastCloudError = err?.message || 'Erro ao sincronizar tudo na nuvem.';
+    return { ok: false, localOnly: true, error: lastCloudError };
+  } finally {
+    setSyncing(false);
+  }
+}
+
+function renderSyncBadge(btnEl, opts = {}) {
+  if (!btnEl) return;
+  const st = getStatus();
+  const c = syncCore();
+  const view = c?.resolveSyncBadgeState
+    ? c.resolveSyncBadgeState(st, { online: browserOnline() })
+    : {
+      mode: st.signedIn && st.emailVerified ? 'cloud' : 'local_only',
+      label: st.signedIn && st.emailVerified ? 'Nuvem ativa' : 'Apenas local · Conectar Google',
+      tone: st.signedIn && st.emailVerified ? 'ok' : 'warn',
+      detail: st.signedIn && st.emailVerified ? 'Firestore sincronizado.' : 'Conecte Google para backup na nuvem.',
+    };
+  btnEl.dataset.syncMode = view.mode;
+  btnEl.dataset.syncTone = view.tone;
+  btnEl.title = view.detail;
+  btnEl.setAttribute('aria-label', `${view.label}. ${view.detail}`);
+  btnEl.textContent = view.mode === 'cloud'
+    ? `☁ ${view.label}`
+    : view.mode === 'syncing'
+      ? `↻ ${view.label}`
+      : view.mode === 'offline'
+        ? `○ ${view.label}`
+        : `⚠ ${view.label}`;
+  btnEl.onclick = async () => {
+    if (typeof opts.onClick === 'function') {
+      opts.onClick(view, st);
+      return;
+    }
+    if (view.mode === 'local_only') {
+      try {
+        await signInGoogle();
+        if (typeof opts.onConnected === 'function') await opts.onConnected();
+      } catch (err) {
+        opts.onToast?.(err?.message || 'Não foi possível conectar Google.');
+      }
+    } else if (view.mode === 'cloud' || view.mode === 'error') {
+      const out = await syncAllToCloud(opts);
+      if (out?.cloud) opts.onToast?.('☁ Tudo sincronizado com a nuvem Firestore!');
+      else if (out?.error) opts.onToast?.(out.error);
+    }
+  };
+}
+
+let neroSyncTimer = null;
+let voiceSyncTimer = null;
+if (typeof window !== 'undefined') {
+  window.addEventListener('nerviy:nero-vault-updated', () => {
+    if (neroSyncTimer) clearTimeout(neroSyncTimer);
+    neroSyncTimer = setTimeout(() => { syncNeroVaultToCloud().catch(() => {}); }, 1500);
+  });
+  window.addEventListener('nerviy:custom-voice-updated', () => {
+    if (voiceSyncTimer) clearTimeout(voiceSyncTimer);
+    voiceSyncTimer = setTimeout(() => { syncCustomVoicesToCloud().catch(() => {}); }, 1200);
+  });
 }
 
 function hasPendingWrites() {
@@ -1789,6 +2240,14 @@ const NexusCloudSync = {
   saveLauncherBrand,
   saveServionSnapshot,
   loadServionSnapshot,
+  syncConversationsToCloud,
+  loadConversationsFromCloud,
+  syncNeroVaultToCloud,
+  loadNeroVaultFromCloud,
+  syncCustomVoicesToCloud,
+  loadCustomVoicesFromCloud,
+  syncAllToCloud,
+  renderSyncBadge,
   saveSpacecraftConfig,
   loadSpacecraftConfig,
   saveOperatorOrbitPrefs,

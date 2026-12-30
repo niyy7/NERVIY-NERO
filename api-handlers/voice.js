@@ -9,6 +9,7 @@ const Accounts = require('../lib/accountsCore');
 const ApiSecurity = require('../lib/apiSecurity');
 const AiVault = require('../lib/aiVaultCore');
 const VoiceCore = require('../lib/voiceCore');
+const CloudSyncCore = require('../lib/cloudSyncCore');
 const { isAuthorized, getCurrentUserAsync } = require('./auth');
 
 const execFileAsync = promisify(execFile);
@@ -829,6 +830,70 @@ module.exports = async function handler(req, res) {
     } catch (err) {
       return sendJson(res, 400, { error: err?.message || 'Dados inválidos para salvar voz.' });
     }
+  }
+
+  if (postAction === 'merge_custom_voices') {
+    if (!currentUser) {
+      return sendJson(res, 401, { error: 'Faça login para sincronizar suas vozes.' });
+    }
+    const currentUserId = String(currentUser.id || currentUser.uid || '').trim();
+    const incoming = Array.isArray(body.voices) ? body.voices.slice(0, 120) : [];
+    const existing = readCustomVoices();
+    const existingById = new Map(existing.filter((v) => v && v.id).map((v) => [String(v.id), v]));
+    const cleanIncoming = [];
+    for (const v of incoming) {
+      if (!v || typeof v.id !== 'string' || typeof v.label !== 'string') continue;
+      const safeId = CloudSyncCore.sanitizeDocId(v.id || v.voiceId, 'vc');
+      const incomingOwner = String(v.ownerId || v.ownerUid || '').trim().slice(0, 128);
+      const existingMatch = existingById.get(safeId);
+      // Never allow non-creators to overwrite another user's voice or impersonate another ownerUid.
+      if (!isCreator) {
+        if (existingMatch && existingMatch.ownerUid && String(existingMatch.ownerUid) !== currentUserId) {
+          continue;
+        }
+        if (incomingOwner && incomingOwner !== currentUserId) {
+          continue;
+        }
+      }
+      const effectiveOwnerUid = isCreator
+        ? (incomingOwner || (existingMatch ? String(existingMatch.ownerUid || '') : currentUserId))
+        : currentUserId;
+      cleanIncoming.push({
+        id: safeId,
+        label: String(v.label).trim().slice(0, 80),
+        provider: v.provider === 'elevenlabs' ? 'elevenlabs' : 'gemini_voice_design',
+        baseVoice: String(v.baseVoice || 'Kore').slice(0, 40),
+        externalVoiceId: String(v.externalVoiceId || '').slice(0, 128),
+        stylePrompt: String(v.stylePrompt || '').slice(0, 1000),
+        settings: {
+          rate: Number.isFinite(Number(v.rate)) ? Math.max(0.5, Math.min(2, Number(v.rate))) : 0.95,
+          pitch: Number.isFinite(Number(v.pitch)) ? Math.max(0.5, Math.min(2, Number(v.pitch))) : 1.0,
+          stability: Number.isFinite(Number(v.stability)) ? Math.max(0, Math.min(1, Number(v.stability))) : 0.5,
+          similarity: Number.isFinite(Number(v.similarity)) ? Math.max(0, Math.min(1, Number(v.similarity))) : 0.78,
+        },
+        ownerUid: effectiveOwnerUid,
+        ownerDisplayName: String(v.ownerDisplayName || 'Criador').slice(0, 80),
+        ownerHandle: String(v.ownerHandle || '').slice(0, 60),
+        visibility: v.visibility === 'private' ? 'private' : 'public',
+        hasUploadedSample: Boolean(v.hasUploadedSample),
+        consentAccepted: Boolean(v.consentAccepted),
+        createdAt: Number(v.createdAt || v.clientUpdatedMs || Date.now()),
+        updatedAt: Number(v.clientUpdatedMs || v.updatedAt || Date.now()),
+      });
+    }
+    const merged = CloudSyncCore.mergeCustomVoicesSafe(existing, cleanIncoming).slice(0, 120);
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const tmp = `${CUSTOM_VOICES_FILE}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify({ version: 1, updatedAt: Date.now(), voices: merged }, null, 2), 'utf8');
+    fs.renameSync(tmp, CUSTOM_VOICES_FILE);
+    const publicVoices = merged
+      .filter((v) => isCreator || v.visibility !== 'private' || String(v.ownerUid || '') === currentUserId)
+      .map((v) => ({
+        ...v,
+        ownerUid: undefined,
+        isMine: Boolean(currentUserId && String(v.ownerUid || '') === currentUserId),
+      }));
+    return sendJson(res, 200, { ok: true, total: publicVoices.length, voices: publicVoices });
   }
 
   if (postAction === 'elevenlabs_add_consented_voice') {

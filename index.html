@@ -332,6 +332,7 @@
           <button class="icon-btn" id="voiceGlobalToggle" type="button" title="Voz Clonada Feminina da IA" aria-pressed="true" aria-label="Alternar voz clonada da IA">🔊</button>
           <button class="icon-btn" id="signalsTopBtn" type="button" title="Signal Center" aria-label="Signal Center">🔔<span class="notif-count" id="notifCount" hidden>0</span></button>
           <button class="icon-btn" id="settingsTop2" type="button" title="Configurações" aria-label="Configurações">⚙</button>
+          <button class="secondary-btn btn-xs topbar-cloud-sync-btn" id="topbarCloudSyncBtn" type="button" data-sync-mode="local_only" data-sync-tone="warn" title="Status de sincronização com o Firestore">⚠ Apenas local · Conectar Google</button>
           <div id="topbarAccountMount" class="topbar-account-mount"></div>
         </div>
       </header>
@@ -2381,6 +2382,7 @@
   <script type="module" src="/modules/blenderChatPreview.js"></script>
   <script src="/lib/persistenceAuditCore.js" defer></script>
   <script src="/modules/persistenceAuditorUi.js" defer></script>
+  <script src="/lib/cloudSyncCore.js" defer></script>
   <script type="module" src="/modules/firebaseSync.js"></script>
   <script src="/app.js" defer></script>
 </body>

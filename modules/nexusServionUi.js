@@ -2037,6 +2037,7 @@
         if (r.ok && d.vaultSummary) {
           ui.neroVault = d.vaultSummary;
           ui.neroLastMsg = nextEnabled ? 'Modo Start ativado' : 'Aprendizado pausado';
+          try { window.dispatchEvent(new CustomEvent('nerviy:nero-vault-updated')); } catch {}
         } else {
           ui.neroLastMsg = d.error || 'Falha ao alternar Start/Pausar';
         }
@@ -2065,6 +2066,7 @@
           ui.neroVault = d.vaultSummary;
           ui.neroLastMsg = `${d.topic}: +${d.addedCount || 0} novo(s), ${d.discardedCount || 0} descartado(s)`;
           if ((d.addedCount || 0) > 0) burstLearningVfx();
+          try { window.dispatchEvent(new CustomEvent('nerviy:nero-vault-updated')); } catch {}
         } else {
           ui.neroLastMsg = d.error || 'Falha no estudo manual';
         }

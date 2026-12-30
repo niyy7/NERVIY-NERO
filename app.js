@@ -2446,6 +2446,10 @@
                 data.user = restoredData.user;
                 data.sessionTtlDays = restoredData.sessionTtlDays || 90;
                 data.sessionExpiresAt = restoredData.sessionExpiresAt || 0;
+                if (restoredData.token) {
+                  data.token = restoredData.token;
+                  try { localStorage.setItem(USER_TOKEN_KEY, restoredData.token); } catch {}
+                }
                 if (restoredData.creatorDeviceToken) {
                   data.creatorDeviceToken = restoredData.creatorDeviceToken;
                   data.creatorDeviceTrusted = true;
@@ -11312,7 +11316,9 @@
     if (Array.isArray(idbSettings.customCommands)) state.customCommands = idbSettings.customCommands;
     if (idbSettings.drafts && typeof idbSettings.drafts === 'object') state.drafts = idbSettings.drafts;
     if (Array.isArray(idbSettings.conversations) && idbSettings.conversations.length) {
-      state.conversations = idbSettings.conversations;
+      state.conversations = window.NexusCloudSyncCore?.mergeConversationsSafe
+        ? window.NexusCloudSyncCore.mergeConversationsSafe(state.conversations, idbSettings.conversations)
+        : idbSettings.conversations;
       if (idbSettings.activeId) state.activeId = idbSettings.activeId;
       renderConversationList();
     }
@@ -11359,6 +11365,53 @@
     window.NexusCloudSync.loadAppSettings().then((idbSettings) => {
       applyWorkspaceSnapshotToState(idbSettings);
     }).catch(() => {});
+  }
+  const syncTopbarCloudBadge = () => {
+    const btn = $('topbarCloudSyncBtn');
+    if (!btn || !window.NexusCloudSync?.renderSyncBadge) return;
+    window.NexusCloudSync.renderSyncBadge(btn, {
+      serverUser: state.auth?.user || null,
+      apiFetch,
+      getState: () => state,
+      getRules: () => window.NexusAppRulesEditorUi?.getCachedRules?.(),
+      onToast: showToast,
+      onConnected: async () => {
+        const idToken = await window.NexusCloudSync.getIdToken(true);
+        if (idToken) {
+          const r = await apiFetch('/api/auth', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'firebase_restore', idToken }),
+          });
+          const rd = await parseJsonSafe(r);
+          if (r.ok && rd?.token) {
+            try { localStorage.setItem(USER_TOKEN_KEY, rd.token); } catch {}
+          }
+          if (rd?.creatorDeviceToken) {
+            try { localStorage.setItem(CREATOR_DEVICE_KEY, rd.creatorDeviceToken); } catch {}
+          }
+        }
+        await window.NexusCloudSync.syncAllToCloud({
+          serverUser: state.auth?.user || null,
+          apiFetch,
+          getState: () => state,
+          getRules: () => window.NexusAppRulesEditorUi?.getCachedRules?.(),
+        });
+        const rec = await window.NexusCloudSync.reconcileOnBoot({
+          serverUser: state.auth?.user || null,
+          apiFetch,
+          force: true,
+        }).catch(() => null);
+        if (rec?.workspace) applyWorkspaceSnapshotToState(rec.workspace);
+        showToast('☁ Conta Google vinculada! Login permanente e backup total ativos.');
+        await checkAuth();
+      },
+    });
+  };
+  if (typeof window !== 'undefined') {
+    window.addEventListener('nexus:cloud-status', syncTopbarCloudBadge);
+    setTimeout(syncTopbarCloudBadge, 300);
+    setTimeout(syncTopbarCloudBadge, 1800);
   }
   if ($('messageInput') && state.drafts?.chat) {
     $('messageInput').value = state.drafts.chat;
