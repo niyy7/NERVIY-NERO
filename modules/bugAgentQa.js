@@ -434,11 +434,11 @@
       console.error = function (...args) {
         try {
           const text = args.map((a) => (a instanceof Error ? a.message : String(a))).join(' ');
-          const benign = /WebSocket|HMR|favicon|nerviy|SwiftShader|ResizeObserver|AbortError|401|403|QuotaExceeded|Firebase.*offline/i;
+          const benign = /WebSocket|HMR|favicon|SwiftShader|ResizeObserver|AbortError/i;
           if (text && !benign.test(text)) {
             recordBug({
               category: 'console',
-              severity: /TypeError|ReferenceError|SyntaxError|PERMISSION_DENIED/i.test(text) ? 'high' : 'medium',
+              severity: /TypeError|ReferenceError|SyntaxError|PERMISSION_DENIED|QuotaExceeded|401|403/i.test(text) ? 'high' : 'medium',
               area: 'Console Error',
               fingerprint: `console_err:${text.slice(0, 56)}`,
               title: `Erro no console: ${text.slice(0, 80)}`,

@@ -303,15 +303,15 @@ function buildLocalProfileSnapshot(user) {
     region: String(user.region || 'BR-Sudeste').slice(0, 40),
     avatar: {
       url: String(avatarObj.url || ''),
-      posX: Math.max(0, Math.min(100, Number(avatarObj.posX ?? 50))),
-      posY: Math.max(0, Math.min(100, Number(avatarObj.posY ?? 50))),
-      scale: Math.max(50, Math.min(300, Number(avatarObj.scale ?? 100))),
+      posX: Number.isFinite(Number(avatarObj.posX)) ? Math.max(0, Math.min(100, Math.round(Number(avatarObj.posX)))) : 50,
+      posY: Number.isFinite(Number(avatarObj.posY)) ? Math.max(0, Math.min(100, Math.round(Number(avatarObj.posY)))) : 50,
+      scale: Number.isFinite(Number(avatarObj.scale)) ? Math.max(100, Math.min(220, Math.round(Number(avatarObj.scale)))) : 100,
     },
     banner: {
       url: String(bannerObj.url || ''),
-      posX: Math.max(0, Math.min(100, Number(bannerObj.posX ?? 50))),
-      posY: Math.max(0, Math.min(100, Number(bannerObj.posY ?? 50))),
-      scale: Math.max(50, Math.min(300, Number(bannerObj.scale ?? 100))),
+      posX: Number.isFinite(Number(bannerObj.posX)) ? Math.max(0, Math.min(100, Math.round(Number(bannerObj.posX)))) : 50,
+      posY: Number.isFinite(Number(bannerObj.posY)) ? Math.max(0, Math.min(100, Math.round(Number(bannerObj.posY)))) : 50,
+      scale: Number.isFinite(Number(bannerObj.scale)) ? Math.max(100, Math.min(220, Math.round(Number(bannerObj.scale)))) : 100,
     },
     preferences: user.preferences && typeof user.preferences === 'object' ? user.preferences : {},
     creatorEmblem: user.creatorEmblem || null,
@@ -557,9 +557,9 @@ async function loadBestProfileSnapshot() {
           region: d.region,
           avatar: {
             url: d.avatarUrl || '',
-            posX: Number(d.avatarPosX ?? 50),
-            posY: Number(d.avatarPosY ?? 50),
-            scale: Number(d.avatarScale ?? 100),
+            posX: Number.isFinite(Number(d.avatarPosX)) ? Math.max(0, Math.min(100, Math.round(Number(d.avatarPosX)))) : 50,
+            posY: Number.isFinite(Number(d.avatarPosY)) ? Math.max(0, Math.min(100, Math.round(Number(d.avatarPosY)))) : 50,
+            scale: Number.isFinite(Number(d.avatarScale)) ? Math.max(100, Math.min(220, Math.round(Number(d.avatarScale)))) : 100,
           },
           banner: {
             url: d.bannerUrl || '',
@@ -677,7 +677,12 @@ async function reconcileOnBoot({ serverUser, apiFetch, force = false } = {}) {
       || (bestProfile.preferredCallName && bestProfile.preferredCallName !== 'Lipex_ttrem7')
       || bestProfile.bio
     );
-    const shouldRestoreProfile = force || (seedWiped && snapCustomized) || (snapTime > serverUpdatedAt + 2000 && snapCustomized);
+    const hasCustomPrefs = Boolean(
+      bestProfile.preferences
+      && typeof bestProfile.preferences === 'object'
+      && Object.keys(bestProfile.preferences).length > 0
+    );
+    const shouldRestoreProfile = force || (seedWiped && (snapCustomized || hasCustomPrefs)) || (snapTime > serverUpdatedAt + 2000 && (snapCustomized || hasCustomPrefs));
 
     if (shouldRestoreProfile) {
       try {
@@ -796,11 +801,29 @@ async function reconcileOnBoot({ serverUser, apiFetch, force = false } = {}) {
     } catch {}
   }
 
+  // 3. Reconcile Full Workspace State (Settings, Modules, KlyraTalk)
+  let restoredWorkspace = null;
+  try {
+    const bestWs = await loadAppSettings();
+    if (bestWs && typeof bestWs === 'object') {
+      restoredWorkspace = bestWs;
+      const localRaw = (() => {
+        try { return JSON.parse(localStorage.getItem('nexus-orion-state-v1') || 'null'); } catch { return null; }
+      })();
+      const localTs = Number(localRaw?.clientUpdatedMs || 0);
+      const wsTs = Number(bestWs.clientUpdatedMs || bestWs.savedAt || 0);
+      if (force || !localRaw || wsTs > localTs + 1500) {
+        restoredAnything = true;
+      }
+    }
+  } catch {}
+
   return {
     restored: restoredAnything,
     user: restoredUser,
     rules: restoredRules,
     brand: restoredBrand,
+    workspace: restoredWorkspace,
   };
 }
 
@@ -845,8 +868,8 @@ function renderCloudCard(containerEl, opts = {}) {
     <div class="cloud-sync-card">
       <div class="cloud-sync-head">
         <div>
-          <h3>☁ Backup Permanente &amp; Nuvem Firebase</h3>
-          <p class="panel-note">Protege sua foto de perfil, capa, nome, preferências visuais, ícone do app e regras globais contra reinicializações ou atualizações do sistema.</p>
+          <h3>☁ Backup Completo &amp; Nuvem Firebase</h3>
+          <p class="panel-note">Salva automaticamente todo o app: foto de perfil (sem zoom bugado), capa, nome, configurações de todos os módulos, memória, preferências visuais e KlyraTalk contra atualizações ou longos períodos fechado.</p>
         </div>
         <span class="badge-chip ${st.signedIn ? 'tone-cyan' : ''}">${st.signedIn ? 'Nuvem Ativa' : 'Cofre Local Ativo'}</span>
       </div>
@@ -855,14 +878,14 @@ function renderCloudCard(containerEl, opts = {}) {
         <div>
           <strong>${st.signedIn ? `Conectado: ${esc(st.email || st.displayName)}` : 'Modo Cofre Local (IndexedDB ativo)'}</strong>
           <small>${st.signedIn
-            ? `Firestore sincronizado · Último envio: ${esc(syncTimeLabel)}`
-            : 'Conecte sua conta Google para replicar seu perfil e regras na nuvem Firebase em qualquer aparelho.'}</small>
+            ? `Firestore sincronizado (Perfil + Espaço Completo + KlyraTalk) · Último envio: ${esc(syncTimeLabel)}`
+            : 'Conecte sua conta Google para sincronizar TODO o app na nuvem Firebase e recuperar tudo em qualquer aparelho.'}</small>
           ${st.lastError ? `<small style="color:#fda4af;display:block;margin-top:3px;">Aviso: ${esc(st.lastError)}</small>` : ''}
         </div>
         <div class="cloud-sync-actions">
           ${st.signedIn
-            ? `<button class="primary-btn btn-xs" id="cloudSyncNowBtn" type="button">☁ Enviar Agora</button>
-               <button class="secondary-btn btn-xs" id="cloudRestoreNowBtn" type="button">↺ Restaurar da Nuvem</button>
+            ? `<button class="primary-btn btn-xs" id="cloudSyncNowBtn" type="button">☁ Salvar Tudo Agora</button>
+               <button class="secondary-btn btn-xs" id="cloudRestoreNowBtn" type="button">↺ Restaurar Tudo</button>
                <button class="secondary-btn btn-xs" id="cloudSignOutBtn" type="button">Desconectar</button>`
             : `<button class="primary-btn btn-xs" id="cloudSignInGoogleBtn" type="button">🔐 Conectar Google Cloud (Firebase)</button>
                <button class="secondary-btn btn-xs" id="cloudRestoreLocalBtn" type="button">↺ Restaurar Cofre Local</button>`}
@@ -1242,6 +1265,383 @@ if (typeof window !== 'undefined') {
   window.addEventListener('nerviy:bug-agent-update', scheduleServionAutoSync);
 }
 
+let workspaceSyncTimer = null;
+let pendingWorkspaceObj = null;
+let pendingKlyraObj = null;
+let dirtyWorkspace = false;
+let lastWorkspaceSig = '';
+
+function simplePayloadSig(a, b) {
+  const s = `${a.length}:${a.slice(0, 180)}:${a.slice(-180)}|${b.length}:${b.slice(0, 180)}:${b.slice(-180)}`;
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i += 1) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `${a.length}:${b.length}:${(h >>> 0).toString(36)}`;
+}
+
+async function flushWorkspaceToCloud(opts = {}) {
+  const force = Boolean(opts && opts.force);
+  await init();
+  if (!firebaseDb || !firebaseAuth?.currentUser || !firebaseAuth.currentUser.emailVerified) {
+    return { ok: true, localOnly: true };
+  }
+  const uid = firebaseAuth.currentUser.uid;
+  const docPath = `appWorkspaceState/${uid}`;
+  try {
+    const localSettings = pendingWorkspaceObj || (await idbGet('app_settings')) || {};
+    const localKlyra = pendingKlyraObj || (await idbGet('klyra_workspace')) || {};
+    const stateJson = JSON.stringify(localSettings).slice(0, 239000);
+    const klyraStateJson = JSON.stringify(localKlyra).slice(0, 119000);
+    const sig = simplePayloadSig(stateJson, klyraStateJson);
+    if (!force && sig === lastWorkspaceSig && !dirtyWorkspace) {
+      return { ok: true, cloud: true, skippedNoOp: true };
+    }
+    const clientUpdatedMs = Math.max(Number(localSettings.clientUpdatedMs || 0), Number(localKlyra.clientUpdatedMs || 0), Date.now());
+    const ref = doc(firebaseDb, 'appWorkspaceState', uid);
+    const existingSnap = await getDoc(ref);
+    if (!existingSnap.exists()) {
+      await setDoc(ref, {
+        ownerId: uid,
+        stateJson,
+        klyraStateJson,
+        clientUpdatedMs,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(ref, {
+        stateJson,
+        klyraStateJson,
+        clientUpdatedMs,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    lastWorkspaceSig = sig;
+    dirtyWorkspace = false;
+    lastSyncAt = Date.now();
+    lastCloudError = '';
+    notifyListeners();
+    return { ok: true, cloud: true, syncedAt: lastSyncAt };
+  } catch (err) {
+    try {
+      handleFirestoreError(err, OperationType.WRITE, docPath);
+    } catch (loggedErr) {
+      return { ok: true, localOnly: true, error: loggedErr.message };
+    }
+  }
+}
+
+function scheduleWorkspaceCloudFlush() {
+  dirtyWorkspace = true;
+  if (workspaceSyncTimer) clearTimeout(workspaceSyncTimer);
+  workspaceSyncTimer = setTimeout(() => {
+    workspaceSyncTimer = null;
+    flushWorkspaceToCloud().catch(() => {});
+  }, 1100);
+}
+
+if (typeof window !== 'undefined') {
+  const flushNow = () => {
+    if (workspaceSyncTimer || dirtyWorkspace) {
+      if (workspaceSyncTimer) {
+        clearTimeout(workspaceSyncTimer);
+        workspaceSyncTimer = null;
+      }
+      flushWorkspaceToCloud({ force: true }).catch(() => {});
+    }
+  };
+  window.addEventListener('pagehide', flushNow);
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flushNow();
+    });
+  }
+}
+
+async function saveAppSettings(settingsObj) {
+  if (!settingsObj || typeof settingsObj !== 'object') return false;
+  const payload = { ...settingsObj, savedAt: Date.now(), clientUpdatedMs: Number(settingsObj.clientUpdatedMs || Date.now()) };
+  pendingWorkspaceObj = payload;
+  const ok = await idbSet('app_settings', payload);
+  scheduleWorkspaceCloudFlush();
+  return ok;
+}
+
+async function loadAppSettings() {
+  const localSnap = await idbGet('app_settings');
+  let cloudSnap = null;
+  await init();
+  if (firebaseDb && firebaseAuth?.currentUser?.emailVerified) {
+    try {
+      const snap = await getDoc(doc(firebaseDb, 'appWorkspaceState', firebaseAuth.currentUser.uid));
+      if (snap.exists()) {
+        const d = snap.data();
+        const parsed = d.stateJson ? JSON.parse(d.stateJson) : null;
+        if (parsed && typeof parsed === 'object') {
+          cloudSnap = { ...parsed, clientUpdatedMs: Number(d.clientUpdatedMs || parsed.clientUpdatedMs || 0) };
+        }
+      }
+    } catch {}
+  }
+  if (cloudSnap && localSnap) {
+    return (Number(cloudSnap.clientUpdatedMs || 0) >= Number(localSnap.clientUpdatedMs || localSnap.savedAt || 0))
+      ? { ...localSnap, ...cloudSnap }
+      : localSnap;
+  }
+  return cloudSnap || localSnap || null;
+}
+
+async function saveKlyraWorkspace(klyraObj = {}) {
+  const existing = pendingKlyraObj || (await idbGet('klyra_workspace').catch(() => null)) || {};
+  const clean = {
+    ...existing,
+    ...(klyraObj && typeof klyraObj === 'object' ? klyraObj : {}),
+    clientUpdatedMs: Date.now(),
+  };
+  pendingKlyraObj = clean;
+  await idbSet('klyra_workspace', clean);
+  scheduleWorkspaceCloudFlush();
+  return true;
+}
+
+async function loadKlyraWorkspace() {
+  const localSnap = await idbGet('klyra_workspace');
+  let cloudSnap = null;
+  await init();
+  if (firebaseDb && firebaseAuth?.currentUser?.emailVerified) {
+    try {
+      const snap = await getDoc(doc(firebaseDb, 'appWorkspaceState', firebaseAuth.currentUser.uid));
+      if (snap.exists() && snap.data().klyraStateJson) {
+        const parsed = JSON.parse(snap.data().klyraStateJson);
+        if (parsed && typeof parsed === 'object') cloudSnap = parsed;
+      }
+    } catch {}
+  }
+  if (cloudSnap && localSnap) {
+    return (Number(cloudSnap.clientUpdatedMs || 0) >= Number(localSnap.clientUpdatedMs || 0))
+      ? { ...localSnap, ...cloudSnap }
+      : localSnap;
+  }
+  return cloudSnap || localSnap || null;
+}
+
+const KLYRA_AGE_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+
+function normalizeKlyraProfileRecord(raw = {}, fallback = {}) {
+  const allowedThemes = ['nexus-cyan', 'violet-dusk', 'slate-dark', 'light'];
+  const allowedLangs = ['pt-BR', 'en-US', 'es-ES'];
+  const ageVerifiedAt = Math.max(0, Number(raw.ageVerifiedAt ?? fallback.ageVerifiedAt ?? 0) || 0);
+  const ageRevalidateAfter = Math.max(
+    0,
+    Number(
+      raw.ageRevalidateAfter
+      ?? fallback.ageRevalidateAfter
+      ?? (ageVerifiedAt > 0 ? ageVerifiedAt + KLYRA_AGE_TTL_MS : 0)
+    ) || 0
+  );
+  const ageContested = Boolean(raw.ageContested ?? fallback.ageContested ?? false);
+  const ttlExpired = ageVerifiedAt > 0 && ageRevalidateAfter > 0 && Date.now() > ageRevalidateAfter;
+  const rawAdult = Boolean(raw.isAdultVerified ?? fallback.isAdultVerified ?? false);
+  const rawTier = (raw.communityTier ?? fallback.communityTier) === 'adult_18' ? 'adult_18' : 'teen_sfw';
+  const effectiveAdult = !ageContested && !ttlExpired && rawAdult && rawTier === 'adult_18';
+  const preferredCategories = Array.isArray(raw.preferredCategories)
+    ? raw.preferredCategories.slice(0, 12).map((c) => String(c || '').trim().slice(0, 32)).filter(Boolean)
+    : (Array.isArray(fallback.preferredCategories) ? fallback.preferredCategories.slice(0, 12) : []);
+
+  return {
+    theme: allowedThemes.includes(raw.theme) ? raw.theme : (allowedThemes.includes(fallback.theme) ? fallback.theme : 'violet-dusk'),
+    language: allowedLangs.includes(raw.language) ? raw.language : (allowedLangs.includes(fallback.language) ? fallback.language : 'pt-BR'),
+    communityTier: effectiveAdult ? 'adult_18' : 'teen_sfw',
+    isAdultVerified: effectiveAdult,
+    ageVerifiedAt: ttlExpired ? 0 : ageVerifiedAt,
+    ageRevalidateAfter: ttlExpired ? 0 : ageRevalidateAfter,
+    ageContested,
+    pureMode: Boolean(raw.pureMode ?? fallback.pureMode ?? false),
+    preferredCategories,
+    clientUpdatedMs: Math.max(0, Number(raw.clientUpdatedMs || raw.savedAt || Date.now()) || Date.now()),
+  };
+}
+
+async function saveKlyraProfile(profile = {}) {
+  const clean = normalizeKlyraProfileRecord({
+    ...profile,
+    clientUpdatedMs: Number(profile.clientUpdatedMs || Date.now()),
+  });
+  await idbSet('klyra_profile', { ...clean, savedAt: clean.clientUpdatedMs });
+  try {
+    localStorage.setItem('klyra_age_vault_v2', JSON.stringify(clean));
+  } catch {}
+  await init();
+  if (!firebaseDb || !firebaseAuth?.currentUser?.emailVerified) return { ok: true, localOnly: true, profile: clean };
+  const uid = firebaseAuth.currentUser.uid;
+  const docPath = `klyraProfiles/${uid}`;
+  try {
+    const ref = doc(firebaseDb, 'klyraProfiles', uid);
+    const existingSnap = await getDoc(ref);
+    if (!existingSnap.exists()) {
+      await setDoc(ref, {
+        ownerId: uid,
+        theme: clean.theme,
+        language: clean.language,
+        communityTier: clean.communityTier,
+        isAdultVerified: clean.isAdultVerified,
+        ageVerifiedAt: clean.ageVerifiedAt,
+        ageRevalidateAfter: clean.ageRevalidateAfter,
+        ageContested: false,
+        pureMode: clean.pureMode,
+        preferredCategories: clean.preferredCategories,
+        clientUpdatedMs: clean.clientUpdatedMs,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      const existingData = existingSnap.data() || {};
+      const patch = {
+        theme: clean.theme,
+        language: clean.language,
+        communityTier: existingData.ageContested ? 'teen_sfw' : clean.communityTier,
+        isAdultVerified: existingData.ageContested ? false : clean.isAdultVerified,
+        ageVerifiedAt: clean.ageVerifiedAt,
+        ageRevalidateAfter: clean.ageRevalidateAfter,
+        pureMode: clean.pureMode,
+        preferredCategories: clean.preferredCategories,
+        clientUpdatedMs: clean.clientUpdatedMs,
+        updatedAt: serverTimestamp(),
+      };
+      await updateDoc(ref, patch);
+    }
+    return { ok: true, cloud: true, profile: clean };
+  } catch (err) {
+    try { handleFirestoreError(err, OperationType.WRITE, docPath); } catch (e) { return { ok: true, localOnly: true, profile: clean, error: e.message }; }
+  }
+}
+
+async function loadKlyraProfile() {
+  let localSnap = await idbGet('klyra_profile').catch(() => null);
+  try {
+    const rawLs = localStorage.getItem('klyra_age_vault_v2');
+    if (rawLs) {
+      const parsed = JSON.parse(rawLs);
+      if (!localSnap || Number(parsed?.clientUpdatedMs || 0) >= Number(localSnap?.clientUpdatedMs || localSnap?.savedAt || 0)) {
+        localSnap = parsed;
+      }
+    }
+  } catch {}
+
+  let cloudSnap = null;
+  await init();
+  if (firebaseDb && firebaseAuth?.currentUser?.emailVerified) {
+    try {
+      const ref = doc(firebaseDb, 'klyraProfiles', firebaseAuth.currentUser.uid);
+      const snap = await getDoc(ref);
+      if (snap.exists()) cloudSnap = snap.data();
+    } catch {}
+  }
+
+  if (cloudSnap && localSnap) {
+    if (cloudSnap.ageContested) {
+      return normalizeKlyraProfileRecord({ ...localSnap, ...cloudSnap, ageContested: true, isAdultVerified: false, communityTier: 'teen_sfw' });
+    }
+    const cloudTs = Number(cloudSnap.clientUpdatedMs || cloudSnap.ageVerifiedAt || 0);
+    const localTs = Number(localSnap.clientUpdatedMs || localSnap.ageVerifiedAt || localSnap.savedAt || 0);
+    if (cloudTs === localTs && Boolean(cloudSnap.isAdultVerified) !== Boolean(localSnap.isAdultVerified)) {
+      // On exact timestamp conflict with mismatched tier, default strictly to safest tier (teen_sfw)
+      return normalizeKlyraProfileRecord({ ...cloudSnap, isAdultVerified: false, communityTier: 'teen_sfw' });
+    }
+    const winner = cloudTs >= localTs ? { ...localSnap, ...cloudSnap } : { ...cloudSnap, ...localSnap };
+    return normalizeKlyraProfileRecord(winner);
+  }
+  const single = cloudSnap || localSnap;
+  return single ? normalizeKlyraProfileRecord(single) : null;
+}
+
+async function reconcileKlyraAgeProfile({ serverSettings = null, apiPost = null } = {}) {
+  const best = await loadKlyraProfile();
+  const s = serverSettings || {};
+  const srvVerifiedAt = Math.max(0, Number(s.ageVerifiedAt || 0) || 0);
+  const srvUpdated = Math.max(srvVerifiedAt, Number(s.ageUpdatedAt || 0) || 0);
+  const bestTs = best ? Math.max(Number(best.clientUpdatedMs || 0), Number(best.ageVerifiedAt || 0)) : 0;
+
+  if (best && (best.ageContested || (best.ageVerifiedAt > 0 && bestTs >= srvUpdated))) {
+    const expired = best.ageRevalidateAfter > 0 && Date.now() > best.ageRevalidateAfter;
+    if (!expired && !best.ageContested && apiPost && srvVerifiedAt === 0 && best.ageVerifiedAt > 0) {
+      try {
+        const res = await apiPost('restore_age_profile', {
+          ageVerifiedAt: best.ageVerifiedAt,
+          ageRevalidateAfter: best.ageRevalidateAfter,
+          communityTier: best.communityTier,
+          isAdultVerified: best.isAdultVerified,
+          preferredCategories: best.preferredCategories,
+          pureMode: best.pureMode,
+          theme: best.theme,
+          language: best.language,
+          ageContested: best.ageContested,
+        });
+        if (res?.userSettings) return { source: 'reconciled_to_server', profile: best, serverSettings: res.userSettings };
+      } catch {}
+    }
+    return { source: best.ageContested ? 'contested' : (expired ? 'ttl_expired' : 'vault_or_cloud'), profile: best, serverSettings: s };
+  }
+
+  if (srvVerifiedAt > 0) {
+    const synced = normalizeKlyraProfileRecord({
+      theme: s.theme || best?.theme || 'violet-dusk',
+      language: s.language || best?.language || 'pt-BR',
+      communityTier: s.communityTier || 'teen_sfw',
+      isAdultVerified: Boolean(s.isAdultVerified),
+      ageVerifiedAt: srvVerifiedAt,
+      ageRevalidateAfter: s.ageRevalidateAfter || (srvVerifiedAt + KLYRA_AGE_TTL_MS),
+      ageContested: Boolean(s.ageContested),
+      pureMode: Boolean(s.pureMode),
+      preferredCategories: s.preferredCategories || [],
+      clientUpdatedMs: srvUpdated || Date.now(),
+    });
+    await saveKlyraProfile(synced).catch(() => {});
+    return { source: 'server_newer', profile: synced, serverSettings: s };
+  }
+
+  return { source: 'unverified', profile: best, serverSettings: s };
+}
+
+async function getIdToken(forceRefresh = false) {
+  await init();
+  const user = firebaseAuth?.currentUser;
+  if (!user) return '';
+  try {
+    return await user.getIdToken(Boolean(forceRefresh));
+  } catch {
+    return '';
+  }
+}
+
+function hasPendingWrites() {
+  return Boolean(dirtyWorkspace || workspaceSyncTimer);
+}
+
+function getLastSyncAt() {
+  return Number(lastSyncAt || 0);
+}
+
+async function getFullWorkspaceBundle() {
+  const appSettings = await loadAppSettings().catch(() => null);
+  const klyraWorkspace = await loadKlyraWorkspace().catch(() => null);
+  const klyraProfile = await loadKlyraProfile().catch(() => null);
+  return { appSettings, klyraWorkspace, klyraProfile, lastSyncAt };
+}
+
+async function restoreFullWorkspaceBundle(bundle = {}) {
+  if (!bundle || typeof bundle !== 'object') return false;
+  if (bundle.appWorkspace && typeof bundle.appWorkspace === 'object') {
+    await saveAppSettings({ ...bundle.appWorkspace, clientUpdatedMs: Date.now() });
+  }
+  if (bundle.klyraWorkspace && typeof bundle.klyraWorkspace === 'object') {
+    await saveKlyraWorkspace({ ...bundle.klyraWorkspace, clientUpdatedMs: Date.now() });
+  }
+  return flushWorkspaceToCloud({ force: true });
+}
+
 init();
 
 const NexusCloudSync = {
@@ -1249,7 +1649,20 @@ const NexusCloudSync = {
   testConnection,
   signInGoogle,
   signOutGoogle,
+  getIdToken,
+  hasPendingWrites,
+  getLastSyncAt,
+  getFullWorkspaceBundle,
+  restoreFullWorkspaceBundle,
   saveProfile,
+  saveAppSettings,
+  loadAppSettings,
+  saveKlyraWorkspace,
+  loadKlyraWorkspace,
+  saveKlyraProfile,
+  loadKlyraProfile,
+  reconcileKlyraAgeProfile,
+  flushWorkspaceToCloud,
   saveRules,
   saveLauncherBrand,
   saveServionSnapshot,

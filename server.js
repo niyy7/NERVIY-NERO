@@ -31,23 +31,23 @@ const express = require('express');
 
 const Accounts = require('./lib/accountsCore');
 const ApiSecurity = require('./lib/apiSecurity');
-const DurableApi = require('./lib/durableApi');
 const LanCore = require('./lib/lanServerCore');
-const chatHandler = require('./api-handlers/chat');
-const authHandler = require('./api-handlers/auth');
-const accountsHandler = require('./api-handlers/accounts');
-const systemHandler = require('./api-handlers/system');
-const mapsHandler = require('./api-handlers/maps');
-const scienceHandler = require('./api-handlers/science');
-const arvionHandler = require('./api-handlers/arvion');
-const musicHandler = require('./api-handlers/music');
-const flockHandler = require('./api-handlers/flock');
-const klyraHandler = require('./api-handlers/klyra');
-const voiceHandler = require('./api-handlers/voice');
-const nexusAgentHandler = require('./api-handlers/nexus-agent');
-const mcpHandler = require('./api-handlers/mcp');
-const satellitesHandler = require('./api-handlers/satellites');
-const servionHandler = require('./api-handlers/servion');
+const chatHandler = require('./api/chat');
+const authHandler = require('./api/auth');
+const accountsHandler = require('./api/accounts');
+const systemHandler = require('./api/system');
+const mapsHandler = require('./api/maps');
+const scienceHandler = require('./api/science');
+const arvionHandler = require('./api/arvion');
+const musicHandler = require('./api/music');
+const flockHandler = require('./api/flock');
+const klyraHandler = require('./api/klyra');
+const klyraMediaHandler = require('./api/klyra-media');
+const voiceHandler = require('./api/voice');
+const nexusAgentHandler = require('./api/nexus-agent');
+const mcpHandler = require('./api/mcp');
+const satellitesHandler = require('./api/satellites');
+const servionHandler = require('./api/servion');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -162,6 +162,9 @@ app.use((req, res, next) => {
   next();
 });
 
+// Raw streaming binary media upload & HTTP Range 206 playback (bypasses JSON parser)
+app.all('/api/klyra-media*', (req, res) => klyraMediaHandler(req, res));
+
 app.use(express.json({ limit: '35mb' }));
 
 app.use((err, _req, res, next) => {
@@ -187,7 +190,7 @@ function getCachedLanConfig(dataDir) {
 }
 
 // Enforce secure Wi-Fi Local (LAN) pairing & strict origin isolation guard for private LAN clients
-app.use('/api', async (req, res, next) => {
+app.use('/api', (req, res, next) => {
   if (req.method === 'OPTIONS') return next();
   const reqPath = req.path || '';
   const dataDir = path.join(__dirname, '.data');
@@ -224,11 +227,10 @@ app.use('/api', async (req, res, next) => {
 
   const sysAction = String(req.query?.action || '');
   const hasMcpTokenHeader = Boolean(req.headers?.['x-nexus-mcp-token'] || /^Bearer\s+nxmcp_/i.test(String(req.headers?.authorization || '')));
-  if (isCloudProxyHost || reqPath === '/ping' || (reqPath === '/satellites' && req.method === 'GET') || (reqPath === '/mcp' && hasMcpTokenHeader) || (reqPath === '/system' && (sysAction === 'lan_pair' || (req.method === 'GET' && (sysAction === 'brand_emblem' || sysAction === 'apk_status' || sysAction === 'github_release_status'))))) {
+  if (isCloudProxyHost || reqPath === '/ping' || (reqPath === '/satellites' && req.method === 'GET') || (reqPath === '/mcp' && hasMcpTokenHeader) || (reqPath === '/system' && (sysAction === 'lan_pair' || (req.method === 'GET' && (sysAction === 'brand_emblem' || sysAction === 'apk_status' || sysAction === 'github_release_status' || sysAction === 'workflow_yaml' || sysAction === 'app_links'))))) {
     return next();
   }
-  const currentUser = await authHandler.getCurrentUserAsync(req, res);
-  if (currentUser === undefined) return;
+  const currentUser = authHandler.getCurrentUser(req);
   const isCreator = Accounts.isVerifiedCreatorUser(currentUser);
   const paired = authHandler.isLanPaired(req, lanConfig);
   const policy = LanCore.checkLanAccessPolicy({
@@ -275,7 +277,7 @@ app.all('/api/weather', (req, res) => scienceHandler(req, res));
 app.all('/api/satellites', (req, res) => satellitesHandler(req, res));
 app.all('/api/servion', (req, res) => servionHandler(req, res));
 
-app.get(['/api/chatgpt', '/inspect', '/api/preview_summary'], (req, res) => DurableApi.runDurableHandler(req, res, ['accounts'], async (req, res) => {
+app.get(['/api/chatgpt', '/inspect', '/api/preview_summary'], (req, res) => {
   if (process.env.NEXUS_CLOSED_BETA !== '0') {
     const cur = authHandler.getCurrentUser(req);
     if (!cur || !cur.isCreator) {
@@ -312,7 +314,7 @@ app.get(['/api/chatgpt', '/inspect', '/api/preview_summary'], (req, res) => Dura
   };
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.end(JSON.stringify(summary, null, 2));
-}));
+});
 
 const staticFiles = [
   '/index.html',

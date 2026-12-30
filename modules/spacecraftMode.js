@@ -1514,13 +1514,14 @@
       } catch {}
       if (flightState && flightState.flightTimeSec > 3) {
         try {
+          const verifiedMissions = Math.max(0, Number(flightState.safeReentries) || 0);
           const entry = {
             callsign: operatorSnapshot.callsign || 'ORBIT-LEAD',
-            displayName: operatorSnapshot.displayName || 'Operador NEXUS',
+            displayName: operatorSnapshot.displayName || 'Operador NERVIY',
             avatarUrl: operatorSnapshot.avatarUrl || '',
-            missionsCompleted: Math.max(1, flightState.safeReentries > 0 ? 2 : 1),
+            missionsCompleted: verifiedMissions,
             flightTimeSec: Math.round(flightState.flightTimeSec),
-            safeReentries: flightState.safeReentries,
+            safeReentries: verifiedMissions,
           };
           await window.NexusCloudSync?.upsertOperatorScore?.(entry);
           onStatsUpdate(entry);

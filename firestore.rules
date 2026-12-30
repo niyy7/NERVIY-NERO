@@ -131,17 +131,31 @@ service cloud.firestore {
         'clientUpdatedMs', 'createdAt', 'updatedAt'
       ])
       && data.keys().hasOnly([
-        'updatedByUid', 'intelligencePoints', 'generation', 'percent',
+        'updatedByUid', 'intelligenceAuditVersion', 'intelligencePoints', 'generation', 'percent',
         'agentName', 'profileJson', 'bugReportsJson',
         'clientUpdatedMs', 'createdAt', 'updatedAt'
       ])
       && isValidId(data.updatedByUid)
+      && (!('intelligenceAuditVersion' in data) || (data.intelligenceAuditVersion is number && data.intelligenceAuditVersion >= 0 && data.intelligenceAuditVersion <= 100))
       && data.intelligencePoints is number && data.intelligencePoints >= 0 && data.intelligencePoints <= 10000000
       && data.generation is number && data.generation >= 0 && data.generation <= 10000
       && data.percent is number && data.percent >= 0 && data.percent <= 100
       && data.agentName is string && data.agentName.size() >= 1 && data.agentName.size() <= 48
       && data.profileJson is string && data.profileJson.size() <= 40000
       && data.bugReportsJson is string && data.bugReportsJson.size() <= 120000
+      && data.clientUpdatedMs is number && data.clientUpdatedMs >= 0;
+    }
+
+    function isValidAppWorkspaceState(data) {
+      return data.keys().hasAll([
+        'ownerId', 'stateJson', 'klyraStateJson', 'clientUpdatedMs', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId', 'stateJson', 'klyraStateJson', 'clientUpdatedMs', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.ownerId)
+      && data.stateJson is string && data.stateJson.size() <= 240000
+      && data.klyraStateJson is string && data.klyraStateJson.size() <= 120000
       && data.clientUpdatedMs is number && data.clientUpdatedMs >= 0;
     }
 
@@ -176,7 +190,7 @@ service cloud.firestore {
           'avatarUrl', 'avatarPosX', 'avatarPosY', 'avatarScale',
           'bannerUrl', 'preferences', 'clientUpdatedMs', 'updatedAt'
         ]);
-      allow delete: if false;
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
     }
 
     match /operatorLeaderboard/{userId} {
@@ -186,6 +200,9 @@ service cloud.firestore {
         && isValidOperatorLeaderboard(incoming())
         && isOwner(userId)
         && incoming().ownerId == request.auth.uid
+        && incoming().missionsCompleted <= 5
+        && incoming().safeReentries <= 5
+        && incoming().flightTimeSec <= 3600
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(userId)
@@ -194,11 +211,17 @@ service cloud.firestore {
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
+        && incoming().missionsCompleted >= existing().missionsCompleted
+        && incoming().missionsCompleted <= existing().missionsCompleted + 5
+        && incoming().safeReentries >= existing().safeReentries
+        && incoming().safeReentries <= existing().safeReentries + 5
+        && incoming().flightTimeSec >= existing().flightTimeSec
+        && incoming().flightTimeSec <= existing().flightTimeSec + 7200
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'callsign', 'displayName', 'avatarUrl',
           'missionsCompleted', 'flightTimeSec', 'safeReentries', 'score', 'updatedAt'
         ]);
-      allow delete: if false;
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
     }
 
     match /appConfig/globalRules {
@@ -255,11 +278,269 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'updatedByUid', 'intelligencePoints', 'generation', 'percent',
+          'updatedByUid', 'intelligenceAuditVersion', 'intelligencePoints', 'generation', 'percent',
           'agentName', 'profileJson', 'bugReportsJson',
           'clientUpdatedMs', 'updatedAt'
         ]);
       allow delete: if false;
+    }
+
+    match /appWorkspaceState/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() && request.query.limit <= 50;
+      allow create: if isValidId(userId)
+        && isValidAppWorkspaceState(incoming())
+        && isOwner(userId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidAppWorkspaceState(incoming())
+        && (isOwner(userId) || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'stateJson', 'klyraStateJson', 'clientUpdatedMs', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    function isValidKlyraProfile(data) {
+      return data.keys().hasAll([
+        'ownerId', 'theme', 'language', 'communityTier', 'isAdultVerified',
+        'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId', 'theme', 'language', 'communityTier', 'isAdultVerified',
+        'ageVerifiedAt', 'ageRevalidateAfter', 'ageContested', 'pureMode',
+        'preferredCategories', 'clientUpdatedMs',
+        'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.ownerId)
+      && data.theme is string && data.theme in ['nexus-cyan', 'violet-dusk', 'slate-dark', 'light']
+      && data.language is string && data.language in ['pt-BR', 'en-US', 'es-ES']
+      && data.communityTier is string && data.communityTier in ['teen_sfw', 'adult_18']
+      && data.isAdultVerified is bool
+      && (!('ageVerifiedAt' in data) || (data.ageVerifiedAt is number && data.ageVerifiedAt >= 0))
+      && (!('ageRevalidateAfter' in data) || (data.ageRevalidateAfter is number && data.ageRevalidateAfter >= 0))
+      && (!('ageContested' in data) || data.ageContested is bool)
+      && (!('pureMode' in data) || data.pureMode is bool)
+      && (!('preferredCategories' in data) || (data.preferredCategories is list && data.preferredCategories.size() <= 12 && (data.preferredCategories.size() == 0 || data.preferredCategories[0] is string)))
+      && (!('clientUpdatedMs' in data) || (data.clientUpdatedMs is number && data.clientUpdatedMs >= 0));
+    }
+
+    function isValidKlyraCharacter(data) {
+      return data.keys().hasAll([
+        'ownerId', 'name', 'shortDescription', 'category', 'visibility', 'nsfw', 'tags',
+        'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId', 'name', 'shortDescription', 'category', 'visibility', 'nsfw', 'tags',
+        'cardVersion', 'deletedAt',
+        'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.ownerId)
+      && data.name is string && data.name.size() >= 2 && data.name.size() <= 48
+      && data.shortDescription is string && data.shortDescription.size() <= 280
+      && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
+      && data.visibility is string && data.visibility in ['public', 'private']
+      && data.nsfw is bool
+      && data.tags is list && data.tags.size() <= 12
+      && (data.tags.size() == 0 || data.tags[0] is string)
+      && (!('cardVersion' in data) || (data.cardVersion is number && data.cardVersion >= 1 && data.cardVersion <= 100000))
+      && (!('deletedAt' in data) || (data.deletedAt is number && data.deletedAt >= 0));
+    }
+
+    function isValidKlyraStory(data) {
+      return data.keys().hasAll([
+        'ownerId', 'title', 'world', 'description', 'visibility', 'nsfw',
+        'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId', 'title', 'world', 'description', 'visibility', 'nsfw',
+        'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.ownerId)
+      && data.title is string && data.title.size() >= 3 && data.title.size() <= 80
+      && data.world is string && data.world.size() <= 120
+      && data.description is string && data.description.size() <= 1500
+      && data.visibility is string && data.visibility in ['public', 'private']
+      && data.nsfw is bool;
+    }
+
+    function isValidKlyraLorebook(data) {
+      return data.keys().hasAll([
+        'ownerId', 'title', 'world', 'description', 'visibility',
+        'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId', 'title', 'world', 'description', 'visibility',
+        'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.ownerId)
+      && data.title is string && data.title.size() >= 3 && data.title.size() <= 80
+      && data.world is string && data.world.size() <= 120
+      && data.description is string && data.description.size() <= 600
+      && data.visibility is string && data.visibility in ['public', 'private'];
+    }
+
+    function isValidKlyraEvent(data) {
+      return data.keys().hasAll([
+        'updatedByUid', 'title', 'description', 'status',
+        'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'updatedByUid', 'title', 'description', 'status',
+        'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.updatedByUid)
+      && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+      && data.description is string && data.description.size() <= 800
+      && data.status is string && data.status in ['active', 'ended'];
+    }
+
+    match /klyraProfiles/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() && request.query.limit <= 50;
+      allow create: if isValidId(userId)
+        && isValidKlyraProfile(incoming())
+        && isOwner(userId)
+        && incoming().ownerId == request.auth.uid
+        && (!('ageContested' in incoming()) || incoming().ageContested == false)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidKlyraProfile(incoming())
+        && (isOwner(userId) || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'theme', 'language', 'communityTier', 'isAdultVerified',
+              'ageVerifiedAt', 'ageRevalidateAfter', 'pureMode',
+              'preferredCategories', 'clientUpdatedMs', 'updatedAt'
+            ])
+            && (
+              !('ageContested' in existing())
+              || existing().ageContested != true
+              || (incoming().communityTier == 'teen_sfw' && incoming().isAdultVerified == false)
+            )
+          )
+        );
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    match /klyraCharacters/{characterId} {
+      allow get: if isValidId(characterId) && isVerifiedUser() && (
+        existing().visibility == 'public'
+        || existing().ownerId == request.auth.uid
+        || isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        resource.data.visibility == 'public'
+        || resource.data.ownerId == request.auth.uid
+      ) && request.query.limit <= 50;
+      allow create: if isValidId(characterId)
+        && isValidKlyraCharacter(incoming())
+        && isVerifiedUser()
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(characterId)
+        && isValidKlyraCharacter(incoming())
+        && isVerifiedUser()
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'shortDescription', 'category', 'visibility', 'nsfw', 'tags',
+          'cardVersion', 'deletedAt', 'updatedAt'
+        ]);
+      allow delete: if isValidId(characterId) && isVerifiedUser() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    match /klyraStories/{storyId} {
+      allow get: if isValidId(storyId) && isVerifiedUser() && (
+        existing().visibility == 'public'
+        || existing().ownerId == request.auth.uid
+        || isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        resource.data.visibility == 'public'
+        || resource.data.ownerId == request.auth.uid
+      ) && request.query.limit <= 50;
+      allow create: if isValidId(storyId)
+        && isValidKlyraStory(incoming())
+        && isVerifiedUser()
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(storyId)
+        && isValidKlyraStory(incoming())
+        && isVerifiedUser()
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'world', 'description', 'visibility', 'nsfw', 'updatedAt'
+        ]);
+      allow delete: if isValidId(storyId) && isVerifiedUser() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    match /klyraLorebooks/{lorebookId} {
+      allow get: if isValidId(lorebookId) && isVerifiedUser() && (
+        existing().visibility == 'public'
+        || existing().ownerId == request.auth.uid
+        || isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        resource.data.visibility == 'public'
+        || resource.data.ownerId == request.auth.uid
+      ) && request.query.limit <= 50;
+      allow create: if isValidId(lorebookId)
+        && isValidKlyraLorebook(incoming())
+        && isVerifiedUser()
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(lorebookId)
+        && isValidKlyraLorebook(incoming())
+        && isVerifiedUser()
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'world', 'description', 'visibility', 'updatedAt'
+        ]);
+      allow delete: if isValidId(lorebookId) && isVerifiedUser() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    match /klyraEvents/{eventId} {
+      allow get: if isValidId(eventId) && isVerifiedUser();
+      allow list: if isVerifiedUser() && resource.data.status in ['active', 'ended'] && request.query.limit <= 30;
+      allow create: if isValidId(eventId)
+        && isValidKlyraEvent(incoming())
+        && isAdmin()
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(eventId)
+        && isValidKlyraEvent(incoming())
+        && isAdmin()
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'updatedByUid', 'title', 'description', 'status', 'updatedAt'
+        ]);
+      allow delete: if isValidId(eventId) && isAdmin();
     }
   }
 }

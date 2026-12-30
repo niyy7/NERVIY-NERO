@@ -35,6 +35,7 @@
 
     const tabs = [
       { id: 'overview', label: 'Visão Geral' },
+      { id: 'persistence', label: '🛡️ Persistência' },
       { id: 'gamehub', label: '🎮 Game Hub' },
       { id: 'router', label: '💰 Model Router & Custos' },
       { id: 'signals', label: 'Signal Center (Alertas)' },
@@ -100,6 +101,12 @@
     const body = container.querySelector('#sysBody');
     if (activeTab === 'overview') {
       renderOverview(body, api, state, diag, health, activeModulesCount, errors, activities);
+    } else if (activeTab === 'persistence') {
+      if (root.NerviyPersistenceUi?.mount) {
+        root.NerviyPersistenceUi.mount(body);
+      } else {
+        body.innerHTML = '<div class="sys-card"><p>Carregando Agente Auditor de Persistência...</p></div>';
+      }
     } else if (activeTab === 'gamehub') {
       renderGameHub(body, api, container);
     } else if (activeTab === 'router') {
@@ -791,7 +798,7 @@
 
           <section class="holo-panel">
             <h3>Lançador de Jogos / Apps (Android Bridge)</h3>
-            <p class="panel-note">Executa aplicativos instalados diretamente via Intent nativa quando rodando no APK NEXUS AXIOM.</p>
+            <p class="panel-note">Executa aplicativos instalados diretamente via Intent nativa quando rodando no APK NERVIY-NERO.</p>
             ${!androidNative ? `
               <div class="creator-locked-notice" style="margin-top:10px;">
                 <strong>Status: NOT_SUPPORTED neste navegador web.</strong>

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nerviy-nero-shell-v36';
+const CACHE_NAME = 'nexus-orion-shell-v37';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -13,15 +13,6 @@ const APP_SHELL = [
   '/lib/graphicsCore.js',
   '/lib/blenderStudioCore.js',
   '/lib/deviceBridgeCore.js',
-  '/lib/sseParserCore.js',
-  '/lib/chatRequestCore.js',
-  '/lib/rustudioBridgeCore.js',
-  '/lib/hdGraphicsCache.js',
-  '/lib/spacecraftPhysicsCore.js',
-  '/lib/orbitTrackCore.js',
-  '/lib/satelliteCatalogCore.js',
-  '/lib/lunarSasukeCore.js',
-  '/lib/gokuSurfaceCore.js',
   '/modules/earthGlobe.js',
   '/modules/minePc.js',
   '/modules/accountsUi.js',
@@ -34,25 +25,9 @@ const APP_SHELL = [
   '/modules/arvionPanel.js',
   '/modules/musicHub.js',
   '/modules/flockUi.js',
+  '/modules/klyraData.js',
   '/modules/klyraTalk.js',
   '/modules/blenderStudio.js',
-  '/modules/blenderChatPreview.js',
-  '/modules/bugAgentQa.js',
-  '/modules/aiStudioAdmin.js',
-  '/modules/appRulesEditorUi.js',
-  '/modules/featureSchedulerUi.js',
-  '/modules/gokuSurfaceMode.js',
-  '/modules/hyperspaceWarp.js',
-  '/modules/infinallStudio.js',
-  '/modules/lunarSasukeMode.js',
-  '/modules/mediaCropper.js',
-  '/modules/nexusChatCards.js',
-  '/modules/nexusEvolutionUi.js',
-  '/modules/nexusServionUi.js',
-  '/modules/orbitTrackHud.js',
-  '/modules/spaceAudio.js',
-  '/modules/spacecraftMode.js',
-  '/lib/blenderPreviewCore.js',
   '/modules/firebaseSync.js',
   '/vendor/three/three.module.js',
   '/vendor/topojson-client/topojson-client.min.js',
@@ -68,18 +43,8 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then((cache) => cache.addAll(APP_SHELL))
-      .then(() => {
-        // First install activates immediately; updates wait until the user taps the in-app update button.
-        if (!self.registration.active) return self.skipWaiting();
-        return undefined;
-      })
+      .then(() => self.skipWaiting())
   );
-});
-
-self.addEventListener('message', (event) => {
-  if (event.data?.type === 'NERVIY_SKIP_WAITING') {
-    event.waitUntil(self.skipWaiting());
-  }
 });
 
 self.addEventListener('activate', (event) => {
@@ -90,7 +55,7 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Keep the active app shell version consistent until the user accepts a waiting service-worker update.
+// Network-first for app shell so browsers always receive latest UI updates immediately, with offline cache fallback
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (
@@ -103,24 +68,19 @@ self.addEventListener('fetch', (event) => {
   ) {
     return;
   }
-  const isAppShellAsset = APP_SHELL.includes(url.pathname);
-  event.respondWith((async () => {
-    const activeVersionCache = await caches.open(CACHE_NAME);
-    if (isAppShellAsset) {
-      const activeVersionResponse = await activeVersionCache.match(event.request);
-      if (activeVersionResponse) return activeVersionResponse;
-    }
-    try {
-      const response = await fetch(event.request);
-      if (response && response.ok && isAppShellAsset) {
-        activeVersionCache.put(event.request, response.clone()).catch(() => {});
-      }
-      return response;
-    } catch {
-      const cached = await activeVersionCache.match(event.request);
-      if (cached) return cached;
-      if (event.request.mode === 'navigate') return activeVersionCache.match('/index.html');
-      return new Response('Offline', { status: 503, statusText: 'Offline' });
-    }
-  })());
+  event.respondWith(
+    fetch(event.request)
+      .then((response) => {
+        if (response && response.ok && APP_SHELL.includes(url.pathname)) {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        }
+        return response;
+      })
+      .catch(() => caches.match(event.request).then((cached) => {
+        if (cached) return cached;
+        if (event.request.mode === 'navigate') return caches.match('/index.html');
+        return new Response('Offline', { status: 503, statusText: 'Offline' });
+      }))
+  );
 });

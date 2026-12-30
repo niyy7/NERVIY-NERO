@@ -1,49 +1,107 @@
+/* KlyraTalk v4 — Full AI Character Platform SPA inside NERVIY-NERO */
 (function (root) {
+  'use strict';
+
   const CREATOR_EMAIL = 'fellipealvesdossantosreidelas@gmail.com';
   const GUEST_ID_KEY = 'klyra_guest_id';
+  const DRAFT_KEY = 'klyra_editor_draft_v4';
+  const THEME_KEY = 'klyra_theme_pref';
+  const LANG_KEY = 'klyra_lang_pref';
+  const CHECKLIST_KEY = 'klyra_guide_checklist_v4';
+  const PREFS_KEY = 'klyra_persistent_prefs_v2';
 
   const STARTER_AVATAR_PRESETS = [
-    { label: 'Milo Velvet (GIF +18)', url: '/public/assets/aistudio/7a87d8e695b2cb0b464f94dcdea8ca13_bc2777ca.gif' },
-    { label: 'Yumi (GIF Sorriso)', url: '/public/assets/klyra/klyra_gif_smile.gif' },
-    { label: 'Rina (GIF Piscada)', url: '/public/assets/klyra/klyra_gif_wink.gif' },
-    { label: 'Aiko (GIF Corada)', url: '/public/assets/klyra/klyra_gif_blush.gif' },
-    { label: 'Kagura (GIF Atrevida)', url: '/public/assets/klyra/klyra_gif_smug.gif' },
-    { label: 'Mina (GIF Beijo)', url: '/public/assets/klyra/klyra_gif_kiss.gif' },
-    { label: 'Zero-Two (GIF Anime)', url: '/public/assets/klyra/anime_gif_1.gif' },
-    { label: 'Hinata Hyuga', url: '/public/assets/klyra/hinata_1_1.jpg' },
-    { label: 'Makima', url: '/public/assets/klyra/makima_woman_1.jpg' },
-    { label: 'Lilith (Futa)', url: '/public/assets/klyra/futa_demon_theme_1.jpg' },
-    { label: 'Bridget (Trans)', url: '/public/assets/klyra/bridget_trans_1.jpg' },
-    { label: 'Poison (Trans)', url: '/public/assets/klyra/poison_trans_1.jpg' },
-    { label: 'Astolfo (Femboy)', url: '/public/assets/klyra/astolfo_femboy_1.jpg' },
-    { label: 'Felix (Femboy)', url: '/public/assets/klyra/felix_femboy_1.jpg' },
-    { label: 'Kael (Cyber)', url: '/public/assets/klyra/kael.jpg' },
+    { label: 'Kael (Hacker)', url: '/public/assets/klyra/kael.jpg' },
     { label: 'Seraphina (Fantasia)', url: '/public/assets/klyra/seraphina.jpg' },
     { label: 'Akira (Anime)', url: '/public/assets/klyra/akira.jpg' },
     { label: 'Lyra (Romance)', url: '/public/assets/klyra/lyra.jpg' },
     { label: 'Nyx (Noir)', url: '/public/assets/klyra/nyx.jpg' },
     { label: 'Sora (OC)', url: '/public/assets/klyra/sora.jpg' },
-    { label: 'Clara (Mãe +18)', url: '/public/assets/klyra/mae_protetora.jpg' },
-    { label: 'Helena (Tia +18)', url: '/public/assets/klyra/tia_elegante.jpg' },
-    { label: 'Yuuji (Femboy +18)', url: '/public/assets/klyra/femboy_estilo.jpg' },
-    { label: 'Valéria (Futa +18)', url: '/public/assets/klyra/futanari_arcana.jpg' },
-    { label: 'Morgana (Romance +18)', url: '/public/assets/klyra/romance_maduro.jpg' },
+    { label: 'Yumi (GIF Sorriso)', url: '/public/assets/klyra/klyra_gif_smile.gif' },
+    { label: 'Rina (GIF Piscada)', url: '/public/assets/klyra/klyra_gif_wink.gif' },
+    { label: 'Aiko (GIF Corada)', url: '/public/assets/klyra/klyra_gif_blush.gif' },
+    { label: 'Kagura (GIF)', url: '/public/assets/klyra/klyra_gif_smug.gif' },
+    { label: 'Zero-Two (GIF)', url: '/public/assets/klyra/anime_gif_1.gif' },
+    { label: 'Hinata', url: '/public/assets/klyra/hinata_1_1.jpg' },
+    { label: 'Makima', url: '/public/assets/klyra/makima_woman_1.jpg' },
+    { label: 'Bridget', url: '/public/assets/klyra/bridget_trans_1.jpg' },
+    { label: 'Astolfo', url: '/public/assets/klyra/astolfo_femboy_1.jpg' },
+    { label: 'Felix', url: '/public/assets/klyra/felix_femboy_1.jpg' },
   ];
 
-  const ORB_META = [
-    { key: 'sweet', label: 'Doçura (Sweet)', color: '#fb7185' },
-    { key: 'cool', label: 'Calma (Cool)', color: '#38bdf8' },
-    { key: 'passion', label: 'Paixão (Passion)', color: '#f97316' },
-    { key: 'otona', label: 'Maturidade (Otona)', color: '#c084fc' },
-    { key: 'intelligence', label: 'Inteligência', color: '#34d399' },
-    { key: 'pure', label: 'Pureza (Pure)', color: '#facc15' },
-  ];
+  const KData = () => root.NexusKlyraData || {
+    THEMES: [{ id: 'violet-dusk', label: 'Violet Dusk', swatch: 'linear-gradient(135deg,#a855f7,#ec4899)' }],
+    POPULAR_TAGS: ['Sci-Fi', 'Fantasia', 'Romance', 'Mistério', 'Drama', 'OC'],
+    CREATION_GUIDE_CHAPTERS: [],
+    COPYABLE_TEMPLATE: '',
+    readPngCharaChunk: () => null,
+    downloadJson: () => {},
+    emptyStateSvg: () => '',
+    t: (_l, k) => k,
+  };
 
-  const DEFAULT_ORBS = { sweet: 35, cool: 25, passion: 55, otona: 40, intelligence: 45, pure: 20 };
+  function klIcon(name, size = 18) {
+    const paths = {
+      discover: '<circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>',
+      plans: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/>',
+      credits: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+      ranking: '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
+      chats: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+      'studio-image': '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',
+      'studio-video': '<rect x="2" y="5" width="14" height="14" rx="2"/><path d="m22 7-6 5 6 5V7Z"/>',
+      create: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+      notifications: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+      events: '<path d="M12 3l1.9 5.8h6.1l-4.9 3.6 1.9 5.8L12 14.6l-5 3.6 1.9-5.8L4 8.8h6.1L12 3z"/>',
+      guide: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+      rules: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+      exit: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
+      close: '<path d="M18 6 6 18M6 6l12 12"/>',
+      more: '<circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/>',
+      back: '<path d="M19 12H5"/><path d="m12 19-7-7 7-7"/>',
+      menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+      search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+      globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+      calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/>',
+      videos: '<rect x="2" y="4" width="20" height="16" rx="3"/><polygon points="10 9 15 12 10 15 10 9"/>',
+      upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
+      heart: '<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>',
+      comment: '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',
+      bookmark: '<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
+      dislike: '<path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h2.67A2.31 2.31 0 0 1 22 4v7a2.31 2.31 0 0 1-2.33 2H17"/>',
+      copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+      share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>',
+      info: '<circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>',
+      send: '<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>',
+      plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+      regen: '<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>',
+      sparkle: '<path d="M12 3l1.9 5.8h6.1l-4.9 3.6 1.9 5.8L12 14.6l-5 3.6 1.9-5.8L4 8.8h6.1L12 3z"/>',
+      trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>',
+      brain: '<path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44A2.5 2.5 0 0 1 4 17.5a2.5 2.5 0 0 1-1-4.8A2.5 2.5 0 0 1 4.5 8 2.5 2.5 0 0 1 7 4.5 2.5 2.5 0 0 1 9.5 2z"/><path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44A2.5 2.5 0 0 0 20 17.5a2.5 2.5 0 0 0 1-4.8A2.5 2.5 0 0 0 19.5 8 2.5 2.5 0 0 0 17 4.5 2.5 2.5 0 0 0 14.5 2z"/>',
+      group: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+      arrowUp: '<polyline points="18 15 12 9 6 15"/>',
+      arrowDown: '<polyline points="6 9 12 15 18 9"/>',
+      home: '<path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2h-4a1 1 0 0 1-1-1v-4a2 2 0 0 0-4 0v4a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2z"/>',
+      compass: '<circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>',
+      user: '<circle cx="12" cy="8" r="4"/><path d="M4 20c0-3.5 3.6-6 8-6s8 2.5 8 6"/>',
+      mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><polyline points="3 7 12 13 21 7"/>',
+      volume: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>',
+      swap: '<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
+      fastForward: '<polygon points="13 19 22 12 13 5 13 19"/><polygon points="2 19 11 12 2 5 2 19"/>',
+      alertCard: '<path d="M14 2H6a2 2 0 0 0-2 2v16l4-3h10a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="15" x2="12.01" y2="15"/>',
+      crown: '<path d="m2 18 2-10 5 4 3-6 3 6 5-4 2 10Z"/><path d="M4 21h16"/>',
+      gem: '<polygon points="12 2 21 9 12 22 3 9 12 2"/><path d="M3 9h18"/>',
+      pencil: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+      chevronRight: '<polyline points="9 18 15 12 9 6"/>',
+      chevronLeft: '<polyline points="15 18 9 12 15 6"/>',
+      creatorBadge: '<path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/>',
+      settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+    };
+    const d = paths[name] || paths.discover;
+    return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  }
 
-  function isGifAsset(url) {
-    const s = String(url || '').trim().toLowerCase();
-    return s.endsWith('.gif') || s.startsWith('data:image/gif') || /\.gif(\?|#|$)/i.test(s);
+  function tr(key) {
+    return KData().t(state.lang, key);
   }
 
   function esc(v) {
@@ -56,55 +114,72 @@
     })[c]);
   }
 
-  function formatRoleplayHtml(rawText) {
-    const normalized = String(rawText || '')
-      .replace(/\r\n/g, '\n')
-      .replace(/(\*[^*\n]+\*)\s*("[^"\n]+")/g, '$1\n\n$2')
-      .replace(/("[^"\n]+")\s*(\*[^*\n]+\*)/g, '$1\n\n$2');
-    const blocks = normalized
-      .split(/\n{2,}/)
-      .map((b) => b.trim())
-      .filter(Boolean);
+  function isGifAsset(url) {
+    const s = String(url || '').trim().toLowerCase();
+    return s.endsWith('.gif') || s.startsWith('data:image/gif') || /\.gif(\?|#|$)/i.test(s);
+  }
 
-    if (blocks.length === 0) return '';
+  function isVideoAsset(url) {
+    const s = String(url || '').trim().toLowerCase();
+    return /\.(mp4|webm|mov)(\?|#|$)/i.test(s) || s.startsWith('data:video/');
+  }
 
-    return blocks.map((block) => {
-      const escaped = esc(block);
-      const withDialogue = escaped.replace(/&quot;([^&"\n]+)&quot;/g, '<span class="klyra-dialogue">"$1"</span>');
-      const withItalics = withDialogue.replace(/\*([^*\n]+)\*/g, '<em class="klyra-narration">*$1*</em>');
-      const isPureAction = /^\*[^*]+\*$/.test(block);
-      const isPureSpeech = /^"[^"]+"$/.test(block);
-      const cls = isPureAction
-        ? 'klyra-rp-block is-action'
-        : isPureSpeech
-          ? 'klyra-rp-block is-speech'
-          : 'klyra-rp-block';
-      return `<p class="${cls}">${withItalics.replace(/\n/g, '<br>')}</p>`;
-    }).join('');
+  function formatBytes(bytes) {
+    const n = Number(bytes || 0);
+    if (n >= 1024 * 1024 * 1024) return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+    if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+    if (n >= 1024) return `${Math.round(n / 1024)} KB`;
+    return `${n} B`;
   }
 
   function formatCount(n) {
     const num = Number(n || 0);
-    if (num >= 1000) return `${(num / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+    if (num >= 1000000) return `${(num / 1000000).toFixed(1).replace(/\.0$/, '')}M`;
+    if (num >= 1000) return `${(num / 1000).toFixed(1).replace(/\.0$/, '')}K`;
     return String(num);
   }
 
   function formatTime(ts) {
     if (!ts) return '';
-    try {
-      return new Date(Number(ts)).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-    } catch {
-      return '';
-    }
+    try { return new Date(Number(ts)).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); }
+    catch { return ''; }
   }
 
-  function formatDateShort(ts) {
+  function formatChatRelativeTime(ts) {
     if (!ts) return '';
-    try {
-      return new Date(Number(ts)).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-    } catch {
-      return '';
-    }
+    const d = new Date(Number(ts));
+    if (Number.isNaN(d.getTime())) return '';
+    const now = new Date();
+    const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const startYesterday = startToday - 86400000;
+    if (d.getTime() >= startToday) return formatTime(ts);
+    if (d.getTime() >= startYesterday) return 'Ontem';
+    return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+  }
+
+  function formatDate(ts) {
+    if (!ts) return '';
+    try { return new Date(Number(ts)).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' }); }
+    catch { return ''; }
+  }
+
+  function formatRoleplayHtml(rawText, charName = '', userName = '') {
+    let text = String(rawText || '');
+    if (charName) text = text.replace(/\{\{char\}\}/gi, charName);
+    if (userName) text = text.replace(/\{\{user\}\}/gi, userName);
+    const normalized = text
+      .replace(/\r\n/g, '\n')
+      .replace(/(\*[^*\n]+\*)\s*("[^"\n]+")/g, '$1\n\n$2')
+      .replace(/("[^"\n]+")\s*(\*[^*\n]+\*)/g, '$1\n\n$2');
+    const blocks = normalized.split(/\n{2,}/).map((b) => b.trim()).filter(Boolean);
+    if (!blocks.length) return '';
+    return blocks.map((block) => {
+      const escaped = esc(block)
+        .replace(/(^|\n)([A-ZÀ-Ú][A-Za-zÀ-ú0-9 _-]{1,22}):\s*(?=&quot;|\*|[A-ZÀ-Ú])/g, '$1<strong class="kl-speaker-tag">$2:</strong> ')
+        .replace(/&quot;([^&"\n]+)&quot;/g, '<span class="kl-dialogue">"$1"</span>')
+        .replace(/\*([^*\n]+)\*/g, '<em class="kl-narration">$1</em>');
+      return `<p class="kl-rp-block">${escaped.replace(/\n/g, '<br>')}</p>`;
+    }).join('');
   }
 
   function getGuestId() {
@@ -121,9 +196,7 @@
   }
 
   function buildHeaders() {
-    const headers = {
-      'X-Klyra-Guest-Id': getGuestId(),
-    };
+    const headers = { 'X-Klyra-Guest-Id': getGuestId() };
     try {
       const accessCode = sessionStorage.getItem('nexus-orion-access-code');
       if (accessCode) headers['X-Nexus-Access-Code'] = accessCode;
@@ -147,32 +220,40 @@
   }
 
   async function apiGet(action, params = {}) {
-    const qs = new URLSearchParams({ action, ...params }).toString();
-    const url = appendAiInspectQuery(`/api/klyra?${qs}`);
-    const r = await fetch(url, { headers: buildHeaders(), cache: 'no-store' });
+    const clean = {};
+    for (const [k, v] of Object.entries(params)) {
+      if (v !== undefined && v !== null && v !== '') clean[k] = String(v);
+    }
+    const qs = new URLSearchParams({ action, ...clean }).toString();
+    const r = await fetch(appendAiInspectQuery(`/api/klyra?${qs}`), { headers: buildHeaders(), cache: 'no-store' });
     const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+    if (!r.ok) {
+      const err = new Error(data.error || `HTTP ${r.status}`);
+      err.status = r.status;
+      err.ageRestricted = Boolean(data.ageRestricted);
+      throw err;
+    }
     return data;
   }
 
   async function apiPost(action, payload = {}) {
-    const url = appendAiInspectQuery('/api/klyra');
-    const r = await fetch(url, {
+    const r = await fetch(appendAiInspectQuery('/api/klyra'), {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...buildHeaders(),
-      },
+      headers: { 'Content-Type': 'application/json', ...buildHeaders() },
       body: JSON.stringify({ action, ...payload }),
     });
     const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+    if (!r.ok) {
+      const err = new Error(data.error || `HTTP ${r.status}`);
+      err.status = r.status;
+      err.ageRestricted = Boolean(data.ageRestricted);
+      throw err;
+    }
     return data;
   }
 
   async function apiStream(action, payload = {}, { onDelta } = {}) {
-    const url = appendAiInspectQuery('/api/klyra');
-    const r = await fetch(url, {
+    const r = await fetch(appendAiInspectQuery('/api/klyra'), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -187,26 +268,18 @@
       if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
       return data;
     }
-    if (!r.body || typeof r.body.getReader !== 'function') {
-      throw new Error('Streaming indisponível neste navegador.');
-    }
-
     const reader = r.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
     let currentEvent = 'message';
     let finalDone = null;
-
-    const processChunkLines = (chunkStr) => {
+    const processChunk = (chunkStr) => {
       buffer += chunkStr;
       const lines = buffer.split(/\r?\n/);
       buffer = lines.pop() || '';
       for (const rawLine of lines) {
         const line = rawLine.trimEnd();
-        if (!line) {
-          currentEvent = 'message';
-          continue;
-        }
+        if (!line) { currentEvent = 'message'; continue; }
         if (line.startsWith('event:')) {
           currentEvent = line.slice(6).trim();
         } else if (line.startsWith('data:')) {
@@ -214,3278 +287,4132 @@
           if (!rawData) continue;
           try {
             const parsed = JSON.parse(rawData);
-            if (currentEvent === 'delta') {
-              if (typeof onDelta === 'function') onDelta(parsed.delta || '', parsed.text || '');
-            } else if (currentEvent === 'done') {
-              finalDone = parsed;
-            } else if (currentEvent === 'error') {
-              throw new Error(parsed.error || 'Erro no streaming do KlyraTalk.');
-            }
+            if (currentEvent === 'delta' && typeof onDelta === 'function') onDelta(parsed.delta || '', parsed.text || '');
+            else if (currentEvent === 'done') finalDone = parsed;
+            else if (currentEvent === 'error') throw new Error(parsed.error || 'Erro no streaming.');
           } catch (err) {
             if (currentEvent === 'error') throw err;
           }
         }
       }
     };
-
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-      processChunkLines(decoder.decode(value, { stream: true }));
+      processChunk(decoder.decode(value, { stream: true }));
     }
-    if (buffer.trim()) processChunkLines('\n\n');
-    if (!finalDone) throw new Error('Conexão encerrada antes da resposta final.');
-    return finalDone;
+    return finalDone || {};
   }
 
-  function resizeUploadToDataUrl(file, maxSide = 960) {
-    return new Promise((resolve, reject) => {
-      if (!file || !file.type.startsWith('image/')) {
-        return reject(new Error('Selecione um arquivo de imagem PNG, JPEG, WebP ou GIF.'));
-      }
-      const reader = new FileReader();
-      reader.onerror = () => reject(new Error('Falha ao ler arquivo.'));
-      if (file.type === 'image/gif' || /\.gif$/i.test(file.name || '')) {
-        if (file.size > 4_200_000) {
-          return reject(new Error('GIF muito grande (máximo 4.2 MB para capa animada).'));
-        }
-        reader.onload = () => resolve(String(reader.result || ''));
-        reader.readAsDataURL(file);
-        return;
-      }
-      reader.onload = () => {
-        const img = new Image();
-        img.onerror = () => reject(new Error('Imagem inválida.'));
-        img.onload = () => {
-          const ratio = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
-          const w = Math.max(1, Math.round(img.width * ratio));
-          const h = Math.max(1, Math.round(img.height * ratio));
-          const canvas = document.createElement('canvas');
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, w, h);
-          resolve(canvas.toDataURL('image/jpeg', 0.88));
+  async function mediaGet(action, params = {}) {
+    const clean = {};
+    for (const [k, v] of Object.entries(params)) {
+      if (v !== undefined && v !== null && v !== '') clean[k] = String(v);
+    }
+    const qs = new URLSearchParams({ action, ...clean }).toString();
+    const r = await fetch(appendAiInspectQuery(`/api/klyra-media?${qs}`), { headers: buildHeaders(), cache: 'no-store' });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const err = new Error(data.error || `HTTP ${r.status}`);
+      err.status = r.status;
+      err.ageRestricted = Boolean(data.ageRestricted);
+      throw err;
+    }
+    return data;
+  }
+
+  async function mediaPost(action, payload = {}) {
+    const r = await fetch(appendAiInspectQuery('/api/klyra-media'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...buildHeaders() },
+      body: JSON.stringify({ action, ...payload }),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const err = new Error(data.error || `HTTP ${r.status}`);
+      err.status = r.status;
+      err.ageRestricted = Boolean(data.ageRestricted);
+      throw err;
+    }
+    return data;
+  }
+
+  function getVideoDurationSec(file) {
+    return new Promise((resolve) => {
+      try {
+        const url = URL.createObjectURL(file);
+        const v = document.createElement('video');
+        v.preload = 'metadata';
+        v.onloadedmetadata = () => {
+          const d = Number.isFinite(v.duration) ? v.duration : 0;
+          URL.revokeObjectURL(url);
+          resolve(d);
         };
-        img.src = String(reader.result || '');
-      };
-      reader.readAsDataURL(file);
+        v.onerror = () => { URL.revokeObjectURL(url); resolve(0); };
+        v.src = url;
+      } catch {
+        resolve(0);
+      }
     });
   }
 
-  const localState = {
-    tab: 'discover', // discover | chats | chat | create | gallery | profile | rules
-    feedMode: 'explore', // explore | subscriptions | ranking
-    sortBy: 'popular', // popular | recent | general | adult
-    searchQuery: '',
-    activeCategory: 'Popular',
-    nsfwEnabled: true,
-    categories: ['Popular', 'Trending', 'For You', 'Mulheres', 'Futas', 'Trans', 'Femboy', 'Anime', 'Fantasy', 'Romance', 'OC', 'Sci-Fi', 'Drama', 'NSFW +18'],
+  function uploadMediaStream(file, kind, { durationSec = 0, title = '', caption = '', tags = '', onProgress } = {}) {
+    return new Promise((resolve, reject) => {
+      const qs = new URLSearchParams({
+        kind,
+        durationSec: String(Math.round(durationSec || 0)),
+        mime: file?.type || 'application/octet-stream',
+      });
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', appendAiInspectQuery(`/api/klyra-media/upload?${qs.toString()}`), true);
+      const headers = buildHeaders();
+      Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
+      xhr.setRequestHeader('Content-Type', file?.type || 'application/octet-stream');
+      if (title) xhr.setRequestHeader('X-Media-Title', encodeURIComponent(title));
+      if (caption) xhr.setRequestHeader('X-Media-Caption', encodeURIComponent(caption));
+      if (tags) xhr.setRequestHeader('X-Media-Tags', encodeURIComponent(tags));
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable && typeof onProgress === 'function') {
+          onProgress(Math.round((ev.loaded / ev.total) * 100), ev.loaded, ev.total);
+        }
+      };
+      xhr.onload = () => {
+        let data = {};
+        try { data = JSON.parse(xhr.responseText || '{}'); } catch {}
+        if (xhr.status >= 200 && xhr.status < 300) resolve(data);
+        else reject(new Error(data.error || `Falha no envio (${xhr.status})`));
+      };
+      xhr.onerror = () => reject(new Error('Falha de rede durante o upload em streaming.'));
+      xhr.send(file);
+    });
+  }
+
+  function safeStorageGet(k, fallback) {
+    try { return localStorage.getItem(k) || fallback; } catch { return fallback; }
+  }
+  function safeStorageSet(k, v) {
+    try { localStorage.setItem(k, v); } catch {}
+  }
+
+  function loadSavedPrefs() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
+      return raw && typeof raw === 'object' ? raw : {};
+    } catch {
+      return {};
+    }
+  }
+
+  const initialPrefs = loadSavedPrefs();
+  let cloudPrefsReconciled = false;
+  let flushListenersBound = false;
+
+  function buildPrefsSnapshot() {
+    const cleanDrafts = {};
+    const draftEntries = Object.entries(state.chatDraftsByChar || {}).slice(-30);
+    for (const [cid, txt] of draftEntries) {
+      if (cid && typeof txt === 'string' && txt.trim()) cleanDrafts[cid] = txt.slice(0, 1500);
+    }
+    const us = state.userSettings && typeof state.userSettings === 'object' ? state.userSettings : {};
+    const safeAva = String(us.avatarUrl || '');
+    const userSettingsSnapshot = {
+      displayName: String(us.displayName || '').slice(0, 25),
+      gender: String(us.gender || '').slice(0, 24),
+      publicGender: us.publicGender !== false,
+      birthDate: String(us.birthDate || '').slice(0, 16),
+      bio: String(us.bio || '').slice(0, 500),
+      avatarUrl: safeAva && (!safeAva.startsWith('data:') || safeAva.length <= 45000) ? safeAva : '',
+      systemFontSize: Boolean(us.systemFontSize),
+      autoVoicePlay: Boolean(us.autoVoicePlay),
+      pushNotifications: us.pushNotifications !== false,
+      nexusEmotionLearning: us.nexusEmotionLearning !== false,
+      enterToSend: us.enterToSend !== false,
+      pureMode: Boolean(us.pureMode),
+      parentalControl: Boolean(us.parentalControl),
+      fontSize: String(us.fontSize || 'normal'),
+      personaName: String(us.personaName || '').slice(0, 48),
+      personaBio: String(us.personaBio || '').slice(0, 400),
+      preferredCategories: Array.isArray(us.preferredCategories) ? us.preferredCategories.slice(0, 12) : [],
+      communityTier: us.communityTier === 'adult_18' ? 'adult_18' : 'teen_sfw',
+      isAdultVerified: Boolean(us.isAdultVerified),
+      ageVerifiedAt: Number(us.ageVerifiedAt || 0),
+      ageRevalidateAfter: Number(us.ageRevalidateAfter || 0),
+    };
+    return {
+      theme: state.theme || 'violet-dusk',
+      lang: state.lang || 'pt-BR',
+      discoverMode: state.discoverMode || 'explore',
+      discoverTab: state.discoverTab || 'characters',
+      category: state.category || 'Popular',
+      sortBy: state.sortBy || 'popular',
+      gender: state.gender || 'all',
+      onlyGif: Boolean(state.onlyGif),
+      filterTags: Array.isArray(state.filterTags) ? state.filterTags.slice(0, 20) : [],
+      includeNsfw: Boolean(state.includeNsfw),
+      searchQuery: String(state.searchQuery || '').slice(0, 120),
+      rankingType: state.rankingType || 'characters',
+      rankingPeriod: state.rankingPeriod || 'weekly',
+      notifFilter: state.notifFilter || 'all',
+      chatIntroOpen: Boolean(state.chatIntroOpen),
+      chatDraftsByChar: cleanDrafts,
+      favoriteIds: Array.isArray(state.favoriteIds) ? state.favoriteIds.slice(0, 200) : [],
+      subscriptions: Array.isArray(state.subscriptions) ? state.subscriptions.slice(0, 200) : [],
+      blockedIds: Array.isArray(state.blockedIds) ? state.blockedIds.slice(0, 100) : [],
+      userSettingsSnapshot,
+      clientUpdatedMs: Date.now(),
+    };
+  }
+
+  function persistKlyraPrefs(immediateCloud = false) {
+    const snap = buildPrefsSnapshot();
+    safeStorageSet(PREFS_KEY, JSON.stringify(snap));
+    safeStorageSet(THEME_KEY, snap.theme);
+    safeStorageSet(LANG_KEY, snap.lang);
+    try {
+      root.NexusCloudSync?.saveKlyraWorkspace?.(snap)?.catch?.(() => {});
+      if (immediateCloud) {
+        root.NexusCloudSync?.flushWorkspaceToCloud?.()?.catch?.(() => {});
+      }
+    } catch {}
+  }
+
+  function applyRestoredPrefs(src = {}) {
+    if (!src || typeof src !== 'object') return false;
+    if (src.theme) state.theme = src.theme;
+    if (src.lang) state.lang = src.lang;
+    if (src.discoverMode === 'following' || src.discoverMode === 'explore') state.discoverMode = src.discoverMode;
+    if (src.discoverTab) state.discoverTab = src.discoverTab;
+    if (src.category) state.category = src.category;
+    if (src.sortBy) state.sortBy = src.sortBy;
+    if (src.gender) state.gender = src.gender;
+    if (typeof src.onlyGif === 'boolean') state.onlyGif = src.onlyGif;
+    if (Array.isArray(src.filterTags)) state.filterTags = src.filterTags.slice(0, 20);
+    if (typeof src.includeNsfw === 'boolean') state.includeNsfw = src.includeNsfw;
+    if (typeof src.searchQuery === 'string') state.searchQuery = src.searchQuery.slice(0, 120);
+    if (src.rankingType) state.rankingType = src.rankingType;
+    if (src.rankingPeriod) state.rankingPeriod = src.rankingPeriod;
+    if (src.notifFilter) state.notifFilter = src.notifFilter;
+    if (typeof src.chatIntroOpen === 'boolean') state.chatIntroOpen = src.chatIntroOpen;
+    if (src.chatDraftsByChar && typeof src.chatDraftsByChar === 'object') {
+      state.chatDraftsByChar = { ...(state.chatDraftsByChar || {}), ...src.chatDraftsByChar };
+    }
+    if (Array.isArray(src.favoriteIds) && src.favoriteIds.length && !state.favoriteIds.length) {
+      state.favoriteIds = src.favoriteIds;
+    }
+    if (Array.isArray(src.subscriptions) && src.subscriptions.length && !state.subscriptions.length) {
+      state.subscriptions = src.subscriptions;
+    }
+    if (Array.isArray(src.blockedIds) && src.blockedIds.length && !state.blockedIds.length) {
+      state.blockedIds = src.blockedIds;
+    }
+    if (src.userSettingsSnapshot && typeof src.userSettingsSnapshot === 'object') {
+      const snap = src.userSettingsSnapshot;
+      state.userSettings = {
+        ...(state.userSettings || {}),
+        ...(snap.displayName ? { displayName: snap.displayName } : {}),
+        ...(snap.gender ? { gender: snap.gender } : {}),
+        ...(typeof snap.publicGender === 'boolean' ? { publicGender: snap.publicGender } : {}),
+        ...(snap.birthDate ? { birthDate: snap.birthDate } : {}),
+        ...(snap.bio ? { bio: snap.bio } : {}),
+        ...(snap.avatarUrl ? { avatarUrl: snap.avatarUrl } : {}),
+        ...(typeof snap.systemFontSize === 'boolean' ? { systemFontSize: snap.systemFontSize } : {}),
+        ...(typeof snap.autoVoicePlay === 'boolean' ? { autoVoicePlay: snap.autoVoicePlay } : {}),
+        ...(typeof snap.pushNotifications === 'boolean' ? { pushNotifications: snap.pushNotifications } : {}),
+        ...(typeof snap.nexusEmotionLearning === 'boolean' ? { nexusEmotionLearning: snap.nexusEmotionLearning } : {}),
+        ...(typeof snap.enterToSend === 'boolean' ? { enterToSend: snap.enterToSend } : {}),
+        ...(typeof snap.pureMode === 'boolean' ? { pureMode: snap.pureMode } : {}),
+        ...(typeof snap.parentalControl === 'boolean' ? { parentalControl: snap.parentalControl } : {}),
+        ...(snap.fontSize ? { fontSize: snap.fontSize } : {}),
+        ...(snap.personaName ? { personaName: snap.personaName } : {}),
+        ...(snap.personaBio ? { personaBio: snap.personaBio } : {}),
+      };
+    }
+    return true;
+  }
+
+  function createEmptyEditorForm() {
+    return {
+      id: '',
+      name: '',
+      age: '',
+      gender: '',
+      category: 'OC',
+      shortDescription: '',
+      bio: '',
+      persona: '',
+      scenario: '',
+      sceneIntro: '',
+      relationshipToUser: '',
+      exampleDialogues: '',
+      greetings: [''],
+      thirdPersonEnabled: false,
+      tags: [],
+      avatarUrl: '/public/assets/klyra/kael.jpg',
+      chatBgUrl: '',
+      lorebookIds: [],
+      voiceId: '',
+      recommendedModel: '',
+      visibility: 'public',
+      nsfw: false,
+      isDraft: false,
+      originalityConfirmed: false,
+    };
+  }
+
+  const state = {
+    route: 'discover',
+    routeParams: {},
+    history: [],
+    loading: false,
+    error: '',
+    theme: (() => {
+      const migrated = safeStorageGet('klyra_default_violet_v1', '');
+      if (!migrated) {
+        safeStorageSet('klyra_default_violet_v1', '1');
+        safeStorageSet(THEME_KEY, 'violet-dusk');
+        return 'violet-dusk';
+      }
+      return safeStorageGet(THEME_KEY, 'violet-dusk');
+    })(),
+    lang: safeStorageGet(LANG_KEY, 'pt-BR'),
+    drawerOpen: false,
+    modal: null, // { type, data }
+    contextMenuCharId: null,
+    discoverTab: initialPrefs.discoverTab || 'characters', // characters | photos | events | stories | lorebooks
+    discoverMode: initialPrefs.discoverMode || 'explore', // explore | following
+    chatListQuery: '',
+    filtersOpen: false,
+    category: initialPrefs.category || 'Popular',
+    sortBy: initialPrefs.sortBy || 'popular',
+    gender: initialPrefs.gender || 'all',
+    onlyGif: Boolean(initialPrefs.onlyGif),
+    filterTags: Array.isArray(initialPrefs.filterTags) ? initialPrefs.filterTags : [],
+    includeNsfw: Boolean(initialPrefs.includeNsfw),
+    searchQuery: typeof initialPrefs.searchQuery === 'string' ? initialPrefs.searchQuery : '',
+    searchResults: null,
+    categories: ['Popular', 'Anime', 'Sci-Fi', 'Fantasia', 'Romance', 'Mistério', 'OC'],
     characters: [],
     favoriteIds: [],
     subscriptions: [],
     blockedIds: [],
-    userSettings: {
-      language: 'pt-BR',
-      fontSize: 'medium',
-      enterToSend: true,
-      pureMode: false,
-      parentalControl: false,
-      personaName: '',
-      personaBio: '',
-      personaAppearance: '',
-      voicePresets: [],
-    },
-    criarHubTab: 'all', // all | characters | image | voice
-    commentsCountByChar: {},
-    affectionRewards: [],
-    narrativeStyles: [],
     threads: [],
+    groupThreads: [],
     gallery: [],
-    globalRules: [],
+    stories: [],
+    lorebooks: [],
+    events: [],
+    bannerConfig: { enabled: true, badge: 'NOVO', title: 'KlyraTalk Studio', subtitle: 'Descubra e crie personagens, histórias e lorebooks.', targetRoute: 'events' },
+    communityLinks: {},
+    notifications: [],
+    notifFilter: initialPrefs.notifFilter || 'all',
+    unreadNotifications: 0,
+    usageSummary: null,
+    rankingType: initialPrefs.rankingType || 'characters',
+    rankingPeriod: initialPrefs.rankingPeriod || 'weekly',
+    rankingItems: [],
+    rankingFormula: '',
+    availableModels: [],
+    imageProviderAvailable: false,
+    videoProviderAvailable: false,
+    userSettings: null,
+    viewer: null,
     isCreatorAdmin: false,
-    aiConfigured: false,
-    activeCharacter: null,
+    globalRules: [],
+    commentsCountByChar: {},
+    // Character Profile
+    profileChar: null,
+    profileTab: 'info',
+    profileComments: [],
+    profileRelated: [],
+    profileCreatorChars: [],
+    profileScenarioCards: [],
+    profileLorebooks: [],
+    profileIsSub: false,
+    profileIsBlocked: false,
+    profileIntroExpanded: false,
+    albumModalIdx: -1,
+    // Chat
+    activeChar: null,
     activeThread: null,
-    activeMoodState: null,
-    scenarioCards: [],
-    isSubscribedActiveChar: false,
-    activeCharComments: [],
-    chatBusy: false,
-    streamText: '',
-    chatError: '',
-    lastFallbackNotice: '',
-    cleanScreen: false,
-    cleanScreenZoom: 1,
-    cleanScreenPaused: false,
-    activeChatModal: null, // null | 'cards' | 'orbs' | 'styles' | 'memory' | 'settings' | 'affection' | 'guide' | 'media_picker' | 'confirm_continue' | 'report'
-    memoryTab: 'slots', // slots | bond | sheets
-    mediaTargetMsgId: null,
-    orbsDraft: { ...DEFAULT_ORBS },
-    editingMsgId: null,
-    profileModal: null, // { character, scenarioCards, comments, isSubscribed, isBlocked, creatorCharacters }
-    editingCharacterId: null,
-    draftForm: {
-      name: '',
-      category: 'Mulheres',
-      nsfw: false,
-      tags: '',
-      relationshipToUser: '',
-      sceneIntro: '',
-      bio: '',
-      shortDescription: '',
-      persona: '',
-      greeting: '',
-      avatarUrl: STARTER_AVATAR_PRESETS[0].url,
-      visibility: 'public',
-    },
+    activeScenarioCards: [],
+    chatDraft: '',
+    chatDraftsByChar: (initialPrefs.chatDraftsByChar && typeof initialPrefs.chatDraftsByChar === 'object') ? { ...initialPrefs.chatDraftsByChar } : {},
+    chatStreaming: false,
+    chatStreamText: '',
+    chatIntroOpen: Boolean(initialPrefs.chatIntroOpen),
+    chatDrawerOpen: false,
+    chatToolsOpen: false,
+    chatMemoriesOpen: false,
+    // Group chat
+    activeGroup: null,
+    groupDraft: '',
+    groupSending: false,
+    // Editor
+    editorTab: 'basic', // basic | preview
+    editorForm: createEmptyEditorForm(),
+    editorSaving: false,
+    editorOptimizePreview: null,
+    // Guide
+    guideChapterIdx: 0,
+    guideChecklist: (() => {
+      try { return JSON.parse(localStorage.getItem(CHECKLIST_KEY) || '{}') || {}; } catch { return {}; }
+    })(),
+    // Story / Lore editors
+    storyForm: null,
+    loreForm: null,
+    loreTestText: '',
+    // Import modal
+    importPreview: null,
+    importError: '',
+    // Profile page
+    userProfileTab: 'characters',
+    userProfileSearch: '',
+    // Media studios
+    studioTab: 'positive',
+    studioPromptPos: '',
+    studioPromptNeg: '',
+    studioStatusMsg: '',
+    // Age Gate
+    ageGatePrefs: [],
+    ageGateBirth: '',
+    ageGateTerms: false,
+    ageGateError: '',
+    ageGateSubmitting: false,
+    // Discover pagination
+    discoverLimit: 18,
+    // Streaming error & retry
+    lastChatError: '',
+    lastChatPayload: null,
+    // Media upload progress
+    uploadProgress: null,
+    // Batch import
+    importBatchItems: [],
+    importBatchStats: null,
+    // Videos 18+ TikTok-style feed
+    videos18: [],
+    videos18Tab: 'for_you',
+    videos18HasMore: false,
+    videos18Loading: false,
+    videos18Quota: null,
+    videos18Muted: true,
+    videos18CommentsFor: null,
+    videos18Comments: [],
+    videos18PublishForm: { title: '', caption: '', tags: '', url: '', mode: 'file', durationSec: 0 },
+    videos18PublishFile: null,
+    videos18PublishProgress: null,
+    videos18PublishError: '',
+    // Admin Events/Rules
+    eventForm: null,
     editingRuleId: null,
-    ruleForm: {
-      title: '',
-      priority: 100,
-      directive: '',
-      enabled: true,
-    },
-    confirmDeleteRuleId: null,
-    lightboxItem: null,
-    galleryFilterChar: 'all',
-    loading: false,
-    loadError: '',
+    ruleForm: { title: '', priority: 100, directive: '', enabled: true },
   };
 
   let hostEl = null;
   let hostCtx = {};
-  let searchDebounceTimer = null;
-
-  function isCreatorUiAllowed() {
-    const email = String(hostCtx?.user?.email || '').trim().toLowerCase();
-    return Boolean(localState.isCreatorAdmin && hostCtx?.user?.isCreator && email === CREATOR_EMAIL);
-  }
-
-  function isOwnedByCurrentViewer(char) {
-    if (!char) return false;
-    if (isCreatorUiAllowed()) return true;
-    return Boolean(hostCtx?.user?.id && char.creatorId === hostCtx.user.id);
-  }
+  let toastTimer = null;
+  let swipeStartX = 0;
+  let swipeDeltaX = 0;
 
   function notify(msg) {
-    if (typeof hostCtx?.showToast === 'function') hostCtx.showToast(msg);
+    if (hostCtx && typeof hostCtx.showToast === 'function') {
+      hostCtx.showToast(msg);
+      return;
+    }
+    const existing = hostEl?.querySelector('.kl-toast');
+    if (existing) existing.remove();
+    if (!hostEl) return;
+    const el = document.createElement('div');
+    el.className = 'kl-toast';
+    el.textContent = msg;
+    hostEl.appendChild(el);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.remove(), 3200);
   }
 
-  function speakIfAllowed(text, force = false) {
-    const thread = localState.activeThread;
-    if (!force && !thread?.autoVoice) return;
-    if (!text || typeof root.NexusSpeakText !== 'function') return;
-    const preset = (localState.userSettings?.voicePresets || []).find((p) => p.id === thread?.voicePresetId) || null;
-    root.NexusUnlockAudio?.();
-    root.NexusSpeakText(text, {
-      forceSpeak: true,
-      voiceMode: preset?.engine || thread?.voiceModelMode || undefined,
-      rate: preset?.speed || undefined,
-    });
+  function isAgeVerified() {
+    const s = state.userSettings || {};
+    if (!s.ageVerifiedAt) return false;
+    if (s.ageContested) return false;
+    if (s.ageRevalidateAfter && Date.now() > Number(s.ageRevalidateAfter)) return false;
+    return true;
   }
 
-  async function loadOverview() {
-    localState.loading = true;
-    localState.loadError = '';
+  function isAdultAllowed() {
+    const s = state.userSettings || {};
+    return Boolean(
+      s.isAdultVerified
+      && s.communityTier === 'adult_18'
+      && !s.ageContested
+      && !s.pureMode
+      && !s.parentalControl
+      && (!s.ageRevalidateAfter || Date.now() <= Number(s.ageRevalidateAfter))
+    );
+  }
+
+  function syncThemeDom() {
+    if (!hostEl) return;
+    hostEl.setAttribute('data-klyra-theme', state.theme || 'violet-dusk');
+    const c = state.userSettings?.chatCustomization || {};
+    hostEl.style.setProperty('--kl-scene-opacity', String((c.sceneOpacity ?? 72) / 100));
+    hostEl.style.setProperty('--kl-bubble-opacity', String((c.bubbleOpacity ?? 94) / 100));
+  }
+
+  function syncHash() {
     try {
-      const data = await apiGet('overview', {
-        q: localState.searchQuery,
-        category: localState.activeCategory,
-        nsfw: localState.nsfwEnabled ? '1' : '0',
-        feed: localState.feedMode,
-        sort: localState.sortBy,
-      });
-      localState.categories = Array.isArray(data.categories) ? data.categories : localState.categories;
-      localState.characters = Array.isArray(data.characters) ? data.characters : [];
-      localState.favoriteIds = Array.isArray(data.favoriteIds) ? data.favoriteIds : [];
-      localState.subscriptions = Array.isArray(data.subscriptions) ? data.subscriptions : [];
-      localState.blockedIds = Array.isArray(data.blockedIds) ? data.blockedIds : [];
-      if (data.userSettings) localState.userSettings = data.userSettings;
-      if (data.commentsCountByChar) localState.commentsCountByChar = data.commentsCountByChar;
-      if (Array.isArray(data.affectionRewards)) localState.affectionRewards = data.affectionRewards;
-      if (Array.isArray(data.narrativeStyles)) localState.narrativeStyles = data.narrativeStyles;
-      localState.threads = Array.isArray(data.threads) ? data.threads : [];
-      localState.gallery = Array.isArray(data.gallery) ? data.gallery : [];
-      localState.isCreatorAdmin = Boolean(data.isCreatorAdmin);
-      localState.aiConfigured = Boolean(data.aiConfigured);
-      localState.globalRules = (isCreatorUiAllowed() && Array.isArray(data.globalRules)) ? data.globalRules : [];
-      if (localState.tab === 'rules' && !isCreatorUiAllowed()) {
-        localState.tab = 'discover';
+      const id = state.routeParams?.id ? `/${encodeURIComponent(state.routeParams.id)}` : '';
+      const target = `#klyra/${state.route}${id}`;
+      if (window.location.hash !== target) {
+        window.history.replaceState(null, '', target);
       }
-    } catch (err) {
-      localState.loadError = err.message || 'Erro ao carregar KlyraTalk.';
-    } finally {
-      localState.loading = false;
-      render();
+    } catch {}
+  }
+
+  function navigate(route, params = {}, { pushHistory = true, keepDrawer = false } = {}) {
+    if (pushHistory && state.route) {
+      state.history.push({ route: state.route, params: { ...state.routeParams } });
+      if (state.history.length > 30) state.history.shift();
     }
-  }
-
-  async function openCharacterProfile(characterId) {
-    try {
-      const data = await apiGet('character_profile', { characterId });
-      localState.profileModal = data;
-      render();
-    } catch (err) {
-      notify(err.message);
-    }
-  }
-
-  async function openCharacterChat(characterId) {
-    localState.chatError = '';
-    localState.editingMsgId = null;
-    localState.activeChatModal = null;
-    localState.profileModal = null;
-    localState.cleanScreen = false;
-    localState.cleanScreenZoom = 1;
-    localState.cleanScreenPaused = false;
-    localState.streamText = '';
-    try {
-      const data = await apiGet('thread', { characterId });
-      localState.activeCharacter = data.character;
-      localState.activeThread = data.thread;
-      localState.activeMoodState = data.moodState || data.thread?.moodState || null;
-      localState.scenarioCards = Array.isArray(data.scenarioCards) ? data.scenarioCards : [];
-      if (Array.isArray(data.affectionRewards)) localState.affectionRewards = data.affectionRewards;
-      if (Array.isArray(data.narrativeStyles)) localState.narrativeStyles = data.narrativeStyles;
-      localState.isSubscribedActiveChar = Boolean(data.isSubscribed);
-      localState.activeCharComments = Array.isArray(data.comments) ? data.comments : [];
-      localState.orbsDraft = { ...DEFAULT_ORBS, ...(data.thread?.orbs || {}) };
-      localState.aiConfigured = Boolean(data.aiConfigured);
-      if (data.character) {
-        const idx = localState.characters.findIndex((c) => c.id === data.character.id);
-        if (idx >= 0) localState.characters[idx] = { ...localState.characters[idx], ...data.character };
-      }
-      localState.tab = 'chat';
-      render();
-      scrollChatToBottom();
-    } catch (err) {
-      notify(err.message);
-    }
-  }
-
-  function scrollChatToBottom() {
-    requestAnimationFrame(() => {
-      const feed = hostEl?.querySelector('#klyraChatMessages');
-      if (feed) feed.scrollTop = feed.scrollHeight;
-    });
-  }
-
-  function updateLiveStreamingBubble(fullText) {
-    const liveEl = hostEl?.querySelector('#klyraLiveStreamText');
-    if (liveEl) {
-      liveEl.innerHTML = formatRoleplayHtml(fullText);
-      const feed = hostEl?.querySelector('#klyraChatMessages');
-      if (feed) feed.scrollTop = feed.scrollHeight;
-    }
-  }
-
-  async function executeContinueTurn() {
-    if (localState.chatBusy || !localState.activeCharacter) return;
-    root.NexusUnlockAudio?.();
-    localState.chatBusy = true;
-    localState.streamText = '';
-    localState.chatError = '';
-    localState.lastFallbackNotice = '';
-    localState.activeChatModal = null;
+    state.route = route;
+    state.routeParams = params || {};
+    if (!keepDrawer) state.drawerOpen = false;
+    state.contextMenuCharId = null;
+    state.error = '';
+    syncHash();
     render();
-    scrollChatToBottom();
+    loadRouteData(route, params);
+    const scroller = hostEl?.querySelector('.kl-main');
+    if (scroller) scroller.scrollTop = 0;
+  }
+
+  function goBack() {
+    const prev = state.history.pop();
+    if (prev) navigate(prev.route, prev.params, { pushHistory: false });
+    else navigate('discover', {}, { pushHistory: false });
+  }
+
+  async function loadOverview(isAutoResync = false) {
+    state.loading = true;
+    state.error = '';
+    render();
     try {
-      const data = await apiStream('continue_message', {
-        characterId: localState.activeCharacter.id,
-        appendInline: true,
-      }, {
-        onDelta: (_, acc) => {
-          localState.streamText = acc;
-          updateLiveStreamingBubble(acc);
-        },
+      // Send saved preference directly; server authoritatively enforces 18+ age verification.
+      const sentNsfw = state.includeNsfw ? '1' : '0';
+      const data = await apiGet('overview', {
+        q: state.searchQuery,
+        category: state.category,
+        sort: state.sortBy,
+        nsfw: sentNsfw,
+        gif: state.onlyGif ? '1' : '0',
+        gender: state.gender,
+        tags: state.filterTags.join(','),
       });
-      localState.activeThread = data.thread;
-      if (data.character) localState.activeCharacter = data.character;
-      localState.activeMoodState = data.moodState || data.thread?.moodState || localState.activeMoodState;
-      localState.lastFallbackNotice = data.fallbackNotice || '';
-      speakIfAllowed(data.reply?.text);
+      state.categories = Array.isArray(data.categories) ? data.categories : state.categories;
+      state.characters = Array.isArray(data.characters) ? data.characters : [];
+      state.favoriteIds = Array.isArray(data.favoriteIds) ? data.favoriteIds : [];
+      state.subscriptions = Array.isArray(data.subscriptions) ? data.subscriptions : [];
+      state.blockedIds = Array.isArray(data.blockedIds) ? data.blockedIds : [];
+      state.threads = Array.isArray(data.threads) ? data.threads : [];
+      state.groupThreads = Array.isArray(data.groupThreads) ? data.groupThreads : [];
+      state.gallery = Array.isArray(data.gallery) ? data.gallery : [];
+      state.stories = Array.isArray(data.stories) ? data.stories : [];
+      state.lorebooks = Array.isArray(data.lorebooks) ? data.lorebooks : [];
+      state.events = Array.isArray(data.events) ? data.events : [];
+      if (data.bannerConfig) state.bannerConfig = data.bannerConfig;
+      state.communityLinks = data.communityLinks || {};
+      state.unreadNotifications = Number(data.unreadNotifications || 0);
+      state.usageSummary = data.usageSummary || null;
+      state.rankingFormula = data.rankingFormula || '';
+      state.userSettings = data.userSettings || state.userSettings;
+      if (root.NexusCloudSync?.reconcileKlyraAgeProfile) {
+        try {
+          const rec = await root.NexusCloudSync.reconcileKlyraAgeProfile({
+            serverSettings: state.userSettings,
+            apiPost,
+          });
+          if (rec?.serverSettings && typeof rec.serverSettings === 'object') {
+            state.userSettings = { ...(state.userSettings || {}), ...rec.serverSettings };
+          }
+          if (rec?.profile && typeof rec.profile === 'object') {
+            const p = rec.profile;
+            state.userSettings = {
+              ...(state.userSettings || {}),
+              theme: state.userSettings?.theme || p.theme,
+              language: state.userSettings?.language || p.language,
+              ageVerifiedAt: Math.max(Number(state.userSettings?.ageVerifiedAt || 0), Number(p.ageVerifiedAt || 0)),
+              ageRevalidateAfter: Math.max(Number(state.userSettings?.ageRevalidateAfter || 0), Number(p.ageRevalidateAfter || 0)),
+              ageContested: Boolean(state.userSettings?.ageContested || p.ageContested),
+              isAdultVerified: p.ageContested ? false : Boolean(p.isAdultVerified || state.userSettings?.isAdultVerified),
+              communityTier: p.ageContested
+                ? 'teen_sfw'
+                : ((p.communityTier === 'adult_18' || state.userSettings?.communityTier === 'adult_18') ? 'adult_18' : 'teen_sfw'),
+              pureMode: state.userSettings?.pureMode ?? p.pureMode ?? false,
+            };
+          }
+        } catch {}
+      }
+      if (!cloudPrefsReconciled && root.NexusCloudSync?.loadKlyraWorkspace) {
+        cloudPrefsReconciled = true;
+        try {
+          const remotePrefs = await root.NexusCloudSync.loadKlyraWorkspace();
+          const localTs = Number(loadSavedPrefs()?.clientUpdatedMs || 0);
+          const remoteTs = Number(remotePrefs?.clientUpdatedMs || 0);
+          if (remotePrefs && remoteTs > localTs + 1000) {
+            const prevNsfw = state.includeNsfw;
+            applyRestoredPrefs(remotePrefs);
+            safeStorageSet(PREFS_KEY, JSON.stringify({ ...buildPrefsSnapshot(), clientUpdatedMs: remoteTs }));
+            // Re-hydrate ephemeral server JSON if it lost saved personal/settings fields after container restart
+            if (remotePrefs.userSettingsSnapshot && !data.userSettings?.displayName && remotePrefs.userSettingsSnapshot.displayName) {
+              const s = remotePrefs.userSettingsSnapshot;
+              apiPost('update_settings', {
+                displayName: s.displayName,
+                gender: s.gender,
+                publicGender: s.publicGender,
+                birthDate: s.birthDate,
+                bio: s.bio,
+                avatarUrl: s.avatarUrl,
+                systemFontSize: s.systemFontSize,
+                autoVoicePlay: s.autoVoicePlay,
+                pushNotifications: s.pushNotifications,
+                nexusEmotionLearning: s.nexusEmotionLearning,
+                enterToSend: s.enterToSend,
+                pureMode: s.pureMode,
+                parentalControl: s.parentalControl,
+              }).then((r) => {
+                if (r?.settings) state.userSettings = r.settings;
+              }).catch(() => {});
+            }
+            if (prevNsfw !== state.includeNsfw && isAdultAllowed() && !isAutoResync) {
+              return await loadOverview(true);
+            }
+          }
+        } catch {}
+      }
+      state.viewer = data.viewer || null;
+      state.isCreatorAdmin = Boolean(data.isCreatorAdmin);
+      state.globalRules = Array.isArray(data.globalRules) ? data.globalRules : [];
+      state.commentsCountByChar = data.commentsCountByChar || {};
+      if (state.userSettings?.theme && !safeStorageGet(THEME_KEY, '')) {
+        state.theme = state.userSettings.theme;
+      }
+      if (state.userSettings?.language && !safeStorageGet(LANG_KEY, '')) {
+        state.lang = state.userSettings.language;
+      }
+      if (!isAdultAllowed()) {
+        state.includeNsfw = false;
+      } else if (loadSavedPrefs()?.includeNsfw === true) {
+        state.includeNsfw = true;
+      }
+      // Auto-heal: if saved +18 became allowed after age reconciliation and server returned SFW-only list, re-fetch once immediately.
+      const effectiveNsfw = isAdultAllowed() && state.includeNsfw ? '1' : '0';
+      const hasAdultCategory = state.categories.some((cat) => cat === 'NSFW +18');
+      if (!isAutoResync && effectiveNsfw === '1' && !hasAdultCategory) {
+        return await loadOverview(true);
+      }
+      syncThemeDom();
     } catch (err) {
-      localState.chatError = err.message || 'Erro ao continuar cena.';
+      state.error = err.message || 'Falha ao carregar o KlyraTalk.';
     } finally {
-      localState.chatBusy = false;
-      localState.streamText = '';
+      state.loading = false;
       render();
-      scrollChatToBottom();
     }
   }
 
-  function exportStoryTxt() {
-    const char = localState.activeCharacter;
-    const thread = localState.activeThread;
-    if (!char || !thread) return;
-    const userName = thread.userPersona?.name || hostCtx?.user?.displayName || 'Você';
-    const lines = [
-      `=== ${char.name} — História KlyraTalk ===`,
-      `Nível de Afeição: Lv.${thread.level || 1} · Dia ${thread.dayCount || 1}`,
-      `Relação: ${char.relationshipToUser || ''}`,
-      '',
-      ...(thread.messages || []).map((m) => (
-        `[${formatTime(m.createdAt)}] ${m.role === 'user' ? userName : char.name}:\n${m.text}\n`
-      )),
-    ];
-    const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${char.name.replace(/[^a-z0-9_-]/gi, '_').toLowerCase()}_historia.txt`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    notify('História exportada em .txt!');
+  async function loadRouteData(route, params = {}) {
+    try {
+      if (route === 'discover') {
+        await loadOverview();
+      } else if (route === 'search') {
+        const res = await apiGet('search', { q: params.q ?? state.searchQuery });
+        state.searchResults = res;
+        render();
+      } else if (route === 'ranking') {
+        const res = await apiGet('ranking', {
+          type: state.rankingType,
+          period: state.rankingPeriod,
+          nsfw: isAdultAllowed() && state.includeNsfw ? '1' : '0',
+        });
+        state.rankingItems = res.items || [];
+        state.rankingFormula = res.formula || '';
+        render();
+      } else if (route === 'character' && params.id) {
+        state.loading = true;
+        render();
+        const res = await apiGet('character_profile', { characterId: params.id });
+        state.profileChar = res.character;
+        state.profileComments = res.comments || [];
+        state.profileRelated = res.relatedCharacters || [];
+        state.profileCreatorChars = res.creatorCharacters || [];
+        state.profileScenarioCards = res.scenarioCards || [];
+        state.profileLorebooks = res.linkedLorebooks || [];
+        state.profileIsSub = Boolean(res.isSubscribed);
+        state.profileIsBlocked = Boolean(res.isBlocked);
+        state.profileTab = 'info';
+        state.loading = false;
+        render();
+      } else if (route === 'chat' && params.id) {
+        state.loading = true;
+        render();
+        const res = await apiGet('thread', { characterId: params.id });
+        state.activeChar = res.character;
+        state.activeThread = res.thread;
+        state.activeScenarioCards = res.scenarioCards || [];
+        state.availableModels = res.availableModels || state.availableModels;
+        state.chatDraft = (state.chatDraftsByChar && res.character?.id && state.chatDraftsByChar[res.character.id]) || '';
+        state.loading = false;
+        render();
+        scrollChatBottom();
+      } else if (route === 'group' && params.id) {
+        const found = (state.groupThreads || []).find((g) => g.id === params.id);
+        state.activeGroup = found || null;
+        render();
+      } else if (route === 'editor') {
+        const mRes = await apiGet('models').catch(() => ({ models: [] }));
+        state.availableModels = mRes.models || [];
+        if (params.id) {
+          const existing = state.characters.find((c) => c.id === params.id);
+          if (existing) {
+            state.editorForm = {
+              ...createEmptyEditorForm(),
+              ...existing,
+              greetings: Array.isArray(existing.greetings) && existing.greetings.length ? [...existing.greetings] : [existing.greeting || ''],
+              tags: Array.isArray(existing.tags) ? [...existing.tags] : [],
+              lorebookIds: Array.isArray(existing.lorebookIds) ? [...existing.lorebookIds] : [],
+              originalityConfirmed: true,
+            };
+          }
+        } else {
+          const raw = safeStorageGet(DRAFT_KEY, '');
+          if (raw) {
+            try { state.editorForm = { ...createEmptyEditorForm(), ...JSON.parse(raw) }; }
+            catch { state.editorForm = createEmptyEditorForm(); }
+          } else {
+            state.editorForm = createEmptyEditorForm();
+          }
+        }
+        render();
+      } else if (route === 'notifications') {
+        const res = await apiGet('notifications', { category: state.notifFilter });
+        state.notifications = res.notifications || [];
+        state.unreadNotifications = Number(res.unreadCount || 0);
+        render();
+      } else if (route === 'plans' || route === 'credits') {
+        const res = await apiGet('usage');
+        state.usageSummary = res.usageSummary || state.usageSummary;
+        render();
+      } else if (route === 'events') {
+        const res = await apiGet('events');
+        state.events = res.events || [];
+        state.bannerConfig = res.bannerConfig || state.bannerConfig;
+        state.communityLinks = res.communityLinks || {};
+        render();
+      } else if (route === 'studio-image' || route === 'studio-video') {
+        const res = await apiGet('models').catch(() => ({}));
+        state.availableModels = res.models || [];
+        state.imageProviderAvailable = Boolean(res.imageProviderAvailable);
+        state.videoProviderAvailable = Boolean(res.videoProviderAvailable);
+        render();
+      } else if (route === 'rules' && state.isCreatorAdmin) {
+        const res = await apiGet('global_rules');
+        state.globalRules = res.globalRules || [];
+        render();
+      } else if (route === 'videos18') {
+        if (!isAdultAllowed()) {
+          state.error = 'Área exclusiva para contas verificadas 18+.';
+          render();
+          return;
+        }
+        state.videos18Loading = true;
+        render();
+        const res = await mediaGet('feed_videos', { tab: state.videos18Tab, offset: 0, limit: 15 });
+        state.videos18 = res.videos || [];
+        state.videos18HasMore = Boolean(res.hasMore);
+        state.videos18Quota = res.quota || null;
+        state.videos18Loading = false;
+        render();
+      }
+    } catch (err) {
+      state.loading = false;
+      state.videos18Loading = false;
+      state.error = err.message || 'Erro ao carregar seção.';
+      render();
+    }
   }
 
-  function renderNavButtons(compact = false) {
-    const items = [
-      { id: 'discover', icon: '✦', label: 'Explorar' },
-      { id: 'chats', icon: '◫', label: 'Conversas' },
-      { id: 'create', icon: '＋', label: 'Criar' },
-      { id: 'gallery', icon: '❖', label: 'Galeria' },
-      { id: 'profile', icon: '☺', label: 'Perfil' },
-      { id: 'nexus_rules', icon: '⚑', label: 'Regras', shortLabel: 'Regras' },
-    ];
-    return items.map((it) => {
-      const active = localState.tab === it.id || (localState.tab === 'chat' && it.id === 'chats');
-      const displayLabel = compact && it.shortLabel ? it.shortLabel : it.label;
-      return `
-        <button class="klyra-nav-btn ${active ? 'active' : ''}" data-klyra-tab="${esc(it.id)}" type="button">
-          <span class="klyra-nav-ico" aria-hidden="true">${it.icon}</span>
-          <span>${esc(displayLabel)}</span>
+  function scrollChatBottom() {
+    requestAnimationFrame(() => {
+      const box = hostEl?.querySelector('.kl-chat-messages');
+      if (box) box.scrollTop = box.scrollHeight;
+    });
+  }
+
+  function saveEditorDraft() {
+    if (!state.editorForm.id) {
+      safeStorageSet(DRAFT_KEY, JSON.stringify(state.editorForm));
+    }
+  }
+
+  async function readImageAsDataUrl(file, maxMb = 5) {
+    if (!file) throw new Error('Selecione um arquivo de imagem.');
+    if (file.size > maxMb * 1024 * 1024) throw new Error(`A imagem deve ter no máximo ${maxMb} MB.`);
+    return new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(String(fr.result || ''));
+      fr.onerror = () => reject(new Error('Falha ao ler arquivo de imagem.'));
+      fr.readAsDataURL(file);
+    });
+  }
+
+  // ==================== RENDERERS ====================
+
+  function renderAgeGate() {
+    const prefs = ['Feminino', 'Masculino', 'Não Binário'];
+    return `
+      <div class="kl-gate-overlay" role="dialog" aria-modal="true" aria-labelledby="kl-gate-title">
+        <div class="kl-gate-card">
+          <div class="kl-brand-mark">Klyra<span>Talk</span></div>
+          <h1 id="kl-gate-title">Bem-vindo ao KlyraTalk</h1>
+          <p class="kl-muted">Antes de entrar, informe sua data de nascimento para configurar a separação entre comunidade segura (SFW) e adultos verificados (+18).</p>
+          <div class="kl-field">
+            <label for="kl-gate-birth">Data de nascimento</label>
+            <input id="kl-gate-birth" type="date" class="kl-input" value="${esc(state.ageGateBirth)}" max="${new Date().toISOString().slice(0, 10)}" />
+          </div>
+          <div class="kl-field">
+            <label>O que você prefere explorar? (opcional)</label>
+            <div class="kl-pref-grid">
+              ${prefs.map((p) => {
+                const active = state.ageGatePrefs.includes(p);
+                return `<button type="button" class="kl-pref-card ${active ? 'is-active' : ''}" data-kl-gate-pref="${esc(p)}">
+                  <span class="kl-pref-title">${esc(p)}</span>
+                  <span class="kl-pref-sub">${active ? 'Selecionado' : 'Toque para filtrar'}</span>
+                </button>`;
+              }).join('')}
+            </div>
+          </div>
+          <label class="kl-check">
+            <input id="kl-gate-terms" type="checkbox" ${state.ageGateTerms ? 'checked' : ''} />
+            <span>Li e aceito os Termos de Uso e a Política de Segurança de Conteúdo.</span>
+          </label>
+          ${state.ageGateError ? `<div class="kl-alert is-error">${esc(state.ageGateError)}</div>` : ''}
+          <button type="button" class="kl-btn kl-btn-primary kl-btn-block" data-kl-gate-submit ${state.ageGateSubmitting ? 'disabled' : ''}>
+            ${state.ageGateSubmitting ? 'Verificando...' : 'Confirmar e entrar'}
+          </button>
+        </div>
+      </div>`;
+  }
+
+  function renderTopBar() {
+    const b = state.bannerConfig || {};
+    const avatarLabel = (state.viewer?.displayName || 'U').slice(0, 1).toUpperCase();
+    return `
+      <header class="kl-topbar">
+        <button type="button" class="kl-icon-btn" data-kl-drawer-toggle aria-label="Abrir menu">
+          ${klIcon('menu', 21)}
         </button>
-      `;
-    }).join('');
+        <button type="button" class="kl-exit-chip" data-kl-exit-nexus title="Voltar ao NEXUS" aria-label="Sair do KlyraTalk e voltar ao NEXUS">
+          ${klIcon('back', 16)}
+          <span>Sair</span>
+        </button>
+        ${b.enabled !== false ? `
+          <button type="button" class="kl-promo-banner" data-kl-nav="${esc(b.targetRoute || 'events')}">
+            <span class="kl-promo-badge">${esc(b.badge || 'NOVO')}</span>
+            <span class="kl-promo-text">${esc(b.title || 'KlyraTalk Studio')}</span>
+          </button>` : `<div class="kl-topbar-spacer"></div>`}
+        <div class="kl-topbar-actions">
+          <button type="button" class="kl-icon-btn" data-kl-nav="search" aria-label="Pesquisar">
+            ${klIcon('search', 19)}
+          </button>
+          <button type="button" class="kl-icon-btn" data-kl-open-modal="lang" aria-label="Idioma">
+            ${klIcon('globe', 19)}
+          </button>
+          <button type="button" class="kl-icon-btn" data-kl-open-modal="tasks" aria-label="Tarefas e check-in">
+            ${klIcon('calendar', 19)}
+          </button>
+          <button type="button" class="kl-avatar-btn" data-kl-nav="profile" aria-label="Meu perfil">${esc(avatarLabel)}</button>
+        </div>
+      </header>`;
   }
 
-  function renderDiscoverView() {
-    const favSet = new Set(localState.favoriteIds);
-    const cats = localState.categories;
-    const chars = localState.characters;
-    const pureLocked = Boolean(localState.userSettings?.pureMode || localState.userSettings?.parentalControl);
+  function renderSidebar() {
+    const items = [
+      { id: 'discover', label: tr('discover'), icon: 'discover' },
+      { id: 'plans', label: tr('plans'), icon: 'plans' },
+      { id: 'credits', label: tr('credits'), icon: 'credits' },
+      { id: 'ranking', label: tr('ranking'), icon: 'ranking' },
+      { id: 'chats', label: tr('chats'), icon: 'chats' },
+      { id: 'studio-image', label: tr('createImage'), icon: 'studio-image' },
+      { id: 'studio-video', label: tr('createVideo'), icon: 'studio-video' },
+      { id: 'create', label: tr('create'), icon: 'create' },
+      { id: 'notifications', label: tr('notifications'), icon: 'notifications', badge: state.unreadNotifications },
+      { id: 'events', label: tr('events'), icon: 'events' },
+      { id: 'guide', label: tr('guide'), icon: 'guide' },
+    ];
+    if (isAdultAllowed()) {
+      items.splice(1, 0, { id: 'videos18', label: 'Vídeos 18+', icon: 'videos' });
+    }
+    if (state.isCreatorAdmin) {
+      items.push({ id: 'rules', label: 'Regras globais (Admin)', icon: 'rules' });
+    }
+    const cLinks = Object.entries(state.communityLinks || {}).filter(([, url]) => /^https:\/\//i.test(String(url || '')));
+    return `
+      <div class="kl-drawer-backdrop ${state.drawerOpen ? 'is-open' : ''}" data-kl-drawer-close></div>
+      <aside class="kl-sidebar ${state.drawerOpen ? 'is-open' : ''}" aria-label="Navegação KlyraTalk">
+        <div class="kl-sidebar-head">
+          <div class="kl-brand-mark">Klyra<span>Talk</span></div>
+          <button type="button" class="kl-icon-btn" data-kl-drawer-close aria-label="Fechar menu">${klIcon('close', 18)}</button>
+        </div>
+        <nav class="kl-sidebar-nav">
+          ${items.map((it) => `
+            <button type="button" class="kl-nav-item ${state.route === it.id ? 'is-active' : ''}" data-kl-nav="${it.id}">
+              <span class="kl-nav-ico" aria-hidden="true">${klIcon(it.icon, 18)}</span>
+              <span>${esc(it.label)}</span>
+              ${it.badge ? `<span class="kl-nav-badge">${it.badge}</span>` : ''}
+            </button>`).join('')}
+        </nav>
+        ${cLinks.length ? `
+          <div class="kl-sidebar-section">
+            <div class="kl-sidebar-label">${esc(tr('community'))}</div>
+            ${cLinks.map(([k, url]) => `<a class="kl-nav-item" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(k.toUpperCase())}</a>`).join('')}
+          </div>` : ''}
+        <div class="kl-sidebar-section">
+          <div class="kl-sidebar-label">Tema do KlyraTalk</div>
+          <div class="kl-theme-swatches">
+            ${KData().THEMES.map((th) => `
+              <button type="button" class="kl-swatch-btn ${state.theme === th.id ? 'is-active' : ''}" data-kl-theme="${esc(th.id)}" title="${esc(th.desc)}">
+                <span class="kl-swatch-dot" style="background:${esc(th.swatch)}"></span>
+                <span>${esc(th.label)}</span>
+              </button>`).join('')}
+          </div>
+        </div>
+        <div class="kl-sidebar-section" style="margin-top:auto">
+          <button type="button" class="kl-nav-item kl-nav-exit" data-kl-exit-nexus>
+            <span class="kl-nav-ico" aria-hidden="true">${klIcon('exit', 18)}</span>
+            <span>Sair para o NEXUS</span>
+          </button>
+        </div>
+      </aside>`;
+  }
+
+  function renderCharacterCard(c) {
+    const isFav = state.favoriteIds.includes(c.id);
+    const menuOpen = state.contextMenuCharId === c.id;
+    const rawTags = [];
+    if (c.category && c.category !== 'Popular') rawTags.push(c.category);
+    if (Array.isArray(c.tags)) {
+      for (const t of c.tags) {
+        if (t && !rawTags.includes(t)) rawTags.push(t);
+        if (rawTags.length >= 4) break;
+      }
+    }
+    return `
+      <article class="kl-pb-card">
+        <button type="button" class="kl-pb-card-media" data-kl-open-char="${esc(c.id)}" aria-label="Abrir perfil de ${esc(c.name)}">
+          <img src="${esc(c.avatarUrl)}" alt="${esc(c.name)}" loading="lazy" />
+          <div class="kl-pb-card-scrim"></div>
+          <div class="kl-pb-card-count">${klIcon('comment', 12)}<span>${formatCount(c.chatCount || 0)}</span></div>
+        </button>
+        <div class="kl-pb-card-body">
+          <div class="kl-pb-card-title-row">
+            <button type="button" class="kl-pb-card-title" data-kl-open-char="${esc(c.id)}">${esc(c.name)}</button>
+            <button type="button" class="kl-pb-card-menu-btn" data-kl-card-menu="${esc(c.id)}" aria-label="Opções de ${esc(c.name)}">${klIcon('alertCard', 16)}</button>
+          </div>
+          <p class="kl-pb-card-desc">${esc(c.shortDescription || c.bio || '')}</p>
+          ${rawTags.length ? `<div class="kl-pb-card-tags">${rawTags.slice(0, 4).map((t) => `<span class="kl-pb-tag">${esc(t)}</span>`).join('')}</div>` : ''}
+        </div>
+        ${menuOpen ? `
+          <div class="kl-ctx-menu" role="menu">
+            <button type="button" data-kl-fav="${esc(c.id)}">${isFav ? 'Remover favorito' : 'Favoritar'}</button>
+            <button type="button" data-kl-open-char="${esc(c.id)}">Ver ficha completa</button>
+            <button type="button" data-kl-export-char="${esc(c.id)}">Exportar JSON</button>
+            <button type="button" data-kl-block-char="${esc(c.id)}">Ocultar personagem</button>
+            <button type="button" data-kl-report-open="${esc(c.id)}">Denunciar</button>
+          </div>` : ''}
+      </article>`;
+  }
+
+  function renderDiscover() {
+    const activeEvent = (state.events || []).find((e) => e.featuredInFeed && e.status === 'active');
+    const adultOk = isAdultAllowed();
+    const trendingName = state.characters[0]?.name ? String(state.characters[0].name).split('(')[0].trim() : 'Sarada Uchiha';
+    const visibleChars = state.discoverMode === 'following'
+      ? state.characters.filter((c) => state.subscriptions.some((h) => h.toLowerCase() === String(c.creatorHandle || '').toLowerCase()))
+      : state.characters;
+    const catLabel = (cat) => (cat === 'Popular' ? 'Para você' : cat);
 
     return `
-      <div class="klyra-discover-wrap">
-        <div class="klyra-feed-tabs-row">
-          <div class="klyra-feed-pills">
-            <button class="klyra-feed-pill ${localState.feedMode === 'explore' ? 'active' : ''}" data-klyra-feed="explore" type="button">✦ Explorar</button>
-            <button class="klyra-feed-pill ${localState.feedMode === 'subscriptions' ? 'active' : ''}" data-klyra-feed="subscriptions" type="button">★ Assinaturas (${localState.subscriptions.length})</button>
-            <button class="klyra-feed-pill ${localState.feedMode === 'ranking' ? 'active' : ''}" data-klyra-feed="ranking" type="button">🔥 Ranking Quente</button>
-          </div>
-          <div class="klyra-sort-pills">
-            ${[
-              { id: 'popular', label: 'Popular' },
-              { id: 'recent', label: 'Mais Recentes' },
-              { id: 'general', label: 'Geral' },
-              { id: 'adult', label: 'Adulto +18' },
-            ].map((s) => `
-              <button class="klyra-sort-btn ${localState.sortBy === s.id ? 'active' : ''}" data-klyra-sort="${s.id}" type="button">${esc(s.label)}</button>
-            `).join('')}
-          </div>
+      <div class="kl-page kl-pb-home">
+        <div class="kl-pb-mode-tabs" role="tablist">
+          <button type="button" role="tab" aria-selected="${state.discoverMode === 'following'}" class="kl-pb-mode-btn ${state.discoverMode === 'following' ? 'is-active' : ''}" data-kl-discover-mode="following">
+            <span>Assinaturas</span>
+            ${state.discoverMode === 'following' ? '<i class="kl-pb-mode-pill"></i>' : ''}
+          </button>
+          <button type="button" role="tab" aria-selected="${state.discoverMode === 'explore'}" class="kl-pb-mode-btn ${state.discoverMode === 'explore' ? 'is-active' : ''}" data-kl-discover-mode="explore">
+            <span>Explorar</span>
+            ${state.discoverMode === 'explore' ? '<i class="kl-pb-mode-pill"></i>' : ''}
+          </button>
         </div>
 
-        <header class="klyra-top-search-bar">
-          <div class="klyra-search-box">
-            <span class="klyra-search-ico" aria-hidden="true">⌕</span>
-            <input
-              id="klyraSearchInput"
-              type="search"
-              value="${esc(localState.searchQuery)}"
-              placeholder="Buscar personagens por nome, tags, descrição ou criador..."
-              aria-label="Buscar personagens no KlyraTalk"
-            >
-            ${localState.searchQuery ? '<button class="klyra-clear-search" id="klyraClearSearch" type="button" aria-label="Limpar busca">×</button>' : ''}
-          </div>
-          <button
-            class="klyra-nsfw-toggle ${localState.nsfwEnabled && !pureLocked ? 'active' : ''}"
-            id="klyraNsfwToggleBtn"
-            type="button"
-            aria-pressed="${localState.nsfwEnabled && !pureLocked}"
-            ${pureLocked ? 'disabled title="Modo Puro / Controle Parental ativo nas configurações do Perfil"' : 'title="Alternar visibilidade de personagens adultos +18"'}
-          >${pureLocked ? '🛡️ Modo Puro Ativo' : (localState.nsfwEnabled ? '🔞 +18 Ativo' : '🛡️ Filtrar +18')}</button>
-          <button class="klyra-cta-create" id="klyraQuickCreateBtn" type="button">＋ Criar Personagem</button>
-        </header>
-
-        <div class="klyra-cat-strip" role="tablist" aria-label="Categorias do KlyraTalk">
-          ${cats.map((c) => `
-            <button
-              class="klyra-cat-btn ${c === 'NSFW +18' ? 'is-nsfw' : ''} ${localState.activeCategory === c ? 'active' : ''}"
-              data-klyra-cat="${esc(c)}"
-              type="button"
-              role="tab"
-              aria-selected="${localState.activeCategory === c}"
-            >${esc(c)}</button>
-          `).join('')}
+        <div class="kl-pb-search-wrap">
+          <button type="button" class="kl-pb-search-bar" data-kl-nav="search" aria-label="Buscar personagens">
+            ${klIcon('search', 18)}
+            <span>${esc(state.searchQuery || trendingName)}</span>
+          </button>
+          <button type="button" class="kl-pb-filter-trigger ${state.filtersOpen ? 'is-active' : ''}" data-kl-toggle-filters aria-label="Filtros">
+            ${klIcon('settings', 18)}
+          </button>
         </div>
 
-        ${localState.loadError ? `<div class="klyra-alert-error">${esc(localState.loadError)}</div>` : ''}
-
-        ${chars.length === 0 ? `
-          <div class="klyra-empty-state">
-            <p>${localState.feedMode === 'subscriptions' ? 'Você ainda não segue nenhum criador. Clique no perfil de qualquer personagem para seguir!' : 'Nenhum personagem encontrado para os filtros atuais.'}</p>
-            <button class="klyra-btn-secondary" id="klyraResetDiscover" type="button">Mostrar Todos</button>
-          </div>
-        ` : `
-          <div class="klyra-card-grid" data-testid="klyra-discover-grid">
-            ${chars.map((char) => {
-              const isFav = favSet.has(char.id);
-              const isNsfw = Boolean(char.nsfw || char.category === 'NSFW +18');
-              const isGif = isGifAsset(char.avatarUrl);
-              const canEdit = isOwnedByCurrentViewer(char);
-              const tagsLine = (char.tags || []).slice(0, 3).map(esc).join(' · ');
-              const cmtCount = Number(localState.commentsCountByChar?.[char.id] || 0);
-              return `
-                <article class="klyra-char-card polybuzz-card" data-char-id="${esc(char.id)}">
-                  <div class="klyra-card-media" data-klyra-profile="${esc(char.id)}" role="button" tabindex="0" aria-label="Ver detalhes de ${esc(char.name)}">
-                    <img src="${esc(char.avatarUrl)}" alt="${esc(char.name)}" loading="lazy" referrerpolicy="no-referrer">
-                    <div class="klyra-card-top-meta">
-                      <div class="klyra-card-top-left">
-                        ${isGif ? '<span class="klyra-gif-badge" title="Capa animada em GIF">▶ GIF</span>' : ''}
-                        ${isNsfw ? '<span class="klyra-nsfw-pill">+18</span>' : ''}
-                      </div>
-                      <button
-                        class="klyra-fav-btn ${isFav ? 'favorited' : ''}"
-                        data-klyra-fav="${esc(char.id)}"
-                        type="button"
-                        aria-label="${isFav ? `Remover ${esc(char.name)} dos favoritos` : `Favoritar ${esc(char.name)}`}"
-                        aria-pressed="${isFav}"
-                      >
-                        <span aria-hidden="true">${isFav ? '♥' : '♡'}</span>
-                        <span class="tabular-nums">${esc(formatCount(char.favoriteCount || 0))}</span>
-                      </button>
-                    </div>
-                  </div>
-                  <div class="klyra-card-body">
-                    <div class="klyra-card-title-row">
-                      <h3 class="klyra-card-name-link" data-klyra-profile="${esc(char.id)}">${esc(char.name)}</h3>
-                      <span class="klyra-cat-inline">${esc(char.category)}</span>
-                    </div>
-                    <div class="klyra-card-meta-line">
-                      <button class="klyra-creator-btn" data-klyra-profile="${esc(char.id)}" type="button">${esc(char.creatorHandle || char.creatorName)}</button>
-                      <div class="klyra-real-stats">
-                        <span class="klyra-stat tabular-nums" title="Visualizações reais">👁 ${esc(formatCount(char.viewCount || 0))}</span>
-                        <span class="klyra-stat tabular-nums" title="Mensagens reais">💬 ${esc(formatCount(char.chatCount || 0))}</span>
-                        ${cmtCount > 0 ? `<span class="klyra-stat tabular-nums" title="Comentários">💭 ${cmtCount}</span>` : ''}
-                      </div>
-                    </div>
-                    ${char.relationshipToUser ? `<p class="klyra-card-rel">${esc(char.relationshipToUser)}</p>` : ''}
-                    <p class="klyra-card-desc">${esc(char.shortDescription)}</p>
-                    ${tagsLine ? `<p class="klyra-card-tags">${tagsLine}</p>` : ''}
-                    <div class="klyra-card-footer">
-                      ${canEdit ? `<button class="klyra-btn-icon" data-klyra-edit-char="${esc(char.id)}" type="button" aria-label="Editar ${esc(char.name)}">✎</button>` : ''}
-                      <button class="klyra-btn-secondary" data-klyra-profile="${esc(char.id)}" type="button" title="Ver Perfil, Cartas & Comentários">Perfil</button>
-                      <button class="klyra-btn-chat klyra-btn-chat-wide" data-klyra-open-chat="${esc(char.id)}" type="button">Conversar</button>
-                    </div>
-                  </div>
-                </article>
-              `;
-            }).join('')}
-          </div>
-        `}
-
-        ${localState.profileModal ? renderCharacterProfileModal() : ''}
-      </div>
-    `;
-  }
-
-  function renderCharacterProfileModal() {
-    const pm = localState.profileModal;
-    if (!pm || !pm.character) return '';
-    const char = pm.character;
-    const cards = Array.isArray(pm.scenarioCards) ? pm.scenarioCards : [];
-    const comments = Array.isArray(pm.comments) ? pm.comments : [];
-    const isSub = Boolean(pm.isSubscribed);
-    const isBlocked = Boolean(pm.isBlocked);
-    const isNsfw = Boolean(char.nsfw || char.category === 'NSFW +18');
-
-    return `
-      <div class="klyra-modal-backdrop" id="klyraProfileModalBackdrop" role="dialog" aria-modal="true" aria-label="Perfil de ${esc(char.name)}">
-        <div class="klyra-modal-card klyra-profile-modal">
-          <div class="klyra-modal-head">
-            <div class="klyra-profile-hero-head">
-              <img class="klyra-profile-hero-img" src="${esc(char.avatarUrl)}" alt="${esc(char.name)}">
-              <div>
-                <div class="klyra-chat-name-row">
-                  <h3>${esc(char.name)}</h3>
-                  ${isNsfw ? '<span class="klyra-nsfw-pill">+18</span>' : ''}
-                  ${isGifAsset(char.avatarUrl) ? '<span class="klyra-gif-badge">▶ GIF</span>' : ''}
-                </div>
-                <div class="klyra-profile-creator-bar">
-                  <span class="klyra-muted-inline">${esc(char.creatorName)} (${esc(char.creatorHandle || '@klyra')})</span>
-                  <button class="klyra-btn-secondary klyra-btn-xs ${isSub ? 'active' : ''}" id="klyraProfileSubBtn" data-handle="${esc(char.creatorHandle || char.creatorName)}" type="button">
-                    ${isSub ? '★ Seguindo' : '＋ Seguir Criador'}
-                  </button>
-                </div>
-                <div class="klyra-real-stats" style="margin-top:6px;">
-                  <span class="klyra-stat tabular-nums">👁 ${esc(formatCount(char.viewCount || 0))} views</span>
-                  <span class="klyra-stat tabular-nums">💬 ${esc(formatCount(char.chatCount || 0))} msgs</span>
-                  <span class="klyra-stat tabular-nums">♥ ${esc(formatCount(char.favoriteCount || 0))} favs</span>
-                </div>
-              </div>
-            </div>
-            <button class="klyra-btn-icon" id="klyraCloseProfileModal" type="button" aria-label="Fechar perfil">×</button>
-          </div>
-
-          <div class="klyra-bio-grid">
-            <div class="klyra-bio-box">
-              <small>O QUE É DE VOCÊ</small>
-              <p>${esc(char.relationshipToUser || 'Conexão aberta na cena')}</p>
-            </div>
-            <div class="klyra-bio-box">
-              <small>CENA DE INTRODUÇÃO</small>
-              <p>${esc(char.sceneIntro || char.shortDescription)}</p>
-            </div>
-            <div class="klyra-bio-box klyra-bio-wide">
-              <small>BIO COMPLETA</small>
-              <p>${esc(char.bio || char.shortDescription)}</p>
-            </div>
-          </div>
-
-          ${cards.length ? `
-            <div>
-              <strong class="klyra-subhead">Cartas de Cenário (${cards.length}/${cards.length} Livres)</strong>
-              <div class="klyra-mini-cards-strip">
-                ${cards.map((card) => `
-                  <div class="klyra-mini-scenario">
-                    <img src="${esc(card.imageUrl)}" alt="${esc(card.title)}">
-                    <div>
-                      <strong>${esc(card.title)}</strong>
-                      <span>${esc(card.badge)}${card.isMotion ? ' · ▶ Movimento' : ''}</span>
-                    </div>
-                  </div>
-                `).join('')}
-              </div>
-            </div>
-          ` : ''}
-
-          <div class="klyra-comments-section">
-            <strong class="klyra-subhead">Comentários da Comunidade (${comments.length})</strong>
-            <form class="klyra-inline-form" id="klyraProfileCommentForm" style="margin-top:6px;">
-              <input id="klyraProfileCommentInput" type="text" maxlength="420" placeholder="Escreva um comentário real sobre ${esc(char.name)}..." required>
-              <button class="klyra-cta-create" type="submit">Comentar</button>
-            </form>
-            <div class="klyra-comments-list">
-              ${comments.length === 0 ? '<p class="klyra-muted-sub">Nenhum comentário ainda. Seja o primeiro!</p>' : comments.map((c) => `
-                <div class="klyra-comment-item">
-                  <div class="klyra-comment-top">
-                    <strong>${esc(c.authorName)} <span class="klyra-muted-inline">${esc(c.authorHandle)}</span></strong>
-                    <span class="klyra-muted-inline">${esc(formatDateShort(c.createdAt))}</span>
-                  </div>
-                  <p>${esc(c.text)}</p>
-                  <div class="klyra-comment-actions">
-                    <button class="klyra-tool-btn" data-klyra-like-cmt="${esc(c.id)}" type="button">♥ ${Number(c.likesCount || 0)}</button>
-                    <button class="klyra-tool-btn" data-klyra-del-cmt="${esc(c.id)}" type="button">Excluir</button>
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-
-          <div class="klyra-modal-actions" style="justify-content:space-between;">
-            <div class="klyra-inline-btns">
-              <button class="klyra-btn-secondary" id="klyraProfileRemixBtn" type="button">✨ Remixar</button>
-              <button class="klyra-btn-secondary" id="klyraProfileBlockBtn" type="button">${isBlocked ? 'Desbloquear' : '🚫 Bloquear'}</button>
-              <button class="klyra-btn-secondary" id="klyraProfileReportBtn" type="button">⚑ Denunciar</button>
-            </div>
-            <button class="klyra-cta-create" id="klyraProfileStartChatBtn" type="button">▶ Conversar Agora</button>
-          </div>
-        </div>
-      </div>
-    `;
-  }
-
-  function renderChatsListView() {
-    const threads = localState.threads || [];
-    const favSet = new Set(localState.favoriteIds);
-    const favChars = localState.characters.filter((c) => favSet.has(c.id));
-
-    return `
-      <div class="klyra-panel-section">
-        <div class="klyra-section-head">
-          <div>
-            <h2>Suas Conversas 1:1</h2>
-            <p class="klyra-muted-sub">Histórico, nível de afeição e memória permanente sincronizados por personagem.</p>
-          </div>
-          <button class="klyra-btn-secondary" data-klyra-tab="discover" type="button">Explorar Personagens</button>
+        <div class="kl-pb-cats" role="tablist">
+          ${state.categories.map((cat) => `
+            <button type="button" class="kl-pb-cat ${state.discoverTab === 'characters' && state.category === cat ? 'is-active' : ''}" data-kl-cat="${esc(cat)}">${esc(catLabel(cat))}</button>`).join('')}
+          ${adultOk ? `<button type="button" class="kl-pb-cat" data-kl-nav="videos18">Vídeos 18+</button>` : ''}
+          <button type="button" class="kl-pb-cat ${state.discoverTab === 'photos' ? 'is-active' : ''}" data-kl-discover-tab="photos">Fotos</button>
+          <button type="button" class="kl-pb-cat ${state.discoverTab === 'stories' ? 'is-active' : ''}" data-kl-discover-tab="stories">Histórias</button>
+          <button type="button" class="kl-pb-cat ${state.discoverTab === 'lorebooks' ? 'is-active' : ''}" data-kl-discover-tab="lorebooks">Lorebooks</button>
+          <button type="button" class="kl-pb-cat ${state.discoverTab === 'events' ? 'is-active' : ''}" data-kl-discover-tab="events">Eventos</button>
         </div>
 
-        ${threads.length === 0 ? `
-          <div class="klyra-empty-state">
-            <p>Você ainda não iniciou nenhuma conversa no KlyraTalk.</p>
-            <button class="klyra-cta-create" data-klyra-tab="discover" type="button">Escolher Personagem</button>
-          </div>
-        ` : `
-          <div class="klyra-thread-list">
-            ${threads.map((t) => `
-              <div class="klyra-thread-row">
-                <img class="klyra-thread-avatar" src="${esc(t.avatarUrl)}" alt="${esc(t.characterName)}">
-                <div class="klyra-thread-info">
-                  <div class="klyra-thread-top">
-                    <strong>${esc(t.characterName)}</strong>
-                    <span class="klyra-muted-inline tabular-nums">Lv.${Number(t.level || 1)} · Day ${Number(t.dayCount || 1)} · ${esc(t.category)} · ${t.messageCount} msgs · ${t.memoryCount} memórias</span>
-                  </div>
-                  <p class="klyra-thread-preview">${esc(t.lastMessageText || 'Conversa iniciada')}</p>
-                </div>
-                <button class="klyra-btn-chat" data-klyra-open-chat="${esc(t.characterId)}" type="button">Abrir Chat</button>
-              </div>
-            `).join('')}
-          </div>
-        `}
-
-        <div class="klyra-section-head" style="margin-top:28px;">
-          <div>
-            <h2>Favoritos (${favChars.length})</h2>
-            <p class="klyra-muted-sub">Personagens marcados com ♡ no Explorar.</p>
-          </div>
-        </div>
-        ${favChars.length === 0 ? '<p class="klyra-muted-sub">Nenhum favorito marcado ainda.</p>' : `
-          <div class="klyra-fav-strip">
-            ${favChars.map((c) => `
-              <button class="klyra-fav-mini-card" data-klyra-open-chat="${esc(c.id)}" type="button">
-                <img src="${esc(c.avatarUrl)}" alt="${esc(c.name)}">
-                <div>
-                  <strong>${esc(c.name)}</strong>
-                  <span>${esc(c.category)}</span>
-                </div>
-              </button>
-            `).join('')}
-          </div>
-        `}
-      </div>
-    `;
-  }
-
-  function renderChatModal() {
-    const m = localState.activeChatModal;
-    if (!m) return '';
-    const char = localState.activeCharacter;
-    const thread = localState.activeThread;
-    if (!char || !thread) return '';
-
-    if (m === 'cards') {
-      const cards = localState.scenarioCards.length ? localState.scenarioCards : [];
-      const activeId = thread.activeCardId || 'card_intro';
-      return `
-        <div class="klyra-modal-backdrop" id="klyraChatModalBackdrop" role="dialog" aria-modal="true" aria-label="Cartas de Cenário">
-          <div class="klyra-modal-card klyra-modal-lg">
-            <div class="klyra-modal-head">
-              <div>
-                <h3>Card List · ${esc(char.name)}</h3>
-                <span class="klyra-muted-inline">${cards.length}/${cards.length} Cartas Desbloqueadas · 100% Gratuito</span>
-              </div>
-              <button class="klyra-btn-icon" id="klyraCloseChatModal" type="button" aria-label="Fechar">×</button>
-            </div>
-            <div class="klyra-switcher-strip">
-              ${localState.characters.slice(0, 14).map((c) => `
-                <button class="klyra-switcher-chip ${c.id === char.id ? 'active' : ''}" data-klyra-open-chat="${esc(c.id)}" type="button" title="${esc(c.name)}">
-                  <img src="${esc(c.avatarUrl)}" alt="${esc(c.name)}">
-                  <span>${esc(c.name.split(' ')[0])}</span>
-                </button>
-              `).join('')}
-            </div>
-            <div class="klyra-cards-modal-grid">
-              ${cards.map((card) => `
-                <article class="klyra-scenario-card ${card.id === activeId ? 'active' : ''}">
-                  <div class="klyra-scenario-media">
-                    <img src="${esc(card.imageUrl)}" alt="${esc(card.title)}">
-                    <span class="klyra-cat-badge">${esc(card.badge)}</span>
-                    ${card.isMotion ? '<span class="klyra-gif-badge" style="top:8px;right:8px;left:auto;">▶ Movimento</span>' : ''}
-                  </div>
-                  <div class="klyra-scenario-body">
-                    <strong>${esc(card.title)}</strong>
-                    <p>${esc(card.subtitle)}</p>
-                    <button class="klyra-cta-create" data-klyra-activate-card="${esc(card.id)}" data-card-img="${esc(card.imageUrl)}" type="button">
-                      ${card.id === activeId ? '✓ Cena Ativa' : 'Ativar Cena'}
-                    </button>
-                  </div>
-                </article>
-              `).join('')}
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    if (m === 'orbs') {
-      const orbs = localState.orbsDraft || DEFAULT_ORBS;
-      return `
-        <div class="klyra-modal-backdrop" id="klyraChatModalBackdrop" role="dialog" aria-modal="true" aria-label="Orbs de Personalidade">
-          <div class="klyra-modal-card">
-            <div class="klyra-modal-head">
-              <div>
-                <h3>✦ Orbs de Personalidade</h3>
-                <span class="klyra-muted-inline">Molde em tempo real o temperamento de ${esc(char.name)}</span>
-              </div>
-              <button class="klyra-btn-icon" id="klyraCloseChatModal" type="button" aria-label="Fechar">×</button>
-            </div>
-            <div class="klyra-orbs-list">
-              ${ORB_META.map((om) => {
-                const val = Number(orbs[om.key] ?? 40);
-                return `
-                  <div class="klyra-orb-row">
-                    <div class="klyra-orb-label">
-                      <span style="color:${om.color};font-weight:700;">${esc(om.label)}</span>
-                      <strong class="tabular-nums" id="klyraOrbVal_${om.key}">${val}%</strong>
-                    </div>
-                    <div class="klyra-orb-controls">
-                      <button class="klyra-btn-icon-sm" data-klyra-orb-step="${om.key}" data-delta="-10" type="button">−</button>
-                      <input type="range" min="0" max="100" value="${val}" data-klyra-orb-range="${om.key}" aria-label="${esc(om.label)}">
-                      <button class="klyra-btn-icon-sm" data-klyra-orb-step="${om.key}" data-delta="10" type="button">＋</button>
-                    </div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-            <div class="klyra-modal-actions" style="justify-content:space-between;">
-              <button class="klyra-btn-secondary" id="klyraResetOrbsBtn" type="button">Padrão</button>
-              <button class="klyra-cta-create" id="klyraSaveOrbsBtn" type="button">Salvar Orbs</button>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    if (m === 'styles') {
-      const styles = localState.narrativeStyles.length ? localState.narrativeStyles : [
-        { id: 'sovereign', name: 'Soberano', desc: 'Ações vívidas, ritmo cinematográfico e química intensa.' },
-        { id: 'conqueror', name: 'Conquistador+', desc: 'Foco direto, tensão romântica acelerada e iniciativa ativa.' },
-        { id: 'vesper', name: 'Véspera', desc: 'Atmosfera poética, sensorial e detalhista nos gestos.' },
-        { id: 'odyssey', name: 'Odisseia', desc: 'Construção profunda de cena, subtramas e continuidade longa.' },
-      ];
-      return `
-        <div class="klyra-modal-backdrop" id="klyraChatModalBackdrop" role="dialog" aria-modal="true" aria-label="Estilos e Modo de Escrita">
-          <div class="klyra-modal-card">
-            <div class="klyra-modal-head">
-              <div>
-                <h3>✍ Estilos &amp; Memória de Turnos</h3>
-                <span class="klyra-muted-inline">Tudo liberado gratuitamente para personalizar a narrativa</span>
-              </div>
-              <button class="klyra-btn-icon" id="klyraCloseChatModal" type="button" aria-label="Fechar">×</button>
-            </div>
-
-            <div class="klyra-mode-toggle-pair">
-              <button class="klyra-mode-choice ${thread.writingMode !== 'novel' ? 'active' : ''}" data-klyra-writing-mode="chat" type="button">
-                <strong>Modo Chat</strong>
-                <span>Respostas ágeis, diretas e dinâmicas</span>
-              </button>
-              <button class="klyra-mode-choice ${thread.writingMode === 'novel' ? 'active' : ''}" data-klyra-writing-mode="novel" type="button">
-                <strong>Modo Novel</strong>
-                <span>Parágrafos literários longos e imersivos</span>
-              </button>
-            </div>
-
-            <div class="klyra-style-grid">
-              ${styles.map((st) => `
-                <button class="klyra-style-card ${thread.narrativeStyle === st.id ? 'active' : ''}" data-klyra-narrative-style="${esc(st.id)}" type="button">
-                  <strong>${esc(st.name)}</strong>
-                  <span>${esc(st.desc)}</span>
-                </button>
-              `).join('')}
-            </div>
-
-            <div class="klyra-studio-card" style="padding:12px;">
-              <div class="klyra-drawer-head">
-                <strong>Rodadas Máx. Lembradas</strong>
-                <span class="klyra-muted-inline tabular-nums" id="klyraRoundsBadge">${Number(thread.maxRememberedRounds || 40)}R (20R–100R)</span>
-              </div>
-              <input id="klyraRoundsRange" type="range" min="20" max="100" step="5" value="${Number(thread.maxRememberedRounds || 40)}">
-            </div>
-
-            <div class="klyra-modal-actions" style="justify-content:flex-end;">
-              <button class="klyra-cta-create" id="klyraSaveStylesBtn" type="button">Aplicar Estilo</button>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    if (m === 'memory') {
-      const mems = Array.isArray(thread.memories) ? thread.memories : [];
-      const allEnabled = mems.length > 0 && mems.every((x) => x.enabled !== false);
-      const pm = thread.permanentMemory || { pinned: [], bond: { events: '', agreements: '', items: '' }, characterSheet: '', userSheet: '' };
-      return `
-        <div class="klyra-modal-backdrop" id="klyraChatModalBackdrop" role="dialog" aria-modal="true" aria-label="Memória Permanente">
-          <div class="klyra-modal-card klyra-modal-lg">
-            <div class="klyra-modal-head">
-              <div>
-                <h3>◇ Memória Permanente (${mems.length})</h3>
-                <span class="klyra-muted-inline">Fatos, vínculo e fichas persistentes entre turnos</span>
-              </div>
-              <button class="klyra-btn-icon" id="klyraCloseChatModal" type="button" aria-label="Fechar">×</button>
-            </div>
-
-            <div class="klyra-feed-pills">
-              <button class="klyra-feed-pill ${localState.memoryTab === 'slots' ? 'active' : ''}" data-klyra-mem-tab="slots" type="button">Fixado / Slots (${mems.length})</button>
-              <button class="klyra-feed-pill ${localState.memoryTab === 'bond' ? 'active' : ''}" data-klyra-mem-tab="bond" type="button">Ligação &amp; Acordos</button>
-              <button class="klyra-feed-pill ${localState.memoryTab === 'sheets' ? 'active' : ''}" data-klyra-mem-tab="sheets" type="button">Fichas (Personagem &amp; Você)</button>
-            </div>
-
-            ${localState.memoryTab === 'slots' ? `
-              <form class="klyra-inline-form" id="klyraAddMemoryForm">
-                <input id="klyraNewMemoryInput" type="text" maxlength="220" placeholder="Ex.: Meu nome é Lucas e fizemos um pacto ontem..." required>
-                <button class="klyra-cta-create" type="submit">＋ Fixar</button>
-              </form>
-              ${mems.length > 0 ? `
-                <div class="klyra-drawer-head">
-                  <span class="klyra-muted-inline">Cadeado 🔒 garante prioridade máxima no prompt</span>
-                  <button class="klyra-btn-secondary" id="klyraToggleAllMemBtn" type="button">${allEnabled ? 'Desativar Tudo' : 'Ativar Tudo'}</button>
-                </div>
-              ` : ''}
-              <div class="klyra-memory-chips">
-                ${mems.length === 0 ? '<p class="klyra-muted-sub">Nenhum slot de memória salvo neste chat ainda.</p>' : mems.map((item, idx) => `
-                  <div class="klyra-memory-item ${item.enabled === false ? 'is-off' : ''}">
-                    <button class="klyra-btn-icon-sm" data-klyra-toggle-mem="${idx}" type="button" title="${item.enabled === false ? 'Ativar memória' : 'Pausar memória'}">${item.enabled === false ? '○' : '●'}</button>
-                    <div style="flex:1;min-width:0;">
-                      <span>${esc(item.text)}</span>
-                      <small class="klyra-muted-inline" style="display:block;">${esc(formatDateShort(item.createdAt || item.updatedAt))}</small>
-                    </div>
-                    <button class="klyra-btn-icon-sm ${item.locked ? 'active' : ''}" data-klyra-lock-mem="${idx}" type="button" title="${item.locked ? 'Destrancar' : 'Trancar prioridade 🔒'}">${item.locked ? '🔒' : '🔓'}</button>
-                    <button class="klyra-btn-icon-sm" data-klyra-del-mem="${idx}" type="button" aria-label="Excluir memória">🗑</button>
-                  </div>
-                `).join('')}
-              </div>
-            ` : ''}
-
-            ${localState.memoryTab === 'bond' ? `
-              <form class="klyra-studio-card" id="klyraPermBondForm">
-                <label>Eventos Marcantes na Relação
-                  <textarea id="klyraPmEvents" rows="2" maxlength="1200" placeholder="Momentos decisivos que aconteceram entre vocês...">${esc(pm.bond?.events || '')}</textarea>
-                </label>
-                <label>Acordos, Promessas &amp; Regras
-                  <textarea id="klyraPmAgreements" rows="2" maxlength="1200" placeholder="Combinados e segredos compartilhados...">${esc(pm.bond?.agreements || '')}</textarea>
-                </label>
-                <label>Objetos, Lugares &amp; Presentes
-                  <textarea id="klyraPmItems" rows="2" maxlength="1200" placeholder="Anel, chave do quarto, endereço secreto...">${esc(pm.bond?.items || '')}</textarea>
-                </label>
-                <button class="klyra-cta-create" type="submit">Salvar Ligação</button>
-              </form>
-            ` : ''}
-
-            ${localState.memoryTab === 'sheets' ? `
-              <form class="klyra-studio-card" id="klyraPermSheetsForm">
-                <label>Ficha Permanente do Personagem
-                  <textarea id="klyraPmCharSheet" rows="3" maxlength="1600" placeholder="Traços persistentes e evolução de ${esc(char.name)}...">${esc(pm.characterSheet || '')}</textarea>
-                </label>
-                <label>Ficha Permanente do Usuário
-                  <textarea id="klyraPmUserSheet" rows="3" maxlength="1600" placeholder="Sua aparência, personalidade, poderes ou história...">${esc(pm.userSheet || '')}</textarea>
-                </label>
-                <button class="klyra-cta-create" type="submit">Salvar Fichas</button>
-              </form>
-            ` : ''}
-          </div>
-        </div>
-      `;
-    }
-
-    if (m === 'affection') {
-      const lv = Number(thread.level || 1);
-      const rewards = localState.affectionRewards.length ? localState.affectionRewards : [
-        { level: 3, title: 'Selo de Proximidade', desc: 'Respostas mais próximas e memórias prioritárias.' },
-        { level: 10, title: 'Encontro Privado', desc: 'Cena reservada destacada.' },
-        { level: 25, title: 'Aura Intensa', desc: 'Orbs Paixão & Otona amplificados.' },
-        { level: 50, title: 'Vínculo Profundo', desc: 'Aba Ligação expandida.' },
-        { level: 75, title: 'Pacto de Madrugada', desc: 'Carta Secreta de Madrugada ativa.' },
-        { level: 100, title: 'Alma Gêmea · Máximo', desc: 'Modo Odisseia e Cartão Movimento.' },
-      ];
-      return `
-        <div class="klyra-modal-backdrop" id="klyraChatModalBackdrop" role="dialog" aria-modal="true" aria-label="Nível de Afeição e Recompensas">
-          <div class="klyra-modal-card">
-            <div class="klyra-modal-head">
-              <div>
-                <h3>♥ Afeição Lv.${lv} · Dia ${Number(thread.dayCount || 1)}</h3>
-                <span class="klyra-muted-inline">Progresso atual: ${Number(thread.affectionPct || 24)}%</span>
-              </div>
-              <button class="klyra-btn-icon" id="klyraCloseChatModal" type="button" aria-label="Fechar">×</button>
-            </div>
-            <div class="klyra-affection-meter"><span style="width:${Number(thread.affectionPct || 24)}%"></span></div>
-            <div class="klyra-rewards-list">
-              ${rewards.map((rw) => {
-                const unlocked = lv >= rw.level;
-                return `
-                  <div class="klyra-reward-item ${unlocked ? 'unlocked' : ''}">
-                    <span class="klyra-reward-lv tabular-nums">Lv.${rw.level}</span>
-                    <div style="flex:1;">
-                      <strong>${esc(rw.title)}</strong>
-                      <p>${esc(rw.desc)}</p>
-                    </div>
-                    <span>${unlocked ? '✓' : '★'}</span>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-            <div class="klyra-modal-actions" style="justify-content:space-between;">
-              <button class="klyra-btn-danger" id="klyraResetAffectionBtn" type="button">Resetar Afeição</button>
-              <button class="klyra-btn-secondary" id="klyraCloseChatModalBtn" type="button">Fechar</button>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    if (m === 'settings') {
-      return `
-        <div class="klyra-modal-backdrop" id="klyraChatModalBackdrop" role="dialog" aria-modal="true" aria-label="Configurações do Bate-papo">
-          <div class="klyra-modal-card klyra-modal-lg">
-            <div class="klyra-modal-head">
-              <div>
-                <h3>⚙ Configurações de Bate-papo</h3>
-                <span class="klyra-muted-inline">Personalize este chat com ${esc(char.name)}</span>
-              </div>
-              <button class="klyra-btn-icon" id="klyraCloseChatModal" type="button" aria-label="Fechar">×</button>
-            </div>
-
-            <form class="klyra-studio-card" id="klyraChatSettingsForm">
-              <div class="klyra-form-row">
-                <label>Minha Persona (Nome)
-                  <input id="klyraSetPersonaName" type="text" maxlength="48" value="${esc(thread.userPersona?.name || '')}" placeholder="Ex.: Felipe">
-                </label>
-                <label>Como ele(a) te chama
-                  <input id="klyraSetCallName" type="text" maxlength="48" value="${esc(thread.formOfAddress?.callName || '')}" placeholder="Ex.: Amor / Chefe / Parceiro">
-                </label>
-              </div>
-              <label>Detalhes da Minha Persona neste Chat
-                <textarea id="klyraSetPersonaTraits" rows="2" maxlength="600" placeholder="Aparência, idade adulta, jeito de falar...">${esc(thread.userPersona?.traits || '')}</textarea>
-              </label>
-
-              <div class="klyra-form-row">
-                <label>Decoração Visual do Chat
-                  <select id="klyraSetDecor">
-                    <option value="obsidian" ${thread.decorationPreset === 'obsidian' ? 'selected' : ''}>Obsidian Nocturne</option>
-                    <option value="crimson" ${thread.decorationPreset === 'crimson' ? 'selected' : ''}>Crimson Velvet</option>
-                    <option value="violet" ${thread.decorationPreset === 'violet' ? 'selected' : ''}>Neon Violeta</option>
-                    <option value="clean" ${thread.decorationPreset === 'clean' ? 'selected' : ''}>Minimal Clean</option>
-                  </select>
-                </label>
-                <label>Fundo Personalizado (URL foto/GIF ou deixe vazio)
-                  <input id="klyraSetBgUrl" type="text" maxlength="1500" value="${esc(thread.chatBackgroundUrl || '')}" placeholder="Padrão: capa do personagem">
-                </label>
-              </div>
-
-              <div class="klyra-preset-avatars">
-                ${localState.gallery.filter((g) => g.characterId === char.id || isGifAsset(g.imageUrl)).slice(0, 8).map((g) => `
-                  <button class="klyra-preset-thumb" data-klyra-pick-bg="${esc(g.imageUrl)}" type="button" title="${esc(g.title)}">
-                    <img src="${esc(g.imageUrl)}" alt="${esc(g.title)}">
-                  </button>
-                `).join('')}
-              </div>
-
-              <div class="klyra-form-row">
-                <label>Motor de Voz
-                  <select id="klyraSetVoiceMode">
-                    <option value="nexus_clone" ${thread.voiceModelMode === 'nexus_clone' ? 'selected' : ''}>Voz Clonada NEXUS</option>
-                    <option value="gemini_tts" ${thread.voiceModelMode === 'gemini_tts' ? 'selected' : ''}>Gemini Neural TTS</option>
-                    <option value="browser_ptbr" ${thread.voiceModelMode === 'browser_ptbr' ? 'selected' : ''}>Navegador PT-BR</option>
-                  </select>
-                </label>
-                <label>Voz Salva (Criar Hub)
-                  <select id="klyraSetVoicePreset">
-                    <option value="">Padrão do Motor Selecionado</option>
-                    ${(localState.userSettings?.voicePresets || []).map((vp) => `
-                      <option value="${esc(vp.id)}" ${thread.voicePresetId === vp.id ? 'selected' : ''}>${esc(vp.name)} (${vp.speed}x)</option>
-                    `).join('')}
-                  </select>
-                </label>
-              </div>
-              <label>Dicionário / Papel do Usuário
-                <input id="klyraSetDictNote" type="text" maxlength="300" value="${esc(thread.formOfAddress?.dictionaryNote || '')}" placeholder="Ex.: Tratar com carinho e humor">
-              </label>
-
-              <div class="klyra-form-row">
-                <label>Ao Reiniciar Bate-papo (Carryover)
-                  <select id="klyraSetCarryover">
-                    <option value="keep_card" ${thread.carryoverMode === 'keep_card' ? 'selected' : ''}>Manter Cartas, Orbs e Memórias</option>
-                    <option value="full_history" ${thread.carryoverMode === 'full_history' ? 'selected' : ''}>Continuar em Novo Capítulo</option>
-                    <option value="fresh" ${thread.carryoverMode === 'fresh' ? 'selected' : ''}>Recomeçar do Zero</option>
-                  </select>
-                </label>
-                <label>Mensagens Carregadas
-                  <div class="klyra-stepper-inline">
-                    <button class="klyra-btn-icon-sm" id="klyraMsgLoadMinus" type="button">−</button>
-                    <input id="klyraSetMsgLoad" type="number" min="5" max="100" value="${Number(thread.messagesToLoad || 40)}" style="text-align:center;">
-                    <button class="klyra-btn-icon-sm" id="klyraMsgLoadPlus" type="button">＋</button>
-                  </div>
-                </label>
-              </div>
-
-              <label class="klyra-check-label">
-                <input id="klyraSetConfirmContinue" type="checkbox" ${thread.confirmBeforeContinue ? 'checked' : ''}>
-                Confirmar antes de acionar "Continuar"
-              </label>
-              <label class="klyra-check-label">
-                <input id="klyraSetShowContinue" type="checkbox" ${thread.showContinueButton !== false ? 'checked' : ''}>
-                Exibir botão rápido "▶ Continuar" no rodapé
-              </label>
-              <label class="klyra-check-label">
-                <input id="klyraSetAutoVoice" type="checkbox" ${thread.autoVoice ? 'checked' : ''}>
-                Leitura automática em voz ao receber resposta
-              </label>
-
-              <label>Instruções Adicionais Comuns
-                <textarea id="klyraSetAddCommon" rows="2" maxlength="1200" placeholder="Diretrizes válidas neste chat...">${esc(thread.additionalInstructions?.common || '')}</textarea>
-              </label>
-              <label>Instruções Específicas para ${esc(char.name)}
-                <textarea id="klyraSetAddChar" rows="2" maxlength="1200" placeholder="Como o personagem deve agir, tom ou limites...">${esc(thread.additionalInstructions?.character || '')}</textarea>
-              </label>
-
-              <div class="klyra-modal-actions" style="justify-content:space-between;">
-                <div class="klyra-inline-btns">
-                  <button class="klyra-btn-secondary" id="klyraSettingsResetThreadBtn" type="button">↻ Reiniciar Chat</button>
-                  <button class="klyra-btn-secondary" id="klyraOpenReportBtn" type="button">⚑ Relatar</button>
-                </div>
-                <button class="klyra-cta-create" type="submit">Salvar Configurações</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      `;
-    }
-
-    if (m === 'media_picker') {
-      const options = localState.gallery.filter((g) => g.characterId === char.id || isGifAsset(g.imageUrl)).slice(0, 12);
-      return `
-        <div class="klyra-modal-backdrop" id="klyraChatModalBackdrop" role="dialog" aria-modal="true" aria-label="Escolher Cena da Galeria">
-          <div class="klyra-modal-card">
-            <div class="klyra-modal-head">
-              <div>
-                <h3>🖼 Anexar Foto ou GIF Real</h3>
-                <span class="klyra-muted-inline">Escolha da galeria do personagem ou cole uma URL HTTPS</span>
-              </div>
-              <button class="klyra-btn-icon" id="klyraCloseChatModal" type="button" aria-label="Fechar">×</button>
-            </div>
-            <div class="klyra-preset-avatars">
-              ${options.map((g) => `
-                <button class="klyra-preset-thumb" data-klyra-attach-media="${esc(g.imageUrl)}" type="button" title="${esc(g.title)}">
-                  <img src="${esc(g.imageUrl)}" alt="${esc(g.title)}">
-                </button>
-              `).join('')}
-            </div>
-            <form class="klyra-inline-form" id="klyraAttachMediaForm">
-              <input id="klyraAttachMediaUrl" type="url" placeholder="https://exemplo.com/cena.gif" required>
-              <button class="klyra-cta-create" type="submit">Anexar</button>
-            </form>
-          </div>
-        </div>
-      `;
-    }
-
-    if (m === 'guide') {
-      return `
-        <div class="klyra-modal-backdrop" id="klyraChatModalBackdrop" role="dialog" aria-modal="true" aria-label="Como Jogar">
-          <div class="klyra-modal-card">
-            <div class="klyra-modal-head">
-              <h3>? Como Jogar no KlyraTalk</h3>
-              <button class="klyra-btn-icon" id="klyraCloseChatModal" type="button" aria-label="Fechar">×</button>
-            </div>
-            <div class="klyra-guide-list">
-              <p><strong>*Ações entre asteriscos*:</strong> Use <code>*olho nos seus olhos*</code> para descrever movimentos, olhares e ambiente.</p>
-              <p><strong>"Falas entre aspas":</strong> Separe diálogos diretos com aspas para destaque visual automático.</p>
-              <p><strong>▶ Continuar:</strong> Faz o personagem prosseguir a cena imediatamente em streaming sem precisar digitar.</p>
-              <p><strong>✦ Orbs &amp; ✍ Estilos:</strong> Ajuste os 6 Orbs (Doçura, Paixão, Otona...) e alterne entre <em>Modo Chat</em> rápido e <em>Modo Novel</em> literário — tudo 100% gratuito.</p>
-              <p><strong>⛶ Tela Limpa:</strong> Esconde a interface por cima da imagem ou GIF animado com suporte a zoom e pausa.</p>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    if (m === 'confirm_continue') {
-      return `
-        <div class="klyra-modal-backdrop" id="klyraChatModalBackdrop" role="dialog" aria-modal="true" aria-label="Confirmar Continuar">
-          <div class="klyra-modal-card">
-            <div class="klyra-modal-head">
-              <h3>Confirmar Continuação</h3>
-              <button class="klyra-btn-icon" id="klyraCloseChatModal" type="button" aria-label="Fechar">×</button>
-            </div>
-            <p class="klyra-muted-sub">Deseja que ${esc(char.name)} continue a narrativa a partir da última resposta?</p>
-            <div class="klyra-modal-actions" style="justify-content:flex-end;">
-              <button class="klyra-btn-secondary" id="klyraCloseChatModalBtn" type="button">Cancelar</button>
-              <button class="klyra-cta-create" id="klyraConfirmContinueYes" type="button">▶ Continuar Agora</button>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    if (m === 'report') {
-      return `
-        <div class="klyra-modal-backdrop" id="klyraChatModalBackdrop" role="dialog" aria-modal="true" aria-label="Denunciar ou Relatar">
-          <div class="klyra-modal-card">
-            <div class="klyra-modal-head">
-              <h3>⚑ Relatar Problema · ${esc(char.name)}</h3>
-              <button class="klyra-btn-icon" id="klyraCloseChatModal" type="button" aria-label="Fechar">×</button>
-            </div>
-            <form class="klyra-studio-card" id="klyraReportForm">
-              <label>Motivo
-                <select id="klyraReportReason">
-                  <option value="Comportamento fora do papel">Comportamento fora do papel</option>
-                  <option value="Bug de resposta">Bug de resposta / loop</option>
-                  <option value="Conteúdo impróprio">Conteúdo impróprio</option>
+        ${state.filtersOpen ? `
+          <div class="kl-filter-panel">
+            <div class="kl-filter-grid">
+              <label class="kl-field-inline">
+                <span>Ordenar</span>
+                <select class="kl-input" data-kl-sort>
+                  <option value="popular" ${state.sortBy === 'popular' ? 'selected' : ''}>Popular</option>
+                  <option value="trending" ${state.sortBy === 'trending' ? 'selected' : ''}>Em alta</option>
+                  <option value="new" ${state.sortBy === 'new' ? 'selected' : ''}>Recentes</option>
+                  <option value="chats" ${state.sortBy === 'chats' ? 'selected' : ''}>Mais conversados</option>
                 </select>
               </label>
-              <label>Detalhes
-                <textarea id="klyraReportDetails" rows="3" maxlength="600" placeholder="Descreva o que aconteceu..."></textarea>
+              <label class="kl-field-inline">
+                <span>Gênero</span>
+                <select class="kl-input" data-kl-gender>
+                  <option value="all" ${state.gender === 'all' ? 'selected' : ''}>Todos</option>
+                  <option value="Feminino" ${state.gender === 'Feminino' ? 'selected' : ''}>Feminino</option>
+                  <option value="Masculino" ${state.gender === 'Masculino' ? 'selected' : ''}>Masculino</option>
+                  <option value="Não Binário" ${state.gender === 'Não Binário' ? 'selected' : ''}>Não Binário</option>
+                </select>
               </label>
-              <button class="klyra-cta-create" type="submit">Enviar Relatório</button>
-            </form>
+            </div>
+            <div class="kl-filter-toggles">
+              <label class="kl-check"><input type="checkbox" data-kl-gif-toggle ${state.onlyGif ? 'checked' : ''} /><span>Apenas GIFs animados</span></label>
+              ${adultOk ? `<label class="kl-check"><input type="checkbox" data-kl-nsfw-toggle ${state.includeNsfw ? 'checked' : ''} /><span>Exibir conteúdo +18 (verificado)</span></label>` : `<span class="kl-muted">Modo Seguro SFW ativo</span>`}
+            </div>
+            <div class="kl-tag-cloud">
+              ${KData().POPULAR_TAGS.slice(0, 12).map((tag) => `
+                <button type="button" class="kl-chip ${state.filterTags.includes(tag) ? 'is-active' : ''}" data-kl-filter-tag="${esc(tag)}">${esc(tag)}</button>`).join('')}
+            </div>
+          </div>` : ''}
+
+        ${state.discoverTab === 'characters' ? `
+          ${activeEvent && state.discoverMode === 'explore' ? `
+            <div class="kl-inline-event">
+              <div>
+                <div class="kl-eyebrow">Em destaque</div>
+                <h3>${esc(activeEvent.title)}</h3>
+                <p>${esc(activeEvent.description)}</p>
+              </div>
+              <button type="button" class="kl-btn kl-btn-primary kl-btn-sm" data-kl-nav="${esc(activeEvent.targetRoute || 'events')}">${esc(activeEvent.ctaLabel || 'Abrir')}</button>
+            </div>` : ''}
+
+          ${state.loading ? `<div class="kl-pb-grid">${'<div class="kl-skeleton-card"></div>'.repeat(6)}</div>` :
+            visibleChars.length ? `
+              <div class="kl-pb-grid">${visibleChars.slice(0, state.discoverLimit).map(renderCharacterCard).join('')}</div>
+              ${visibleChars.length > state.discoverLimit ? `
+                <div class="kl-load-more-wrap">
+                  <button type="button" class="kl-btn kl-btn-ghost" data-kl-load-more>Carregar mais (${visibleChars.length - state.discoverLimit} restantes)</button>
+                </div>` : ''}` :
+            `<div class="kl-empty">${KData().emptyStateSvg('search')}<p>${state.discoverMode === 'following' ? 'Você ainda não segue nenhum criador.' : esc(tr('emptyNoResults'))}</p><button type="button" class="kl-btn kl-btn-ghost" data-kl-reset-filters>${state.discoverMode === 'following' ? 'Voltar ao Explorar' : 'Limpar filtros'}</button></div>`
+          }` : ''}
+
+        ${state.discoverTab === 'photos' ? `
+          <div class="kl-photo-grid">
+            ${(state.gallery.length ? state.gallery : state.characters.slice(0, 12).map((c) => ({ id: c.id, imageUrl: c.avatarUrl, title: c.name, characterId: c.id }))).map((g, idx) => `
+              <button type="button" class="kl-photo-tile" data-kl-photo-idx="${idx}" data-kl-photo-url="${esc(g.imageUrl)}" data-kl-photo-title="${esc(g.title || 'Foto')}">
+                <img src="${esc(g.imageUrl)}" alt="${esc(g.title || 'Galeria')}" loading="lazy" />
+                <span>${esc(g.title || '')}</span>
+              </button>`).join('')}
+          </div>` : ''}
+
+        ${state.discoverTab === 'events' ? renderEventsList() : ''}
+        ${state.discoverTab === 'stories' ? renderStoriesList() : ''}
+        ${state.discoverTab === 'lorebooks' ? renderLorebooksList() : ''}
+      </div>`;
+  }
+
+  function renderEventsList() {
+    const canAdmin = state.isCreatorAdmin;
+    return `
+      <div class="kl-section-head">
+        <h2>Eventos e novidades</h2>
+        ${canAdmin ? `<button type="button" class="kl-btn kl-btn-primary kl-btn-sm" data-kl-new-event>+ Novo evento</button>` : ''}
+      </div>
+      ${state.events.length ? `
+        <div class="kl-card-stack">
+          ${state.events.map((e) => `
+            <article class="kl-info-card">
+              <div class="kl-info-card-body">
+                <div class="kl-eyebrow">${e.status === 'active' ? 'Ativo' : 'Encerrado'}</div>
+                <h3>${esc(e.title)}</h3>
+                <p>${esc(e.description)}</p>
+                <div class="kl-card-actions">
+                  <button type="button" class="kl-btn kl-btn-ghost kl-btn-sm" data-kl-nav="${esc(e.targetRoute || 'discover')}">${esc(e.ctaLabel || 'Abrir')}</button>
+                  ${canAdmin ? `<button type="button" class="kl-btn kl-btn-ghost kl-btn-sm" data-kl-edit-event="${esc(e.id)}">Editar</button><button type="button" class="kl-btn kl-btn-danger kl-btn-sm" data-kl-del-event="${esc(e.id)}">Excluir</button>` : ''}
+                </div>
+              </div>
+            </article>`).join('')}
+        </div>` : `<div class="kl-empty">${KData().emptyStateSvg('comments')}<p>Nenhum evento ativo no momento.</p></div>`}`;
+  }
+
+  function renderStoriesList() {
+    return `
+      <div class="kl-section-head">
+        <h2>Histórias interativas</h2>
+        <button type="button" class="kl-btn kl-btn-primary kl-btn-sm" data-kl-new-story>+ Criar história</button>
+      </div>
+      ${state.stories.length ? `
+        <div class="kl-card-stack">
+          ${state.stories.map((s) => `
+            <article class="kl-info-card">
+              <div class="kl-info-card-body">
+                <h3>${esc(s.title)}</h3>
+                <p>${esc(s.description || s.scenario || '')}</p>
+                <div class="kl-muted">${esc(s.world || 'Mundo livre')} · ${(s.chapters || []).length} capítulos · ${esc(s.creatorHandle || '')}</div>
+                <div class="kl-card-actions">
+                  <button type="button" class="kl-btn kl-btn-ghost kl-btn-sm" data-kl-edit-story="${esc(s.id)}">Abrir / Editar</button>
+                  ${(state.viewer?.id && s.creatorId === state.viewer.id) || state.isCreatorAdmin ? `<button type="button" class="kl-btn kl-btn-danger kl-btn-sm" data-kl-del-story="${esc(s.id)}">Excluir</button>` : ''}
+                </div>
+              </div>
+            </article>`).join('')}
+        </div>` : `<div class="kl-empty">${KData().emptyStateSvg('lore')}<p>Nenhuma história publicada ainda. Crie a primeira!</p></div>`}`;
+  }
+
+  function renderLorebooksList() {
+    return `
+      <div class="kl-section-head">
+        <h2>Livros de Lore</h2>
+        <button type="button" class="kl-btn kl-btn-primary kl-btn-sm" data-kl-new-lore>+ Criar Lorebook</button>
+      </div>
+      ${state.lorebooks.length ? `
+        <div class="kl-card-stack">
+          ${state.lorebooks.map((lb) => `
+            <article class="kl-info-card">
+              <div class="kl-info-card-body">
+                <h3>${esc(lb.title)}</h3>
+                <p>${esc(lb.description || '')}</p>
+                <div class="kl-muted">${esc(lb.world || 'Geral')} · ${(lb.entries || []).length} entradas · ${esc(lb.creatorHandle || '')}</div>
+                <div class="kl-card-actions">
+                  <button type="button" class="kl-btn kl-btn-ghost kl-btn-sm" data-kl-edit-lore="${esc(lb.id)}">Abrir / Editar</button>
+                  ${(state.viewer?.id && lb.creatorId === state.viewer.id) || state.isCreatorAdmin ? `<button type="button" class="kl-btn kl-btn-danger kl-btn-sm" data-kl-del-lore="${esc(lb.id)}">Excluir</button>` : ''}
+                </div>
+              </div>
+            </article>`).join('')}
+        </div>` : `<div class="kl-empty">${KData().emptyStateSvg('lore')}<p>Nenhum Lorebook encontrado.</p></div>`}`;
+  }
+
+  function renderSearch() {
+    const res = state.searchResults;
+    return `
+      <div class="kl-page">
+        <div class="kl-subhead">
+          <button type="button" class="kl-icon-btn" data-kl-back aria-label="Voltar">←</button>
+          <input type="search" class="kl-input kl-grow" id="kl-search-input" placeholder="${esc(tr('searchPlaceholder'))}" value="${esc(state.searchQuery)}" />
+          <button type="button" class="kl-btn kl-btn-primary kl-btn-sm" data-kl-run-search>Buscar</button>
+        </div>
+        <div class="kl-block">
+          <h3>Tags populares</h3>
+          <div class="kl-tag-cloud">
+            ${KData().POPULAR_TAGS.map((tag) => `<button type="button" class="kl-chip" data-kl-search-tag="${esc(tag)}">${esc(tag)}</button>`).join('')}
           </div>
         </div>
-      `;
+        ${res ? `
+          <div class="kl-block">
+            <h3>Personagens (${res.characters?.length || 0})</h3>
+            ${res.characters?.length ? `<div class="kl-char-grid">${res.characters.map(renderCharacterCard).join('')}</div>` : `<p class="kl-muted">Nenhum personagem encontrado.</p>`}
+          </div>
+          ${res.rankingPreview?.length ? `
+            <div class="kl-block">
+              <h3>Ranking da semana</h3>
+              <div class="kl-rank-mini-list">
+                ${res.rankingPreview.map((r) => `
+                  <button type="button" class="kl-rank-mini" data-kl-open-char="${esc(r.id)}">
+                    <span class="kl-rank-num">#${r.rank}</span>
+                    <img src="${esc(r.avatarUrl)}" alt="${esc(r.name)}" />
+                    <span>${esc(r.name)}</span>
+                  </button>`).join('')}
+              </div>
+            </div>` : ''}
+        ` : `<div class="kl-empty">${KData().emptyStateSvg('search')}<p>Digite um termo ou toque em uma tag para pesquisar.</p></div>`}
+      </div>`;
+  }
+
+  function renderCharacterProfile() {
+    const c = state.profileChar;
+    if (state.loading) return `<div class="kl-page"><div class="kl-skeleton-hero"></div></div>`;
+    if (!c) return `<div class="kl-page"><div class="kl-empty"><p>${esc(state.error || 'Personagem não encontrado.')}</p><button type="button" class="kl-btn kl-btn-ghost" data-kl-back>Voltar</button></div></div>`;
+    const isFav = state.favoriteIds.includes(c.id);
+    const album = Array.from(new Set([c.avatarUrl, ...(c.galleryUrls || []), ...(state.profileScenarioCards || []).map((x) => x.imageUrl)].filter(Boolean)));
+    const canEdit = (state.viewer?.id && c.creatorId === state.viewer.id) || state.isCreatorAdmin;
+
+    return `
+      <div class="kl-page kl-has-bottom-bar">
+        <div class="kl-profile-hero">
+          <img src="${esc(c.avatarUrl)}" alt="${esc(c.name)}" />
+          <div class="kl-profile-hero-scrim"></div>
+          <div class="kl-profile-top-actions">
+            <button type="button" class="kl-icon-btn is-glass" data-kl-back aria-label="Voltar">←</button>
+            <div class="kl-row-gap">
+              ${canEdit ? `<button type="button" class="kl-btn kl-btn-ghost kl-btn-sm" data-kl-nav-edit="${esc(c.id)}">Editar</button>` : ''}
+              <button type="button" class="kl-icon-btn is-glass" data-kl-export-char="${esc(c.id)}" aria-label="Exportar JSON">⤓</button>
+            </div>
+          </div>
+          <div class="kl-profile-hero-info">
+            <h1>${esc(c.name)}</h1>
+            <p>${esc(c.shortDescription || '')}</p>
+            <div class="kl-stats-line">
+              <span>${formatCount(c.viewCount || 0)} views</span>
+              <span>${formatCount(c.chatCount || 0)} chats</span>
+              <span>${formatCount(c.favoriteCount || 0)} favoritos</span>
+              <span>v${c.cardVersion || 1}</span>
+              <span>${c.nsfw ? '18+' : '16-'}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="kl-tabs-bar">
+          <button type="button" class="kl-tab ${state.profileTab === 'info' ? 'is-active' : ''}" data-kl-profile-tab="info">Informações</button>
+          <button type="button" class="kl-tab ${state.profileTab === 'comments' ? 'is-active' : ''}" data-kl-profile-tab="comments">Comentários (${state.profileComments.length})</button>
+        </div>
+
+        ${state.profileTab === 'info' ? `
+          <div class="kl-block">
+            <div class="kl-creator-strip">
+              <div>
+                <strong>${esc(c.creatorName || 'Criador')}</strong>
+                <div class="kl-muted">${esc(c.creatorHandle || '')}</div>
+              </div>
+              <button type="button" class="kl-btn ${state.profileIsSub ? 'kl-btn-ghost' : 'kl-btn-primary'} kl-btn-sm" data-kl-follow="${esc(c.creatorHandle || '')}">${state.profileIsSub ? tr('following') : tr('follow')}</button>
+            </div>
+          </div>
+
+          <div class="kl-block">
+            <h3>Álbum de fotos</h3>
+            <div class="kl-album-strip">
+              ${album.map((url, idx) => `<button type="button" class="kl-album-thumb" data-kl-album-open="${idx}"><img src="${esc(url)}" alt="Foto ${idx + 1}" loading="lazy" /></button>`).join('')}
+            </div>
+          </div>
+
+          <div class="kl-block">
+            <h3>Introdução</h3>
+            <div class="kl-intro-box ${state.profileIntroExpanded ? 'is-expanded' : ''}">
+              <p>${esc(c.bio || c.shortDescription || '')}</p>
+              ${c.sceneIntro ? `<p class="kl-muted">${esc(c.sceneIntro)}</p>` : ''}
+            </div>
+            <button type="button" class="kl-link-btn" data-kl-toggle-intro>${state.profileIntroExpanded ? 'Mostrar menos' : 'Expandir introdução'}</button>
+          </div>
+
+          ${(c.tags || []).length ? `<div class="kl-block"><h3>Tags</h3><div class="kl-tag-cloud">${c.tags.map((t) => `<span class="kl-chip">${esc(t)}</span>`).join('')}</div></div>` : ''}
+
+          ${state.profileLorebooks.length ? `<div class="kl-block"><h3>Lorebooks vinculados</h3>${state.profileLorebooks.map((lb) => `<div class="kl-info-line"><strong>${esc(lb.title)}</strong><span class="kl-muted">${(lb.entries || []).length} entradas</span></div>`).join('')}</div>` : ''}
+
+          ${state.profileRelated.length ? `
+            <div class="kl-block">
+              <h3>Talvez você goste</h3>
+              <div class="kl-hscroll">
+                ${state.profileRelated.map((r) => `<button type="button" class="kl-mini-char" data-kl-open-char="${esc(r.id)}"><img src="${esc(r.avatarUrl)}" alt="${esc(r.name)}" loading="lazy" /><span>${esc(r.name)}</span></button>`).join('')}
+              </div>
+            </div>` : ''}
+        ` : `
+          <div class="kl-block">
+            <form class="kl-comment-form" data-kl-comment-form>
+              <textarea id="kl-comment-text" class="kl-input" rows="2" maxlength="500" placeholder="Escreva um comentário construtivo..."></textarea>
+              <button type="submit" class="kl-btn kl-btn-primary kl-btn-sm">Publicar</button>
+            </form>
+            ${state.profileComments.length ? `
+              <div class="kl-comment-list">
+                ${state.profileComments.map((cm) => `
+                  <div class="kl-comment-item">
+                    <div class="kl-comment-head"><strong>${esc(cm.authorName || 'Usuário')}</strong><span class="kl-muted">${formatDate(cm.createdAt)}</span></div>
+                    <p>${esc(cm.text)}</p>
+                    <div class="kl-row-gap">
+                      <button type="button" class="kl-link-btn" data-kl-like-comment="${esc(cm.id)}">Curtir (${cm.likesCount || 0})</button>
+                      <button type="button" class="kl-link-btn is-danger" data-kl-del-comment="${esc(cm.id)}">Excluir</button>
+                    </div>
+                  </div>`).join('')}
+              </div>` : `<div class="kl-empty">${KData().emptyStateSvg('comments')}<p>Nenhum comentário ainda. Seja o primeiro a opinar.</p></div>`}
+          </div>`}
+
+        <div class="kl-bottom-cta">
+          <button type="button" class="kl-btn kl-btn-ghost" data-kl-fav="${esc(c.id)}">${isFav ? 'Favoritado' : tr('favorite')}</button>
+          <button type="button" class="kl-btn kl-btn-primary kl-grow" data-kl-start-chat="${esc(c.id)}">${esc(tr('startChat'))}</button>
+        </div>
+
+        ${state.albumModalIdx >= 0 ? `
+          <div class="kl-modal-backdrop" data-kl-album-close>
+            <div class="kl-lightbox" data-stop>
+              <img src="${esc(album[state.albumModalIdx] || c.avatarUrl)}" alt="Foto ampliada" />
+              <div class="kl-lightbox-bar">
+                <button type="button" class="kl-btn kl-btn-ghost kl-btn-sm" data-kl-album-step="-1">← Anterior</button>
+                <span>${state.albumModalIdx + 1} / ${album.length}</span>
+                <button type="button" class="kl-btn kl-btn-ghost kl-btn-sm" data-kl-album-step="1">Próxima →</button>
+                <button type="button" class="kl-icon-btn" data-kl-album-close>✕</button>
+              </div>
+            </div>
+          </div>` : ''}
+      </div>`;
+  }
+
+  function renderRanking() {
+    const periods = state.rankingType === 'characters'
+      ? [['weekly', 'Semanal'], ['monthly', 'Mensal'], ['trending', 'Em alta']]
+      : [['weekly', 'Semanal'], ['monthly', 'Mensal'], ['all', 'Todo período'], ['new', 'Novos']];
+    return `
+      <div class="kl-page">
+        <div class="kl-section-head"><h1>${esc(tr('ranking'))}</h1></div>
+        <div class="kl-tabs-bar">
+          <button type="button" class="kl-tab ${state.rankingType === 'characters' ? 'is-active' : ''}" data-kl-rank-type="characters">Personagens</button>
+          <button type="button" class="kl-tab ${state.rankingType === 'creators' ? 'is-active' : ''}" data-kl-rank-type="creators">Criadores</button>
+        </div>
+        <div class="kl-cat-scroll">
+          ${periods.map(([id, label]) => `<button type="button" class="kl-cat-btn ${state.rankingPeriod === id ? 'is-active' : ''}" data-kl-rank-period="${id}">${esc(label)}</button>`).join('')}
+        </div>
+        <div class="kl-formula-note">Fórmula real: ${esc(state.rankingFormula || 'score = conversas + favoritos×4 + comentários×3 + views×0.5')}</div>
+        ${state.rankingItems.length ? `
+          <div class="kl-rank-list">
+            ${state.rankingItems.map((it) => state.rankingType === 'characters' ? `
+              <button type="button" class="kl-rank-row ${it.rank <= 3 ? 'is-top' : ''}" data-kl-open-char="${esc(it.id)}">
+                <span class="kl-rank-num">#${it.rank}</span>
+                <img src="${esc(it.avatarUrl)}" alt="${esc(it.name)}" />
+                <div class="kl-rank-body">
+                  <strong>${esc(it.name)}</strong>
+                  <span class="kl-muted">${formatCount(it.chatCount || 0)} chats · ${formatCount(it.favoriteCount || 0)} favs</span>
+                </div>
+                <span class="kl-rank-score">${it.score}</span>
+              </button>` : `
+              <div class="kl-creator-rank-card ${it.rank <= 3 ? 'is-top' : ''}">
+                <div class="kl-creator-rank-head">
+                  <span class="kl-rank-num">#${it.rank}</span>
+                  <div>
+                    <strong>${esc(it.name)}</strong>
+                    <div class="kl-muted">${esc(it.handle)} · ${it.followers} seguidores · ${it.score} pts</div>
+                  </div>
+                </div>
+                <div class="kl-hscroll">
+                  ${(it.characters || []).map((ch) => `<button type="button" class="kl-mini-char" data-kl-open-char="${esc(ch.id)}"><img src="${esc(ch.avatarUrl)}" alt="${esc(ch.name)}" /><span>${esc(ch.name)}</span></button>`).join('')}
+                </div>
+              </div>`).join('')}
+          </div>` : `<div class="kl-empty"><p>Sem dados de ranking ainda.</p></div>`}
+      </div>`;
+  }
+
+  function renderChatsList() {
+    const q = String(state.chatListQuery || '').trim().toLowerCase();
+    const filteredThreads = state.threads.filter((t) => !q || `${t.characterName} ${t.lastMessageText || ''}`.toLowerCase().includes(q));
+    const filteredGroups = state.groupThreads.filter((g) => !q || `${g.title || ''}`.toLowerCase().includes(q));
+    return `
+      <div class="kl-page kl-pb-chats">
+        <div class="kl-pb-chats-top">
+          <div class="kl-pb-search-bar is-input-wrap">
+            ${klIcon('search', 18)}
+            <input id="kl-chat-list-q" type="search" placeholder="Buscar conversas..." value="${esc(state.chatListQuery || '')}" />
+          </div>
+          <button type="button" class="kl-pb-icon-square" data-kl-open-modal="new-group" aria-label="Novo grupo" title="Novo grupo">${klIcon('group', 19)}</button>
+        </div>
+        ${filteredGroups.length ? `
+          <div class="kl-pb-chat-list">
+            ${filteredGroups.map((g) => `
+              <button type="button" class="kl-pb-chat-row" data-kl-open-group="${esc(g.id)}">
+                <div class="kl-pb-chat-ava is-group">${(g.participants || []).length}</div>
+                <div class="kl-pb-chat-meta">
+                  <div class="kl-pb-chat-row-top"><strong>${esc(g.title)}</strong><span>${formatChatRelativeTime(g.updatedAt)}</span></div>
+                  <p>Grupo · ${(g.messages || []).length} mensagens</p>
+                </div>
+              </button>`).join('')}
+          </div>` : ''}
+        ${filteredThreads.length ? `
+          <div class="kl-pb-chat-list">
+            ${filteredThreads.map((t) => `
+              <button type="button" class="kl-pb-chat-row" data-kl-start-chat="${esc(t.characterId)}">
+                <img class="kl-pb-chat-ava" src="${esc(t.avatarUrl)}" alt="${esc(t.characterName)}" loading="lazy" />
+                <div class="kl-pb-chat-meta">
+                  <div class="kl-pb-chat-row-top"><strong>${esc(t.characterName)}</strong><span>${formatChatRelativeTime(t.updatedAt)}</span></div>
+                  <p>${esc(t.lastMessageText || 'Toque para iniciar a conversa...')}</p>
+                </div>
+              </button>`).join('')}
+          </div>` : `<div class="kl-empty">${KData().emptyStateSvg('comments')}<p>${q ? 'Nenhuma conversa encontrada.' : 'Suas conversas aparecerão aqui.'}</p><button type="button" class="kl-btn kl-btn-primary" data-kl-nav="discover">Explorar personagens</button></div>`}
+      </div>`;
+  }
+
+  function renderChat() {
+    const c = state.activeChar;
+    const th = state.activeThread;
+    if (state.loading || !c || !th) {
+      return `<div class="kl-page"><div class="kl-empty"><p>${esc(state.error || 'Carregando conversa...')}</p><button type="button" class="kl-btn kl-btn-ghost" data-kl-back>Voltar</button></div></div>`;
+    }
+    const cust = state.userSettings?.chatCustomization || {};
+    const messages = Array.isArray(th.messages) ? th.messages : [];
+    const activeBgUrl = th.chatBackgroundUrl || c.chatBgUrl || '';
+    const isBgVideo = isVideoAsset(activeBgUrl);
+    const ambientBackdropUrl = activeBgUrl && !isBgVideo ? activeBgUrl : c.avatarUrl;
+    const bgStyle = activeBgUrl && !isBgVideo ? `background-image:url('${esc(activeBgUrl)}')` : '';
+    const activeSupporting = Array.isArray(th.activeSupporting) ? th.activeSupporting.filter((s) => s && s.label) : [];
+    const hasMemory = (th.memories || []).length > 0 || activeSupporting.length > 0;
+    const userAvatarUrl = state.userSettings?.avatarUrl || '';
+    const userInitial = (state.userSettings?.displayName || state.viewer?.displayName || 'U').slice(0, 1).toUpperCase();
+    const lastBotMsg = [...messages].reverse().find((m) => m.role !== 'user');
+
+    return `
+      <div class="kl-chat-shell kl-pb-chat-shell ${cust.fullscreen ? 'is-fullscreen' : ''}">
+        <header class="kl-pb-chat-header">
+          <button type="button" class="kl-pb-head-btn" data-kl-back aria-label="Voltar">${klIcon('chevronLeft', 22)}</button>
+          <button type="button" class="kl-pb-head-title" data-kl-open-char="${esc(c.id)}">
+            <strong>${esc(c.name)}</strong>
+          </button>
+          <button type="button" class="kl-pb-model-pill" data-kl-chat-drawer title="Trocar modelo e ajustes">
+            <span class="kl-pb-model-gem"></span>
+            <span>${esc(c.nsfw ? '18+' : 'S')}</span>
+            ${klIcon('arrowDown', 12)}
+          </button>
+          <button type="button" class="kl-pb-head-btn ${hasMemory ? 'is-glow' : ''}" data-kl-toggle-memories aria-label="Memória permanente">${klIcon('brain', 19)}</button>
+          <button type="button" class="kl-pb-head-btn ${state.chatIntroOpen ? 'is-active' : ''}" data-kl-toggle-chat-intro aria-label="Introdução e ficha">${klIcon('alertCard', 19)}</button>
+          <button type="button" class="kl-pb-head-btn" data-kl-chat-drawer aria-label="Menu do chat">${klIcon('menu', 19)}</button>
+        </header>
+
+        ${activeSupporting.length ? `
+          <div class="kl-pb-scene-bar">
+            <span class="kl-pb-scene-label">Na cena:</span>
+            <span class="kl-pb-scene-chip is-main">${esc(String(c.name || '').split('(')[0].trim())}</span>
+            ${activeSupporting.map((s) => `
+              <button type="button" class="kl-pb-scene-chip" data-kl-dismiss-npc="${esc(s.key)}" title="Remover ${esc(s.label)} da cena">
+                ${esc(s.label)} ×
+              </button>`).join('')}
+          </div>` : ''}
+
+        ${state.chatIntroOpen ? `
+          <div class="kl-chat-intro-strip">
+            <p>${esc(c.sceneIntro || c.shortDescription || '')}</p>
+            <div class="kl-row-gap">
+              <button type="button" class="kl-btn kl-btn-ghost kl-btn-sm" data-kl-open-char="${esc(c.id)}">Ver ficha e galeria</button>
+              <button type="button" class="kl-btn kl-btn-ghost kl-btn-sm" data-kl-toggle-memories>Memórias (${(th.memories || []).length})</button>
+            </div>
+          </div>` : ''}
+
+        <div class="kl-chat-stage kl-pb-chat-stage" style="${bgStyle}">
+          ${!activeBgUrl && ambientBackdropUrl ? `<div class="kl-chat-ambient-bg" style="background-image:url('${esc(ambientBackdropUrl)}')"></div>` : ''}
+          ${isBgVideo ? `<video class="kl-chat-bg-video" src="${esc(activeBgUrl)}" autoplay loop muted playsinline></video>` : ''}
+          <div class="kl-chat-scrim kl-pb-chat-scrim"></div>
+          <div class="kl-chat-messages kl-pb-messages">
+            ${messages.length >= 6 && !(th.memories || []).length ? `
+              <div class="kl-pb-mem-cta">
+                <span>Mantenha sua história sempre coerente com a Memória Permanente.</span>
+                <button type="button" class="kl-btn kl-btn-primary kl-btn-sm" data-kl-toggle-memories>Ativar Memória</button>
+              </div>` : ''}
+            ${messages.map((m) => m.role === 'user' ? `
+              <div class="kl-pb-msg is-user">
+                <div class="kl-pb-bubble is-user">
+                  <div class="kl-msg-text">${formatRoleplayHtml(m.text, c.name, th.userPersona?.name || state.viewer?.displayName || 'Você')}</div>
+                </div>
+                ${userAvatarUrl
+                  ? `<img class="kl-pb-msg-ava" src="${esc(userAvatarUrl)}" alt="" />`
+                  : `<span class="kl-pb-msg-ava is-initial">${esc(userInitial)}</span>`}
+              </div>` : `
+              <div class="kl-pb-msg is-bot">
+                <img class="kl-pb-msg-ava" src="${esc(c.avatarUrl)}" alt="" />
+                <div class="kl-pb-bubble-wrap">
+                  <button type="button" class="kl-pb-voice-pill" data-kl-speak-msg="${esc(m.id)}" aria-label="Ouvir fala">${klIcon('volume', 13)}</button>
+                  <div class="kl-pb-bubble is-bot">
+                    <div class="kl-msg-text">${formatRoleplayHtml(m.text, c.name, th.userPersona?.name || state.viewer?.displayName || 'Você')}</div>
+                  </div>
+                </div>
+              </div>`).join('')}
+            ${state.chatStreaming ? `
+              <div class="kl-pb-msg is-bot is-streaming" data-kl-streaming-msg="1">
+                <img class="kl-pb-msg-ava" src="${esc(c.avatarUrl)}" alt="" />
+                <div class="kl-pb-bubble-wrap">
+                  <span class="kl-pb-voice-pill kl-stream-badge">${state.chatStreamText ? 'Respondendo' : '...'}</span>
+                  <div class="kl-pb-bubble is-bot">
+                    <div class="kl-msg-text">${state.chatStreamText
+                      ? formatRoleplayHtml(state.chatStreamText, c.name, 'Você')
+                      : '<div class="kl-typing-wave" aria-label="Digitando"><span></span><span></span><span></span></div>'}</div>
+                  </div>
+                </div>
+              </div>` : ''}
+            ${state.lastChatError ? `
+              <div class="kl-alert is-error kl-chat-err">
+                <span>${esc(state.lastChatError)}</span>
+                <div class="kl-row-gap">
+                  ${state.isCreatorAdmin && /Cofre de IA|18\+ explícito/i.test(state.lastChatError)
+                    ? '<button type="button" class="kl-btn kl-btn-primary kl-btn-sm" data-kl-open-vault>Abrir Cofre de IA</button>'
+                    : ''}
+                  <button type="button" class="kl-btn kl-btn-ghost kl-btn-sm" data-kl-retry-chat>Tentar novamente</button>
+                </div>
+              </div>` : ''}
+          </div>
+          <div class="kl-pb-chat-toolbar">
+            <div class="kl-pb-tb-group">
+              <button type="button" class="kl-pb-tb-btn" data-kl-fav="${esc(c.id)}" aria-label="Favoritar">${klIcon('heart', 18)}</button>
+              <button type="button" class="kl-pb-tb-btn" data-kl-chat-tools aria-label="Ferramentas">${klIcon('alertCard', 18)}</button>
+            </div>
+            <div class="kl-pb-tb-group">
+              ${lastBotMsg ? `<button type="button" class="kl-pb-tb-btn" data-kl-regen="${esc(lastBotMsg.id)}" aria-label="Regenerar resposta">${klIcon('regen', 18)}</button>` : ''}
+              <button type="button" class="kl-pb-tb-btn" data-kl-continue aria-label="Continuar cena">${klIcon('fastForward', 18)}</button>
+            </div>
+          </div>
+        </div>
+
+        <form class="kl-pb-composer" data-kl-chat-form>
+          <button type="button" class="kl-pb-comp-side" data-kl-swap-scene title="Ferramentas / Nova cena" aria-label="Nova cena">${klIcon('swap', 19)}</button>
+          <div class="kl-pb-input-pill">
+            <textarea id="kl-chat-input" class="kl-pb-textarea" rows="1" placeholder="Escreva sua fala ou *ação*...">${esc(state.chatDraft)}</textarea>
+            <button type="button" class="kl-pb-inspire-btn" data-kl-inspire-reply title="Sugerir uma fala" aria-label="Sugerir uma fala">${klIcon('sparkle', 17)}</button>
+          </div>
+          <button type="submit" class="kl-pb-send-btn" ${state.chatStreaming ? 'disabled' : ''} aria-label="Enviar">${klIcon('send', 18)}</button>
+        </form>
+
+        ${state.chatToolsOpen ? `
+          <div class="kl-sheet-backdrop" data-kl-chat-tools>
+            <div class="kl-bottom-sheet kl-tools-sheet" data-stop>
+              <div class="kl-sheet-handle"></div>
+              <div class="kl-sheet-head">
+                <div>
+                  <h3>Ferramentas da conversa</h3>
+                  <p class="kl-muted">Ações rápidas para esta cena</p>
+                </div>
+                <button type="button" class="kl-icon-btn kl-chat-nav-btn" data-kl-chat-tools aria-label="Fechar">${klIcon('close', 18)}</button>
+              </div>
+              <div class="kl-tool-grid">
+                <button type="button" class="kl-tool-card" data-kl-toggle-memories>
+                  <span class="kl-tool-ico is-violet">${klIcon('brain', 20)}</span>
+                  <strong>Memórias</strong>
+                  <span>${(th.memories || []).length} fatos salvos</span>
+                </button>
+                <button type="button" class="kl-tool-card" data-kl-continue>
+                  <span class="kl-tool-ico is-magenta">${klIcon('sparkle', 20)}</span>
+                  <strong>Continuar cena</strong>
+                  <span>Novo balão fluido</span>
+                </button>
+                <button type="button" class="kl-tool-card" data-kl-open-modal="new-group">
+                  <span class="kl-tool-ico is-indigo">${klIcon('group', 20)}</span>
+                  <strong>Chat em grupo</strong>
+                  <span>Vários personagens</span>
+                </button>
+                <button type="button" class="kl-tool-card" data-kl-nav="studio-image">
+                  <span class="kl-tool-ico is-pink">${klIcon('studio-image', 20)}</span>
+                  <strong>Pedir imagem</strong>
+                  <span>Gerar ou galeria</span>
+                </button>
+                <button type="button" class="kl-tool-card" data-kl-nav="studio-video">
+                  <span class="kl-tool-ico is-rose">${klIcon('studio-video', 20)}</span>
+                  <strong>Criar vídeo</strong>
+                  <span>Clipe ou feed 18+</span>
+                </button>
+                <button type="button" class="kl-tool-card" data-kl-chat-drawer>
+                  <span class="kl-tool-ico is-purple">${klIcon('settings', 20)}</span>
+                  <strong>Preferências</strong>
+                  <span>Fundo, voz e estilo</span>
+                </button>
+              </div>
+            </div>
+          </div>` : ''}
+
+        ${state.chatMemoriesOpen ? `
+          <div class="kl-modal-backdrop" data-kl-toggle-memories>
+            <div class="kl-modal" data-stop>
+              <div class="kl-modal-head"><h3>Memórias do chat</h3><button type="button" class="kl-icon-btn" data-kl-toggle-memories>✕</button></div>
+              <p class="kl-muted">Uma memória por linha (até 12 fatos importantes).</p>
+              <textarea id="kl-memories-text" class="kl-input" rows="6">${esc((th.memories || []).join('\n'))}</textarea>
+              <div class="kl-modal-foot">
+                <button type="button" class="kl-btn kl-btn-primary" data-kl-save-memories>Salvar memórias</button>
+              </div>
+            </div>
+          </div>` : ''}
+
+        ${state.chatDrawerOpen ? renderChatSettingsDrawer(c, th, cust) : ''}
+      </div>`;
+  }
+
+  function renderChatSettingsDrawer(c, th, cust) {
+    return `
+      <div class="kl-drawer-backdrop is-open" data-kl-chat-drawer></div>
+      <aside class="kl-chat-settings-drawer is-open" aria-label="Configurações da conversa">
+        <div class="kl-sidebar-head">
+          <h3>Configurações</h3>
+          <button type="button" class="kl-icon-btn" data-kl-chat-drawer>✕</button>
+        </div>
+        <div class="kl-drawer-scroll">
+          <section class="kl-set-sec">
+            <h4>1. Nova conversa</h4>
+            <button type="button" class="kl-btn kl-btn-ghost kl-btn-sm kl-btn-block" data-kl-clear-thread>Iniciar nova conversa</button>
+          </section>
+          <section class="kl-set-sec">
+            <h4>2. Nome e gênero do usuário</h4>
+            <input id="kl-set-user-name" class="kl-input" placeholder="Seu nome na história" value="${esc(th.userPersona?.name || '')}" />
+            <select id="kl-set-user-gender" class="kl-input">
+              <option value="">Gênero não informado</option>
+              <option value="Feminino" ${state.userSettings?.gender === 'Feminino' ? 'selected' : ''}>Feminino</option>
+              <option value="Masculino" ${state.userSettings?.gender === 'Masculino' ? 'selected' : ''}>Masculino</option>
+              <option value="Não Binário" ${state.userSettings?.gender === 'Não Binário' ? 'selected' : ''}>Não Binário</option>
+            </select>
+          </section>
+          <section class="kl-set-sec">
+            <h4>3. Preferências narrativas</h4>
+            <select id="kl-set-writing" class="kl-input">
+              <option value="chat" ${th.writingMode === 'chat' ? 'selected' : ''}>Diálogo natural</option>
+              <option value="novel" ${th.writingMode === 'novel' ? 'selected' : ''}>Estilo romance literário</option>
+            </select>
+          </section>
+          <section class="kl-set-sec">
+            <h4>4. Modelo de IA</h4>
+            <div class="kl-muted">${state.availableModels.length ? state.availableModels.map((m) => esc(m.providerLabel + ': ' + m.model)).join(' · ') : 'Usando modo local de contingência (configure um provedor no servidor).'}</div>
+          </section>
+          <section class="kl-set-sec">
+            <h4>5. Detalhes do personagem</h4>
+            <button type="button" class="kl-btn kl-btn-ghost kl-btn-sm kl-btn-block" data-kl-open-char="${esc(c.id)}">Abrir ficha completa</button>
+          </section>
+          <section class="kl-set-sec">
+            <h4>6. Voz</h4>
+            <label class="kl-check"><input type="checkbox" id="kl-set-autovoice" ${th.autoVoice ? 'checked' : ''} /><span>Leitura de voz automática (navegador)</span></label>
+          </section>
+          <section class="kl-set-sec">
+            <h4>7. Memória e histórico</h4>
+            <button type="button" class="kl-btn kl-btn-ghost kl-btn-sm kl-btn-block" data-kl-toggle-memories>Editar memórias (${(th.memories || []).length})</button>
+          </section>
+          <section class="kl-set-sec">
+            <h4>8. Fundo animado e visual</h4>
+            <label class="kl-field-inline"><span>Fundo do chat (GIF/MP4/WebM até 300 MB)</span>
+              <input type="file" id="kl-bg-file" accept="image/gif,image/webp,image/png,image/jpeg,video/mp4,video/webm" class="kl-input" />
+            </label>
+            <input type="url" id="kl-bg-url" class="kl-input" placeholder="Ou link direto HTTPS / /api/klyra-media/..." value="${esc(th.chatBackgroundUrl || '')}" />
+            ${state.uploadProgress !== null ? `<div class="kl-upload-progress"><div class="kl-upload-fill" style="width:${state.uploadProgress}%"></div><span>${state.uploadProgress}%</span></div>` : ''}
+            <label class="kl-check"><input type="checkbox" id="kl-cust-anim" ${cust.animateBg !== false ? 'checked' : ''} /><span>Animar fundo da cena</span></label>
+            <label class="kl-check"><input type="checkbox" id="kl-cust-full" ${cust.fullscreen ? 'checked' : ''} /><span>Modo tela cheia</span></label>
+            <label class="kl-field-inline"><span>Opacidade da cena (${cust.sceneOpacity ?? 72}%)</span><input type="range" id="kl-cust-scene-op" min="15" max="100" value="${cust.sceneOpacity ?? 72}" /></label>
+            <label class="kl-field-inline"><span>Opacidade dos balões (${cust.bubbleOpacity ?? 94}%)</span><input type="range" id="kl-cust-bubble-op" min="40" max="100" value="${cust.bubbleOpacity ?? 94}" /></label>
+            <select id="kl-cust-style" class="kl-input">
+              <option value="adaptive" ${cust.chatStyle !== 'classic' ? 'selected' : ''}>Estilo Adaptativo</option>
+              <option value="classic" ${cust.chatStyle === 'classic' ? 'selected' : ''}>Estilo Clássico</option>
+            </select>
+          </section>
+          <button type="button" class="kl-btn kl-btn-primary kl-btn-block" data-kl-save-chat-settings>Aplicar configurações</button>
+        </div>
+      </aside>`;
+  }
+
+  function renderGroupChat() {
+    const g = state.activeGroup;
+    if (!g) return `<div class="kl-page"><div class="kl-empty"><p>Grupo não encontrado.</p><button type="button" class="kl-btn kl-btn-ghost" data-kl-nav="chats">Voltar</button></div></div>`;
+    return `
+      <div class="kl-chat-shell">
+        <header class="kl-chat-header">
+          <button type="button" class="kl-icon-btn" data-kl-nav="chats">←</button>
+          <div class="kl-chat-head-char"><div><strong>${esc(g.title)}</strong><span>${(g.participants || []).map((p) => p.name).join(', ')}</span></div></div>
+        </header>
+        <div class="kl-chat-stage">
+          <div class="kl-chat-messages">
+            ${(g.messages || []).map((m) => `
+              <div class="kl-msg ${m.role === 'user' ? 'is-user' : 'is-bot'}">
+                <div class="kl-msg-bubble">
+                  <div class="kl-msg-speaker">${esc(m.speakerName || '')}</div>
+                  <div class="kl-msg-text">${formatRoleplayHtml(m.text)}</div>
+                </div>
+              </div>`).join('')}
+            ${!(g.messages || []).length ? `<div class="kl-empty"><p>Envie a primeira mensagem para iniciar a cena em grupo.</p></div>` : ''}
+          </div>
+        </div>
+        <form class="kl-chat-composer" data-kl-group-form>
+          <textarea id="kl-group-input" class="kl-chat-input" rows="1" placeholder="Fale com o grupo...">${esc(state.groupDraft)}</textarea>
+          <button type="submit" class="kl-btn kl-btn-primary kl-btn-sm" ${state.groupSending ? 'disabled' : ''}>${state.groupSending ? '...' : 'Enviar'}</button>
+        </form>
+      </div>`;
+  }
+
+  function renderCreateHub() {
+    const cards = [
+      { id: 'quick', title: 'Início rápido', desc: 'Abra o editor com um modelo pronto para personalizar em minutos.', action: 'editor' },
+      { id: 'char', title: 'Criar personagem', desc: 'Editor completo com múltiplas saudações, Lorebooks e pré-visualização.', action: 'editor' },
+      { id: 'story', title: 'Criar história', desc: 'Estruture mundos, capítulos, objetivos e elenco de personagens.', action: 'story-new' },
+      { id: 'import', title: 'Enviar PNG ou JSON', desc: 'Importe cartões compatíveis com pré-visualização e revisão de campos.', action: 'import' },
+      { id: 'lore', title: 'Criar Lorebook', desc: 'Organize regras de mundo com ativação automática por palavras-chave.', action: 'lore-new' },
+    ];
+    return `
+      <div class="kl-page">
+        <div class="kl-section-head">
+          <h1>${esc(tr('create'))}</h1>
+          <button type="button" class="kl-btn kl-btn-ghost kl-btn-sm" data-kl-nav="guide">${esc(tr('guide'))}</button>
+        </div>
+        <div class="kl-hub-grid">
+          ${cards.map((c) => `
+            <button type="button" class="kl-hub-card" data-kl-hub="${c.action}">
+              <h3>${esc(c.title)}</h3>
+              <p>${esc(c.desc)}</p>
+              <span class="kl-hub-cta">Abrir →</span>
+            </button>`).join('')}
+        </div>
+      </div>`;
+  }
+
+  function renderEditor() {
+    const f = state.editorForm;
+    return `
+      <div class="kl-page">
+        <div class="kl-subhead">
+          <button type="button" class="kl-icon-btn" data-kl-back aria-label="Voltar">←</button>
+          <strong class="kl-grow">${f.id ? 'Editar personagem' : 'Novo personagem'}</strong>
+          <button type="button" class="kl-btn kl-btn-ghost kl-btn-sm" data-kl-nav="guide">Guia</button>
+        </div>
+        <div class="kl-tabs-bar">
+          <button type="button" class="kl-tab ${state.editorTab === 'basic' ? 'is-active' : ''}" data-kl-editor-tab="basic">Dados Básicos</button>
+          <button type="button" class="kl-tab ${state.editorTab === 'preview' ? 'is-active' : ''}" data-kl-editor-tab="preview">Pré-visualização</button>
+        </div>
+
+        ${state.editorTab === 'preview' ? `
+          <div class="kl-preview-wrap">
+            <div class="kl-char-card kl-preview-card">
+              <div class="kl-char-media">
+                <img src="${esc(f.avatarUrl || '/public/assets/klyra/kael.jpg')}" alt="Prévia" />
+                <div class="kl-char-gradient"></div>
+                <div class="kl-char-overlay-info">
+                  <h3>${esc(f.name || 'Nome do personagem')}</h3>
+                  <p>${esc(f.shortDescription || 'Sua descrição curta aparecerá aqui.')}</p>
+                </div>
+              </div>
+            </div>
+            <div class="kl-info-card">
+              <h3>Primeira saudação</h3>
+              <div>${formatRoleplayHtml(f.greetings?.[0] || '*Aguardando saudação...*', f.name || 'Personagem', 'Você')}</div>
+            </div>
+          </div>` : `
+          <form class="kl-editor-form" data-kl-editor-form>
+            <div class="kl-field">
+              <label>Avatar / Foto (até 77 MB, streaming com deduplicação)</label>
+              <div class="kl-avatar-picker">
+                <img src="${esc(f.avatarUrl || '/public/assets/klyra/kael.jpg')}" alt="Avatar" class="kl-editor-avatar-prev" />
+                <div class="kl-grow">
+                  <input type="file" id="kl-ed-avatar-file" accept="image/*" class="kl-input" />
+                  <input type="url" id="kl-ed-avatar-url" class="kl-input" placeholder="Ou URL https://..." value="${esc(f.avatarUrl)}" />
+                  ${state.uploadProgress !== null ? `<div class="kl-upload-progress"><div class="kl-upload-fill" style="width:${state.uploadProgress}%"></div><span>${state.uploadProgress}%</span></div>` : ''}
+                </div>
+              </div>
+              <div class="kl-preset-strip">
+                ${STARTER_AVATAR_PRESETS.slice(0, 8).map((p) => `<button type="button" class="kl-preset-thumb" data-kl-ed-preset="${esc(p.url)}" title="${esc(p.label)}"><img src="${esc(p.url)}" alt="${esc(p.label)}" /></button>`).join('')}
+              </div>
+            </div>
+
+            <div class="kl-form-grid-2">
+              <div class="kl-field"><label>Nome (3–40)*</label><input id="kl-ed-name" class="kl-input" maxlength="40" value="${esc(f.name)}" required /></div>
+              <div class="kl-field"><label>Idade</label><input id="kl-ed-age" class="kl-input" type="number" min="0" max="999" value="${esc(f.age)}" /></div>
+            </div>
+            <div class="kl-form-grid-2">
+              <div class="kl-field"><label>Gênero</label>
+                <select id="kl-ed-gender" class="kl-input">
+                  <option value="">Não definido</option>
+                  <option value="Feminino" ${f.gender === 'Feminino' ? 'selected' : ''}>Feminino</option>
+                  <option value="Masculino" ${f.gender === 'Masculino' ? 'selected' : ''}>Masculino</option>
+                  <option value="Não Binário" ${f.gender === 'Não Binário' ? 'selected' : ''}>Não Binário</option>
+                </select>
+              </div>
+              <div class="kl-field"><label>Categoria</label>
+                <select id="kl-ed-category" class="kl-input">
+                  ${state.categories.filter((c) => c !== 'Popular' && c !== 'Trending' && c !== 'Favoritos' && c !== 'Novos').map((c) => `<option value="${esc(c)}" ${f.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+
+            <div class="kl-field"><label>Descrição curta (até 280)*</label><input id="kl-ed-short" class="kl-input" maxlength="280" value="${esc(f.shortDescription)}" required /></div>
+
+            <div class="kl-field">
+              <div class="kl-label-row"><label>Biografia pública</label><button type="button" class="kl-link-btn" data-kl-optimize="bio">Otimizar com IA</button></div>
+              <textarea id="kl-ed-bio" class="kl-input" rows="4" maxlength="12000">${esc(f.bio)}</textarea>
+            </div>
+
+            <div class="kl-field">
+              <div class="kl-label-row"><label>Personalidade interna (até 10.000)*</label><button type="button" class="kl-link-btn" data-kl-optimize="persona">Otimizar com IA</button></div>
+              <textarea id="kl-ed-persona" class="kl-input" rows="5" maxlength="10000" required>${esc(f.persona)}</textarea>
+            </div>
+
+            <div class="kl-field"><label>Cenário inicial (até 10.000)</label><textarea id="kl-ed-scenario" class="kl-input" rows="3" maxlength="10000">${esc(f.scenario)}</textarea></div>
+            <div class="kl-field"><label>Exemplos de diálogo (até 10.000)</label><textarea id="kl-ed-examples" class="kl-input" rows="3" maxlength="10000">${esc(f.exampleDialogues)}</textarea></div>
+
+            <div class="kl-field">
+              <div class="kl-label-row">
+                <label>Saudações (${(f.greetings || ['']).length}/20)</label>
+                <div class="kl-row-gap">
+                  <button type="button" class="kl-link-btn" data-kl-insert-var="{{user}}">+ {{user}}</button>
+                  <button type="button" class="kl-link-btn" data-kl-insert-var="{{char}}">+ {{char}}</button>
+                  ${(f.greetings || []).length < 20 ? `<button type="button" class="kl-link-btn" data-kl-add-greeting>+ Saudação</button>` : ''}
+                </div>
+              </div>
+              ${(f.greetings || ['']).map((g, idx) => `
+                <div class="kl-greeting-item">
+                  <div class="kl-greeting-bar">
+                    <span>Saudação #${idx + 1}</span>
+                    <div class="kl-row-gap">
+                      ${idx > 0 ? `<button type="button" class="kl-link-btn" data-kl-move-greeting="${idx}:-1">↑</button>` : ''}
+                      ${idx < f.greetings.length - 1 ? `<button type="button" class="kl-link-btn" data-kl-move-greeting="${idx}:1">↓</button>` : ''}
+                      ${f.greetings.length > 1 ? `<button type="button" class="kl-link-btn is-danger" data-kl-rm-greeting="${idx}">Remover</button>` : ''}
+                    </div>
+                  </div>
+                  <textarea class="kl-input" data-kl-greeting-idx="${idx}" rows="3" maxlength="30000">${esc(g)}</textarea>
+                </div>`).join('')}
+            </div>
+
+            <div class="kl-field">
+              <label>Lorebooks vinculados (${(f.lorebookIds || []).length}/3)</label>
+              <div class="kl-tag-cloud">
+                ${state.lorebooks.map((lb) => `<button type="button" class="kl-chip ${(f.lorebookIds || []).includes(lb.id) ? 'is-active' : ''}" data-kl-ed-lore="${esc(lb.id)}">${esc(lb.title)}</button>`).join('') || `<span class="kl-muted">Nenhum lorebook criado ainda.</span>`}
+              </div>
+            </div>
+
+            <div class="kl-field">
+              <label>Tags</label>
+              <div class="kl-tag-cloud">
+                ${KData().POPULAR_TAGS.map((tag) => `<button type="button" class="kl-chip ${(f.tags || []).includes(tag) ? 'is-active' : ''}" data-kl-ed-tag="${esc(tag)}">${esc(tag)}</button>`).join('')}
+              </div>
+            </div>
+
+            <div class="kl-form-grid-2">
+              <div class="kl-field"><label>Modelo recomendado</label>
+                <select id="kl-ed-model" class="kl-input">
+                  <option value="">Padrão automático</option>
+                  ${state.availableModels.map((m) => `<option value="${esc(m.id)}" ${f.recommendedModel === m.id ? 'selected' : ''}>${esc(m.providerLabel + ': ' + m.model)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="kl-field"><label>Visibilidade</label>
+                <select id="kl-ed-vis" class="kl-input">
+                  <option value="public" ${f.visibility !== 'private' ? 'selected' : ''}>Público</option>
+                  <option value="private" ${f.visibility === 'private' ? 'selected' : ''}>Privado</option>
+                </select>
+              </div>
+            </div>
+
+            <label class="kl-check"><input type="checkbox" id="kl-ed-3rd" ${f.thirdPersonEnabled ? 'checked' : ''} /><span>Ativar narração em 3ª pessoa</span></label>
+            <label class="kl-check"><input type="checkbox" id="kl-ed-orig" ${f.originalityConfirmed ? 'checked' : ''} /><span>Confirmo que este personagem respeita as diretrizes da comunidade e direitos autorais.</span></label>
+
+            <div class="kl-editor-actions">
+              <button type="button" class="kl-btn kl-btn-ghost" data-kl-save-draft>Salvar rascunho</button>
+              <button type="submit" class="kl-btn kl-btn-primary kl-grow" ${state.editorSaving ? 'disabled' : ''}>${state.editorSaving ? 'Salvando...' : 'Publicar personagem'}</button>
+            </div>
+          </form>`}
+
+        ${state.editorOptimizePreview ? `
+          <div class="kl-modal-backdrop" data-kl-opt-close>
+            <div class="kl-modal" data-stop>
+              <div class="kl-modal-head"><h3>Prévia otimizada pela IA</h3><button type="button" class="kl-icon-btn" data-kl-opt-close>✕</button></div>
+              <textarea class="kl-input" rows="8" readonly>${esc(state.editorOptimizePreview.text)}</textarea>
+              <div class="kl-modal-foot">
+                <button type="button" class="kl-btn kl-btn-ghost" data-kl-opt-close>Descartar</button>
+                <button type="button" class="kl-btn kl-btn-primary" data-kl-opt-apply>Aplicar texto</button>
+              </div>
+            </div>
+          </div>` : ''}
+      </div>`;
+  }
+
+  function renderGuide() {
+    const chaps = KData().CREATION_GUIDE_CHAPTERS || [];
+    const ch = chaps[state.guideChapterIdx] || chaps[0];
+    if (!ch) return `<div class="kl-page"><p class="kl-muted">Guia indisponível.</p></div>`;
+    return `
+      <div class="kl-page">
+        <div class="kl-subhead">
+          <button type="button" class="kl-icon-btn" data-kl-back>←</button>
+          <strong class="kl-grow">Guia de criação (8 capítulos)</strong>
+        </div>
+        <select class="kl-input" id="kl-guide-select">
+          ${chaps.map((item, i) => `<option value="${i}" ${i === state.guideChapterIdx ? 'selected' : ''}>Capítulo ${item.num} — ${esc(item.title)}</option>`).join('')}
+        </select>
+        <article class="kl-info-card kl-guide-card">
+          <div class="kl-eyebrow">Capítulo ${ch.num} de ${chaps.length}</div>
+          <h2>${esc(ch.title)}</h2>
+          <p class="kl-lead">${esc(ch.summary)}</p>
+          ${ch.body.map((p) => `<p>${esc(p)}</p>`).join('')}
+          <div class="kl-guide-example">
+            <strong>${esc(ch.exampleLabel)}</strong>
+            <p>${esc(ch.example)}</p>
+          </div>
+          <label class="kl-check"><input type="checkbox" data-kl-guide-check="${ch.num}" ${state.guideChecklist[ch.num] ? 'checked' : ''} /><span>Marcar capítulo como concluído</span></label>
+        </article>
+        <div class="kl-row-between">
+          <button type="button" class="kl-btn kl-btn-ghost kl-btn-sm" data-kl-guide-step="-1" ${state.guideChapterIdx === 0 ? 'disabled' : ''}>← Anterior</button>
+          <button type="button" class="kl-btn kl-btn-ghost kl-btn-sm" data-kl-guide-step="1" ${state.guideChapterIdx === chaps.length - 1 ? 'disabled' : ''}>Próximo →</button>
+        </div>
+        <div class="kl-block">
+          <div class="kl-label-row"><h3>Modelo copiável de ficha</h3><button type="button" class="kl-btn kl-btn-primary kl-btn-sm" data-kl-copy-template>Copiar modelo</button></div>
+          <pre class="kl-code-box">${esc(KData().COPYABLE_TEMPLATE)}</pre>
+        </div>
+      </div>`;
+  }
+
+  function renderStoryEditor() {
+    const sf = state.storyForm || { title: '', world: '', description: '', scenario: '', objectives: '', visibility: 'public', chapters: [{ title: 'Capítulo 1', content: '' }] };
+    return `
+      <div class="kl-page">
+        <div class="kl-subhead"><button type="button" class="kl-icon-btn" data-kl-back>←</button><strong class="kl-grow">${sf.id ? 'Editar história' : 'Nova história'}</strong></div>
+        <form class="kl-editor-form" data-kl-story-form>
+          <div class="kl-field"><label>Título*</label><input id="kl-st-title" class="kl-input" value="${esc(sf.title)}" required /></div>
+          <div class="kl-field"><label>Mundo / Universo</label><input id="kl-st-world" class="kl-input" value="${esc(sf.world)}" /></div>
+          <div class="kl-field"><label>Descrição</label><textarea id="kl-st-desc" class="kl-input" rows="3">${esc(sf.description)}</textarea></div>
+          <div class="kl-field"><label>Cenário inicial</label><textarea id="kl-st-scen" class="kl-input" rows="3">${esc(sf.scenario)}</textarea></div>
+          <div class="kl-field"><label>Objetivos</label><textarea id="kl-st-obj" class="kl-input" rows="2">${esc(sf.objectives)}</textarea></div>
+          <div class="kl-field">
+            <div class="kl-label-row"><label>Capítulos (${(sf.chapters || []).length})</label><button type="button" class="kl-link-btn" data-kl-add-chapter>+ Capítulo</button></div>
+            ${(sf.chapters || []).map((ch, idx) => `
+              <div class="kl-greeting-item">
+                <input class="kl-input" data-kl-ch-title="${idx}" placeholder="Título do capítulo" value="${esc(ch.title)}" />
+                <textarea class="kl-input" data-kl-ch-content="${idx}" rows="3" placeholder="Conteúdo / cena do capítulo">${esc(ch.content)}</textarea>
+              </div>`).join('')}
+          </div>
+          <button type="submit" class="kl-btn kl-btn-primary kl-btn-block">Salvar história</button>
+        </form>
+      </div>`;
+  }
+
+  function renderLoreEditor() {
+    const lf = state.loreForm || { title: '', world: '', description: '', visibility: 'public', entries: [{ title: '', keywords: [], content: '', priority: 100 }] };
+    const testHits = state.loreTestText
+      ? (lf.entries || []).filter((e) => {
+          const hay = state.loreTestText.toLowerCase();
+          return (e.keywords || []).some((k) => k && hay.includes(String(k).toLowerCase()));
+        })
+      : [];
+    return `
+      <div class="kl-page">
+        <div class="kl-subhead"><button type="button" class="kl-icon-btn" data-kl-back>←</button><strong class="kl-grow">${lf.id ? 'Editar Lorebook' : 'Novo Lorebook'}</strong></div>
+        <form class="kl-editor-form" data-kl-lore-form>
+          <div class="kl-field"><label>Título*</label><input id="kl-lb-title" class="kl-input" value="${esc(lf.title)}" required /></div>
+          <div class="kl-field"><label>Mundo</label><input id="kl-lb-world" class="kl-input" value="${esc(lf.world)}" /></div>
+          <div class="kl-field"><label>Descrição</label><textarea id="kl-lb-desc" class="kl-input" rows="2">${esc(lf.description)}</textarea></div>
+          <div class="kl-field">
+            <div class="kl-label-row"><label>Entradas (${(lf.entries || []).length})</label><button type="button" class="kl-link-btn" data-kl-add-lore-entry>+ Entrada</button></div>
+            ${(lf.entries || []).map((e, idx) => `
+              <div class="kl-greeting-item">
+                <input class="kl-input" data-kl-le-title="${idx}" placeholder="Título da entrada" value="${esc(e.title)}" />
+                <input class="kl-input" data-kl-le-kw="${idx}" placeholder="Palavras-chave (separadas por vírgula)" value="${esc((e.keywords || []).join(', '))}" />
+                <textarea class="kl-input" data-kl-le-content="${idx}" rows="3" placeholder="Texto injetado no contexto da IA quando ativado">${esc(e.content)}</textarea>
+              </div>`).join('')}
+          </div>
+          <div class="kl-info-card">
+            <h4>Testar ativação por palavras-chave</h4>
+            <input id="kl-lore-test" class="kl-input" placeholder="Digite uma frase de teste..." value="${esc(state.loreTestText)}" />
+            <div class="kl-muted">${state.loreTestText ? `${testHits.length} entrada(s) ativada(s): ${testHits.map((h) => h.title).join(', ') || 'nenhuma'}` : 'Ex.: Perguntar sobre Greyhaven.'}</div>
+          </div>
+          <button type="submit" class="kl-btn kl-btn-primary kl-btn-block">Salvar Lorebook</button>
+        </form>
+      </div>`;
+  }
+
+  function renderProfile() {
+    const v = state.viewer;
+    const us = state.userSettings || {};
+    const displayName = us.displayName || v?.displayName || 'Visitante KlyraTalk';
+    const userAvatar = us.avatarUrl || '';
+    const genderSym = us.publicGender !== false
+      ? (us.gender === 'Masculino' ? '♂' : (us.gender === 'Feminino' ? '♀' : (us.gender === 'Não binário' ? '⚧' : '')))
+      : '';
+    const myChars = state.characters.filter((c) => v?.id && c.creatorId === v.id);
+    const favChars = state.characters.filter((c) => state.favoriteIds.includes(c.id));
+    const shownChars = state.userProfileTab === 'collection' ? favChars : myChars;
+    const u = state.usageSummary || { requestsToday: 0, requestsMonth: 0, monthlySoftLimit: 2000, checkIn: {} };
+    const coins = Number(u.checkIn?.coins || 0);
+    const streak = Number(u.checkIn?.streak || 0);
+    const activeTab = ['characters', 'gallery', 'collection'].includes(state.userProfileTab) ? state.userProfileTab : 'characters';
+
+    return `
+      <div class="kl-page kl-pb-profile">
+        <div class="kl-pb-cosmic-head">
+          <div class="kl-pb-profile-actions">
+            <button type="button" class="kl-pb-top-icon" data-kl-open-modal="tasks" aria-label="Check-in diário">${klIcon('calendar', 20)}</button>
+            <button type="button" class="kl-pb-top-icon" data-kl-nav="notifications" aria-label="Notificações">
+              ${klIcon('mail', 20)}
+              ${state.unreadNotifications > 0 ? `<span class="kl-pb-dot-badge">${state.unreadNotifications > 9 ? '9+' : state.unreadNotifications}</span>` : ''}
+            </button>
+            <button type="button" class="kl-pb-top-icon" data-kl-nav="settings" aria-label="Configurações">${klIcon('settings', 20)}</button>
+          </div>
+          <button type="button" class="kl-pb-user-row" data-kl-nav="personal_info">
+            ${userAvatar
+              ? `<img class="kl-pb-user-ava" src="${esc(userAvatar)}" alt="${esc(displayName)}" />`
+              : `<div class="kl-pb-user-ava is-initial">${esc(displayName.slice(0, 1).toUpperCase())}</div>`}
+            <div class="kl-pb-user-info">
+              <h2>${esc(displayName)} ${genderSym ? `<span class="kl-pb-gender-sym">${genderSym}</span>` : ''}</h2>
+              <p>${myChars.length} Criados · ${state.subscriptions.length} Assinaturas</p>
+            </div>
+            <span class="kl-pb-chev">${klIcon('chevronRight', 20)}</span>
+          </button>
+        </div>
+
+        <div class="kl-pb-plan-carousel">
+          <div class="kl-pb-plan-card is-primary">
+            <div class="kl-pb-plan-head">${klIcon('crown', 17)}<span>Klyra <strong>Planos & Cotas</strong></span></div>
+            <p>Memória Permanente + Pool Multi-IA rápido</p>
+            <div class="kl-pb-plan-cta-bar">
+              <div>
+                <strong>${u.requestsMonth} / ${u.monthlySoftLimit}</strong>
+                <span>Uso mensal real</span>
+              </div>
+              <button type="button" class="kl-pb-pill-btn" data-kl-nav="plans">Visualizar</button>
+            </div>
+          </div>
+          <div class="kl-pb-plan-card is-secondary">
+            <div class="kl-pb-plan-head">${klIcon('sparkle', 17)}<span>Uso <strong>Hoje</strong></span></div>
+            <p>${u.requestsToday} msgs · ${streak}d sequência</p>
+            <button type="button" class="kl-pb-pill-btn is-outline" data-kl-nav="credits">Detalhes</button>
+          </div>
+        </div>
+
+        <div class="kl-pb-coins-card">
+          <div class="kl-pb-coins-top">
+            <strong>${klIcon('credits', 17)}<span>Moedas & Bônus</span></strong>
+            <span class="kl-pb-coin-bal">${coins}</span>
+          </div>
+          <div class="kl-pb-coins-grid">
+            <button type="button" class="kl-pb-coin-action" data-kl-nav="plans">
+              <span>Ver planos</span>
+              ${klIcon('chevronRight', 15)}
+            </button>
+            <button type="button" class="kl-pb-coin-action" data-kl-open-modal="tasks">
+              <span>Ganhe grátis</span>
+              ${klIcon('chevronRight', 15)}
+            </button>
+          </div>
+        </div>
+
+        <button type="button" class="kl-pb-glow-banner" data-kl-nav="ranking">
+          <span class="kl-pb-banner-left">${klIcon('gem', 19)}<strong>Recursos & Extras</strong></span>
+          <span class="kl-pb-banner-right"><span>Ranking · Histórias · 18+</span>${klIcon('chevronRight', 17)}</span>
+        </button>
+
+        <button type="button" class="kl-pb-list-row is-card" data-kl-nav="create">
+          <span class="kl-pb-row-left">${klIcon('creatorBadge', 19)}<strong>Centro do Criador</strong></span>
+          ${klIcon('chevronRight', 18)}
+        </button>
+
+        <div class="kl-pb-profile-tabs" role="tablist">
+          ${[
+            ['characters', 'Personagens'],
+            ['gallery', 'Galeria'],
+            ['collection', 'Coleção'],
+          ].map(([id, label]) => `
+            <button type="button" class="kl-pb-ptab ${activeTab === id ? 'is-active' : ''}" data-kl-up-tab="${id}">
+              <span>${label}</span>
+              ${activeTab === id ? '<i class="kl-pb-mode-pill"></i>' : ''}
+            </button>`).join('')}
+        </div>
+
+        ${activeTab === 'gallery' ? `
+          <div class="kl-photo-grid">
+            ${(state.gallery.length ? state.gallery : myChars.map((c) => ({ imageUrl: c.avatarUrl, title: c.name }))).slice(0, 12).map((g, idx) => `
+              <button type="button" class="kl-photo-tile" data-kl-photo-idx="${idx}" data-kl-photo-url="${esc(g.imageUrl)}" data-kl-photo-title="${esc(g.title || 'Foto')}">
+                <img src="${esc(g.imageUrl)}" alt="${esc(g.title || 'Galeria')}" loading="lazy" />
+              </button>`).join('') || `<div class="kl-pb-empty-cta"><p>Sua galeria está vazia.</p><button type="button" class="kl-btn kl-btn-ghost" data-kl-nav="studio-image">Abrir Estúdio</button></div>`}
+          </div>` :
+          shownChars.length ? `<div class="kl-pb-grid">${shownChars.map(renderCharacterCard).join('')}</div>` :
+          `<div class="kl-pb-empty-cta"><p>Quer ter seu próprio parceiro de IA? Crie seu primeiro personagem!</p><button type="button" class="kl-pb-outline-pill" data-kl-nav="create">Crie agora</button></div>`}
+      </div>`;
+  }
+
+  function renderSettingsPage() {
+    const us = state.userSettings || {};
+    const langShort = String(state.lang || us.language || 'pt-BR').slice(0, 2).toUpperCase();
+    const toggleRow = (key, label, checked) => `
+      <div class="kl-pb-set-row">
+        <span>${esc(label)}</span>
+        <button type="button" class="kl-pb-switch ${checked ? 'is-on' : ''}" data-kl-setting-toggle="${key}" role="switch" aria-checked="${checked ? 'true' : 'false'}" aria-label="${esc(label)}"><i></i></button>
+      </div>`;
+    return `
+      <div class="kl-page kl-pb-subpage">
+        <header class="kl-pb-subhead">
+          <button type="button" class="kl-pb-head-btn" data-kl-back aria-label="Voltar">${klIcon('chevronLeft', 22)}</button>
+          <h1>Configurações</h1>
+          <span class="kl-pb-head-spacer"></span>
+        </header>
+
+        <section class="kl-pb-set-group">
+          <button type="button" class="kl-pb-set-row" data-kl-open-modal="lang">
+            <span>Idioma</span>
+            <span class="kl-pb-set-val">${esc(langShort)} ${klIcon('chevronRight', 16)}</span>
+          </button>
+          ${toggleRow('systemFontSize', 'Tamanho da fonte do sistema', Boolean(us.systemFontSize))}
+          ${toggleRow('autoVoicePlay', 'Reprodução automática de voz', Boolean(us.autoVoicePlay))}
+          <button type="button" class="kl-pb-set-row" data-kl-nav="notifications">
+            <span>Notificação de push</span>
+            ${klIcon('chevronRight', 16)}
+          </button>
+          ${toggleRow('enterToSend', 'Enviar mensagens com Enter', us.enterToSend !== false)}
+        </section>
+
+        <section class="kl-pb-set-group">
+          <button type="button" class="kl-pb-set-row" data-kl-nav="personal_info">
+            <span>Conta</span>
+            ${klIcon('chevronRight', 16)}
+          </button>
+          <button type="button" class="kl-pb-set-row" data-kl-open-modal="tasks">
+            <span>Código promocional</span>
+            ${klIcon('chevronRight', 16)}
+          </button>
+          ${toggleRow('pureMode', 'Modo Puro', Boolean(us.pureMode))}
+          ${toggleRow('nexusEmotionLearning', 'Aprendizado de emoção do NEXUS', us.nexusEmotionLearning !== false)}
+          <button type="button" class="kl-pb-set-row" data-kl-open-modal="more-settings">
+            <span>Lista de bloqueio</span>
+            ${klIcon('chevronRight', 16)}
+          </button>
+          ${toggleRow('parentalControl', 'Controle parental', Boolean(us.parentalControl))}
+          <button type="button" class="kl-pb-set-row" data-kl-nav="guide">
+            <span>Centro de Segurança</span>
+            ${klIcon('chevronRight', 16)}
+          </button>
+        </section>
+
+        <section class="kl-pb-set-group">
+          <button type="button" class="kl-pb-set-row" data-kl-open-modal="age-gate-edit">
+            <span>Verificação de idade</span>
+            <span class="kl-pb-set-val">${isAdultAllowed() ? '18+' : 'SFW'} ${klIcon('chevronRight', 16)}</span>
+          </button>
+          <button type="button" class="kl-pb-set-row" data-kl-open-persistence-audit>
+            <span>Auditor de Persistência</span>
+            <span class="kl-pb-set-val">Nuvem + 90d ${klIcon('chevronRight', 16)}</span>
+          </button>
+          <button type="button" class="kl-pb-set-row" data-kl-nav="events">
+            <span>Siga KlyraTalk</span>
+            ${klIcon('chevronRight', 16)}
+          </button>
+          <button type="button" class="kl-pb-set-row" data-kl-nav="guide">
+            <span>Sobre nós</span>
+            ${klIcon('chevronRight', 16)}
+          </button>
+        </section>
+
+        <div class="kl-pb-sub-foot">
+          <button type="button" class="kl-pb-logout-btn" data-kl-exit-nexus>Sair</button>
+        </div>
+      </div>`;
+  }
+
+  function renderPersonalInfoPage() {
+    const v = state.viewer;
+    const us = state.userSettings || {};
+    const uid = v?.id || getGuestId();
+    const curName = String(us.displayName || v?.displayName || '').slice(0, 25);
+    const curGender = us.gender || '';
+    const pubGender = us.publicGender !== false;
+    const curBirth = us.birthDate || '';
+    const curBio = us.bio || '';
+    const avatarUrl = us.avatarUrl || '';
+
+    return `
+      <div class="kl-page kl-pb-subpage">
+        <header class="kl-pb-subhead">
+          <button type="button" class="kl-pb-head-btn" data-kl-back aria-label="Voltar">${klIcon('chevronLeft', 22)}</button>
+          <h1>Informações Pessoais</h1>
+          <span class="kl-pb-head-spacer"></span>
+        </header>
+
+        <form class="kl-pb-pinfo-form" data-kl-pinfo-form>
+          <div class="kl-pb-pinfo-ava-wrap">
+            <label class="kl-pb-pinfo-ava-label" title="Trocar foto de perfil">
+              ${avatarUrl
+                ? `<img class="kl-pb-pinfo-ava" src="${esc(avatarUrl)}" alt="${esc(curName || 'Avatar')}" />`
+                : `<div class="kl-pb-pinfo-ava is-initial">${esc((curName || 'U').slice(0, 1).toUpperCase())}</div>`}
+              <span class="kl-pb-pinfo-edit">${klIcon('pencil', 14)}</span>
+              <input id="kl-pinfo-ava-file" type="file" accept="image/*" hidden />
+            </label>
+            <div class="kl-pb-pinfo-id">ID: ${esc(uid.slice(0, 12))}</div>
+          </div>
+
+          <div class="kl-pb-field">
+            <label for="kl-pinfo-name">Nome de usuário</label>
+            <div class="kl-pb-input-count-wrap">
+              <input id="kl-pinfo-name" class="kl-pb-input" maxlength="25" value="${esc(curName)}" placeholder="Seu nome" />
+              <span id="kl-pinfo-count">${curName.length}/25</span>
+            </div>
+            <p class="kl-pb-helper">${klIcon('info', 13)} Insira de 3 a 25 caracteres. Letras, números, emoji e espaços.</p>
+          </div>
+
+          <div class="kl-pb-field">
+            <div class="kl-pb-field-head">
+              <label>Gênero</label>
+              <label class="kl-pb-inline-check">
+                <input id="kl-pinfo-pub-gender" type="checkbox" ${pubGender ? 'checked' : ''} />
+                <span>Mostrar publicamente</span>
+              </label>
+            </div>
+            <div class="kl-pb-gender-grid">
+              ${['Masculino', 'Feminino', 'Não binário'].map((g) => `
+                <button type="button" class="kl-pb-gender-btn ${curGender === g ? 'is-active' : ''}" data-kl-pick-gender="${esc(g)}">${esc(g)}</button>`).join('')}
+            </div>
+            <input id="kl-pinfo-gender-val" type="hidden" value="${esc(curGender)}" />
+          </div>
+
+          <div class="kl-pb-field">
+            <label for="kl-pinfo-birth">Aniversário <span class="kl-muted">(Salvo com segurança)</span></label>
+            <input id="kl-pinfo-birth" type="date" class="kl-pb-input" value="${esc(curBirth)}" />
+            <p class="kl-pb-helper">${klIcon('info', 13)} Informações armazenadas com segurança. Não compartilhadas publicamente.</p>
+          </div>
+
+          <div class="kl-pb-field">
+            <label for="kl-pinfo-bio">Perfil <span class="kl-muted">(Opcional)</span></label>
+            <textarea id="kl-pinfo-bio" class="kl-pb-input" rows="4" maxlength="500" placeholder="Complete sua biografia para que os outros possam conhecê-lo melhor!">${esc(curBio)}</textarea>
+          </div>
+
+          <div class="kl-pb-sub-foot">
+            <button type="submit" class="kl-pb-save-btn">Salvar</button>
+          </div>
+        </form>
+      </div>`;
+  }
+
+  function renderBottomNav() {
+    const unread = Math.max(0, Number(state.unreadNotifications || 0));
+    const active = state.route;
+    return `
+      <nav class="kl-pb-bottom-nav" aria-label="Navegação principal">
+        <button type="button" class="kl-pb-bnav-btn ${active === 'discover' ? 'is-active' : ''}" data-kl-nav="discover" aria-label="Início">
+          ${klIcon('home', 22)}
+        </button>
+        <button type="button" class="kl-pb-bnav-btn ${active === 'chats' ? 'is-active' : ''}" data-kl-nav="chats" aria-label="Conversas">
+          <span class="kl-pb-bnav-ico">
+            ${klIcon('chats', 22)}
+            ${unread > 0 ? `<em class="kl-pb-bnav-badge">${unread > 99 ? '99+' : unread}</em>` : ''}
+          </span>
+        </button>
+        <button type="button" class="kl-pb-bnav-plus" data-kl-nav="create" aria-label="Criar personagem">
+          ${klIcon('plus', 24)}
+        </button>
+        <button type="button" class="kl-pb-bnav-btn ${['search', 'ranking', 'videos18'].includes(active) ? 'is-active' : ''}" data-kl-nav="search" aria-label="Explorar e busca">
+          ${klIcon('compass', 22)}
+        </button>
+        <button type="button" class="kl-pb-bnav-btn ${['profile', 'settings', 'personal_info'].includes(active) ? 'is-active' : ''}" data-kl-nav="profile" aria-label="Perfil">
+          ${klIcon('user', 22)}
+        </button>
+      </nav>`;
+  }
+
+  function renderUsagePages(isPlans) {
+    const u = state.usageSummary || { requestsToday: 0, requestsMonth: 0, dailySoftLimit: 120, monthlySoftLimit: 2000, tokensApproxMonth: 0, byModel: {}, recent: [], checkIn: {} };
+    const pct = Math.min(100, Math.round((u.requestsMonth / Math.max(1, u.monthlySoftLimit)) * 100));
+    return `
+      <div class="kl-page">
+        <div class="kl-section-head"><h1>${isPlans ? esc(tr('plans')) : esc(tr('credits'))}</h1></div>
+        <div class="kl-info-card">
+          <h3>${isPlans ? 'Acesso Beta Atual (Somente leitura)' : 'Consumo de requisições'}</h3>
+          <p class="kl-muted">Painel transparente sem cobrança ou checkout integrado.</p>
+          <div class="kl-usage-bar"><div class="kl-usage-fill" style="width:${pct}%"></div></div>
+          <div class="kl-stats-line">
+            <span>Hoje: ${u.requestsToday} / ${u.dailySoftLimit}</span>
+            <span>30 dias: ${u.requestsMonth} / ${u.monthlySoftLimit}</span>
+            <span>~${formatCount(u.tokensApproxMonth)} tokens</span>
+          </div>
+          ${u.checkIn?.bonusPoints ? `<div class="kl-muted">Bônus de check-in acumulados: ${u.checkIn.bonusPoints} pts · Sequência: ${u.checkIn.streak} dia(s)</div>` : ''}
+        </div>
+        ${Object.keys(u.byModel || {}).length ? `
+          <div class="kl-block">
+            <h3>Uso por modelo</h3>
+            ${Object.entries(u.byModel).map(([m, n]) => `<div class="kl-info-line"><span>${esc(m)}</span><strong>${n}</strong></div>`).join('')}
+          </div>` : ''}
+        ${u.recent?.length ? `
+          <div class="kl-block">
+            <h3>Histórico recente</h3>
+            ${u.recent.map((r) => `<div class="kl-info-line"><span>${esc(r.operation)} · ${esc(r.model)}</span><span class="kl-muted">${formatDate(r.createdAt)}</span></div>`).join('')}
+          </div>` : `<div class="kl-empty"><p>Nenhum consumo registrado ainda.</p></div>`}
+      </div>`;
+  }
+
+  function renderStudio(kind) {
+    const isImg = kind === 'image';
+    const available = isImg ? state.imageProviderAvailable : state.videoProviderAvailable;
+    return `
+      <div class="kl-page">
+        <div class="kl-section-head"><h1>${isImg ? esc(tr('createImage')) : esc(tr('createVideo'))}</h1></div>
+        <div class="kl-alert">${available ? 'Provedor pronto.' : `Nenhum provedor externo de geração de ${isImg ? 'imagem' : 'vídeo'} está configurado no servidor neste momento. Não simulamos gerações falsas — quando um provedor for ativado no backend, este estúdio funcionará diretamente.`}</div>
+        <div class="kl-tabs-bar">
+          <button type="button" class="kl-tab ${state.studioTab === 'positive' ? 'is-active' : ''}" data-kl-studio-tab="positive">Prompt positivo</button>
+          <button type="button" class="kl-tab ${state.studioTab === 'negative' ? 'is-active' : ''}" data-kl-studio-tab="negative">Prompt negativo</button>
+        </div>
+        <textarea id="kl-studio-prompt" class="kl-input" rows="5" placeholder="${state.studioTab === 'positive' ? 'Descreva a cena desejada...' : 'O que evitar na cena...'}">${esc(state.studioTab === 'positive' ? state.studioPromptPos : state.studioPromptNeg)}</textarea>
+        <div class="kl-row-gap">
+          <button type="button" class="kl-btn kl-btn-primary" data-kl-studio-run="${kind}">Solicitar geração</button>
+          <button type="button" class="kl-btn kl-btn-ghost" data-kl-nav="discover">Usar Galeria real</button>
+        </div>
+        ${state.studioStatusMsg ? `<div class="kl-alert is-error">${esc(state.studioStatusMsg)}</div>` : ''}
+      </div>`;
+  }
+
+  function renderNotifications() {
+    return `
+      <div class="kl-page">
+        <div class="kl-section-head">
+          <h1>${esc(tr('notifications'))}</h1>
+          <button type="button" class="kl-btn kl-btn-ghost kl-btn-sm" data-kl-read-all>Marcar tudo como lido</button>
+        </div>
+        ${state.notifications.length ? `
+          <div class="kl-card-stack">
+            ${state.notifications.map((n) => `
+              <button type="button" class="kl-notif-row ${n.read ? '' : 'is-unread'}" data-kl-read-notif="${esc(n.id)}" data-kl-notif-route="${esc(n.route || 'discover')}">
+                <div><strong>${esc(n.title)}</strong><p class="kl-muted">${esc(n.body)}</p></div>
+                <span class="kl-muted">${formatDate(n.createdAt)}</span>
+              </button>`).join('')}
+          </div>` : `<div class="kl-empty">${KData().emptyStateSvg('comments')}<p>Nenhuma notificação por enquanto.</p></div>`}
+      </div>`;
+  }
+
+  function renderRulesAdmin() {
+    if (!state.isCreatorAdmin) return `<div class="kl-page"><div class="kl-alert is-error">Acesso restrito ao Criador.</div></div>`;
+    return `
+      <div class="kl-page">
+        <div class="kl-section-head"><h1>Regras globais (Admin)</h1></div>
+        <form class="kl-editor-form" data-kl-rule-form>
+          <input id="kl-rule-title" class="kl-input" placeholder="Título da regra" value="${esc(state.ruleForm.title)}" required />
+          <textarea id="kl-rule-dir" class="kl-input" rows="3" placeholder="Diretiva global" required>${esc(state.ruleForm.directive)}</textarea>
+          <button type="submit" class="kl-btn kl-btn-primary">Salvar regra</button>
+        </form>
+        <div class="kl-card-stack">
+          ${state.globalRules.map((r) => `
+            <div class="kl-info-card">
+              <div class="kl-row-between"><strong>${esc(r.title)}</strong><span class="kl-muted">P${r.priority} · ${r.enabled ? 'Ativa' : 'Pausada'}</span></div>
+              <p>${esc(r.directive)}</p>
+              <div class="kl-card-actions">
+                <button type="button" class="kl-btn kl-btn-ghost kl-btn-sm" data-kl-toggle-rule="${esc(r.id)}">${r.enabled ? 'Pausar' : 'Ativar'}</button>
+                <button type="button" class="kl-btn kl-btn-danger kl-btn-sm" data-kl-del-rule="${esc(r.id)}">Excluir</button>
+              </div>
+            </div>`).join('')}
+        </div>
+      </div>`;
+  }
+
+  function renderModals() {
+    if (!state.modal) return '';
+    const { type, data } = state.modal;
+
+    if (type === 'lang') {
+      return `<div class="kl-modal-backdrop" data-kl-close-modal><div class="kl-modal" data-stop>
+        <div class="kl-modal-head"><h3>Idioma da interface</h3><button type="button" class="kl-icon-btn" data-kl-close-modal>✕</button></div>
+        <div class="kl-card-stack">
+          ${[['pt-BR', 'Português (Brasil)'], ['en-US', 'English'], ['es-ES', 'Español']].map(([code, label]) => `
+            <button type="button" class="kl-btn ${state.lang === code ? 'kl-btn-primary' : 'kl-btn-ghost'}" data-kl-set-lang="${code}">${label}</button>`).join('')}
+        </div>
+      </div></div>`;
+    }
+
+    if (type === 'tasks') {
+      const ci = state.usageSummary?.checkIn || { streak: 0, lastCheckInDate: '', bonusPoints: 0, inviteCode: `KLYRA-${getGuestId().slice(-6).toUpperCase()}` };
+      const today = new Date().toISOString().slice(0, 10);
+      const doneToday = ci.lastCheckInDate === today;
+      return `<div class="kl-modal-backdrop" data-kl-close-modal><div class="kl-modal" data-stop>
+        <div class="kl-modal-head"><h3>${esc(tr('tasksTitle'))}</h3><button type="button" class="kl-icon-btn" data-kl-close-modal>✕</button></div>
+        <div class="kl-checkin-grid">
+          ${[1, 2, 3, 4, 5, 6, 7].map((d) => `<div class="kl-checkin-day ${ci.streak >= d ? 'is-done' : ''}">D${d}</div>`).join('')}
+        </div>
+        <p class="kl-muted">Sequência atual: ${ci.streak || 0} dia(s) · Pontos bônus: ${ci.bonusPoints || 0}</p>
+        <button type="button" class="kl-btn kl-btn-primary kl-btn-block" data-kl-do-checkin ${doneToday ? 'disabled' : ''}>${doneToday ? tr('checkedIn') : tr('checkInBtn')}</button>
+        <div class="kl-invite-box">
+          <span>${esc(tr('inviteTitle'))}: <strong>${esc(ci.inviteCode || 'KLYRA')}</strong></span>
+          <button type="button" class="kl-btn kl-btn-ghost kl-btn-sm" data-kl-copy-text="${esc(ci.inviteCode || 'KLYRA')}">${esc(tr('copy'))}</button>
+        </div>
+      </div></div>`;
+    }
+
+    if (type === 'import') {
+      const pv = state.importPreview;
+      const batch = state.importBatchItems || [];
+      return `<div class="kl-modal-backdrop" data-kl-close-modal><div class="kl-modal" data-stop>
+        <div class="kl-modal-head"><h3>Importar cartões (PNG / JSON · lote)</h3><button type="button" class="kl-icon-btn" data-kl-close-modal>✕</button></div>
+        <p class="kl-muted">Selecione 1 ou vários arquivos PNG/JSON (ou um pacote JSON array de até 200 personagens). Duplicatas são ignoradas automaticamente.</p>
+        <input type="file" id="kl-import-file" accept=".json,.png,application/json,image/png" multiple class="kl-input" />
+        ${state.importError ? `<div class="kl-alert is-error">${esc(state.importError)}</div>` : ''}
+        ${batch.length > 1 ? `
+          <div class="kl-info-card">
+            <strong>${batch.length} cartões prontos para importação em lote</strong>
+            <div class="kl-batch-list">
+              ${batch.slice(0, 8).map((item) => `<div class="kl-info-line"><span>${esc(item.name || '(Sem nome)')}</span><span class="kl-muted">${item.nsfw ? '18+' : '16-'}</span></div>`).join('')}
+              ${batch.length > 8 ? `<div class="kl-muted">+${batch.length - 8} outros no pacote</div>` : ''}
+            </div>
+            <button type="button" class="kl-btn kl-btn-primary kl-btn-block" data-kl-confirm-batch-import>Importar lote (${batch.length})</button>
+          </div>` : ''}
+        ${pv && batch.length <= 1 ? `
+          <div class="kl-info-card">
+            <strong>${esc(pv.name || '(Sem nome)')}</strong>
+            <p class="kl-muted">${esc(pv.shortDescription || '')}</p>
+            ${pv.missingFields?.length ? `<div class="kl-alert is-error">Campos ausentes: ${esc(pv.missingFields.join(', '))}</div>` : `<div class="kl-muted">Cartão pronto para importar.</div>`}
+            <button type="button" class="kl-btn kl-btn-primary kl-btn-block" data-kl-confirm-import>Confirmar e salvar</button>
+          </div>` : ''}
+      </div></div>`;
+    }
+
+    if (type === 'publish-video18') {
+      const pf = state.videos18PublishForm || {};
+      return `<div class="kl-modal-backdrop" data-kl-close-modal><div class="kl-modal" data-stop>
+        <div class="kl-modal-head"><h3>Publicar vídeo 18+</h3><button type="button" class="kl-icon-btn" data-kl-close-modal>✕</button></div>
+        <p class="kl-muted">Máx. 17 minutos (1020 s) e 10 GB por streaming. Deduplicação SHA-256 ativa. Conteúdo ilegal ou envolvendo menores é bloqueado instantaneamente.</p>
+        <div class="kl-tabs-bar">
+          <button type="button" class="kl-tab ${pf.mode !== 'url' ? 'is-active' : ''}" data-kl-v18-mode="file">Enviar arquivo</button>
+          <button type="button" class="kl-tab ${pf.mode === 'url' ? 'is-active' : ''}" data-kl-v18-mode="url">Link HTTPS</button>
+        </div>
+        ${pf.mode === 'url' ? `
+          <input type="url" id="kl-v18-url" class="kl-input" placeholder="https://.../video.mp4" value="${esc(pf.url || '')}" />` : `
+          <input type="file" id="kl-v18-file" accept="video/mp4,video/webm,video/quicktime" class="kl-input" />
+          ${state.videos18PublishFile ? `<div class="kl-muted">${esc(state.videos18PublishFile.name)} · ${formatBytes(state.videos18PublishFile.size)} ${pf.durationSec ? `· ${Math.round(pf.durationSec)}s` : ''}</div>` : ''}`}
+        <input id="kl-v18-title" class="kl-input" maxlength="80" placeholder="Título do vídeo*" value="${esc(pf.title || '')}" />
+        <textarea id="kl-v18-caption" class="kl-input" rows="2" maxlength="400" placeholder="Legenda opcional">${esc(pf.caption || '')}</textarea>
+        <input id="kl-v18-tags" class="kl-input" placeholder="Tags separadas por vírgula" value="${esc(pf.tags || '')}" />
+        ${state.videos18PublishProgress !== null ? `<div class="kl-upload-progress"><div class="kl-upload-fill" style="width:${state.videos18PublishProgress}%"></div><span>Enviando... ${state.videos18PublishProgress}%</span></div>` : ''}
+        ${state.videos18PublishError ? `<div class="kl-alert is-error">${esc(state.videos18PublishError)}</div>` : ''}
+        <button type="button" class="kl-btn kl-btn-primary kl-btn-block" data-kl-v18-publish ${state.videos18PublishProgress !== null ? 'disabled' : ''}>Publicar no feed 18+</button>
+      </div></div>`;
+    }
+
+    if (type === 'report-video18') {
+      return `<div class="kl-modal-backdrop" data-kl-close-modal><div class="kl-modal" data-stop>
+        <div class="kl-modal-head"><h3>Denunciar vídeo</h3><button type="button" class="kl-icon-btn" data-kl-close-modal>✕</button></div>
+        <select id="kl-v18-rep-reason" class="kl-input">
+          <option>Conteúdo ilegal / Menor de idade</option>
+          <option>Violência ou assédio</option>
+          <option>Direitos autorais</option>
+          <option>Spam ou link quebrado</option>
+        </select>
+        <textarea id="kl-v18-rep-details" class="kl-input" rows="3" placeholder="Detalhes para revisão humana..."></textarea>
+        <button type="button" class="kl-btn kl-btn-primary kl-btn-block" data-kl-v18-submit-report="${esc(data?.videoId || '')}">Enviar denúncia</button>
+      </div></div>`;
+    }
+
+    if (type === 'report') {
+      return `<div class="kl-modal-backdrop" data-kl-close-modal><div class="kl-modal" data-stop>
+        <div class="kl-modal-head"><h3>Denunciar personagem</h3><button type="button" class="kl-icon-btn" data-kl-close-modal>✕</button></div>
+        <select id="kl-rep-reason" class="kl-input">
+          <option>Conteúdo impróprio</option>
+          <option>Plágio / Direitos autorais</option>
+          <option>Spam ou bug</option>
+          <option>Outro</option>
+        </select>
+        <textarea id="kl-rep-details" class="kl-input" rows="3" placeholder="Detalhes opcionais..."></textarea>
+        <button type="button" class="kl-btn kl-btn-primary kl-btn-block" data-kl-submit-report="${esc(data?.characterId || '')}">Enviar denúncia</button>
+      </div></div>`;
+    }
+
+    if (type === 'new-group') {
+      return `<div class="kl-modal-backdrop" data-kl-close-modal><div class="kl-modal" data-stop>
+        <div class="kl-modal-head"><h3>Nova conversa em grupo</h3><button type="button" class="kl-icon-btn" data-kl-close-modal>✕</button></div>
+        <input id="kl-grp-title" class="kl-input" placeholder="Título do grupo" />
+        <input id="kl-grp-scenario" class="kl-input" placeholder="Cenário inicial (opcional)" />
+        <div class="kl-grp-pick-list">
+          ${state.characters.slice(0, 12).map((c) => `<label class="kl-check"><input type="checkbox" name="kl-grp-char" value="${esc(c.id)}" /><span>${esc(c.name)}</span></label>`).join('')}
+        </div>
+        <button type="button" class="kl-btn kl-btn-primary kl-btn-block" data-kl-create-group>Criar grupo</button>
+      </div></div>`;
+    }
+
+    if (type === 'more-settings') {
+      return `<div class="kl-modal-backdrop" data-kl-close-modal><div class="kl-modal" data-stop>
+        <div class="kl-modal-head"><h3>Mais configurações</h3><button type="button" class="kl-icon-btn" data-kl-close-modal>✕</button></div>
+        <div class="kl-card-stack">
+          <button type="button" class="kl-btn kl-btn-ghost" data-kl-open-modal="confirm-clear-chats">Limpar conversas recentes</button>
+          <button type="button" class="kl-btn kl-btn-danger" data-kl-open-modal="confirm-delete-account">Excluir meus dados no KlyraTalk</button>
+        </div>
+      </div></div>`;
+    }
+
+    if (type === 'age-gate-edit') {
+      const us = state.userSettings || {};
+      const adult = isAdultAllowed();
+      return `<div class="kl-modal-backdrop" data-kl-close-modal><div class="kl-modal" data-stop>
+        <div class="kl-modal-head"><h3>Verificação de idade</h3><button type="button" class="kl-icon-btn" data-kl-close-modal>✕</button></div>
+        <p class="kl-muted">Status atual: <strong>${adult ? 'Adulto verificado (+18)' : 'Comunidade segura (SFW)'}</strong>. Sua data de nascimento fica protegida e nunca aparece publicamente.</p>
+        <form class="kl-card-stack" data-kl-age-edit-form>
+          <div class="kl-field">
+            <label for="kl-age-edit-birth">Data de nascimento</label>
+            <input id="kl-age-edit-birth" type="date" class="kl-input" value="${esc(us.birthDate || '')}" max="${new Date().toISOString().slice(0, 10)}" required />
+          </div>
+          <label class="kl-check">
+            <input id="kl-age-edit-terms" type="checkbox" checked required />
+            <span>Confirmo que os dados são verdadeiros e aceito a política de separação SFW/+18.</span>
+          </label>
+          <button type="submit" class="kl-btn kl-btn-primary kl-btn-block">Atualizar verificação</button>
+        </form>
+      </div></div>`;
+    }
+
+    if (type === 'confirm-clear-chats') {
+      return `<div class="kl-modal-backdrop" data-kl-close-modal><div class="kl-modal" data-stop>
+        <h3>Limpar todas as conversas?</h3>
+        <p class="kl-muted">Esta ação remove permanentemente o histórico recente desta conta.</p>
+        <div class="kl-row-gap">
+          <button type="button" class="kl-btn kl-btn-ghost" data-kl-close-modal>Cancelar</button>
+          <button type="button" class="kl-btn kl-btn-danger" data-kl-do-clear-chats>Confirmar limpeza</button>
+        </div>
+      </div></div>`;
+    }
+
+    if (type === 'confirm-delete-account') {
+      return `<div class="kl-modal-backdrop" data-kl-close-modal><div class="kl-modal" data-stop>
+        <h3>Excluir dados da conta?</h3>
+        <p class="kl-muted">Seus favoritos, histórico e preferências do KlyraTalk serão apagados.</p>
+        <div class="kl-row-gap">
+          <button type="button" class="kl-btn kl-btn-ghost" data-kl-close-modal>Cancelar</button>
+          <button type="button" class="kl-btn kl-btn-danger" data-kl-do-delete-account>Confirmar exclusão</button>
+        </div>
+      </div></div>`;
+    }
+
+    if (type === 'event-editor') {
+      const ev = state.eventForm || { title: '', description: '', ctaLabel: 'Ver evento', targetRoute: 'discover', status: 'active' };
+      return `<div class="kl-modal-backdrop" data-kl-close-modal><div class="kl-modal" data-stop>
+        <div class="kl-modal-head"><h3>${ev.id ? 'Editar evento' : 'Novo evento'}</h3><button type="button" class="kl-icon-btn" data-kl-close-modal>✕</button></div>
+        <input id="kl-ev-title" class="kl-input" placeholder="Título" value="${esc(ev.title)}" />
+        <textarea id="kl-ev-desc" class="kl-input" rows="3" placeholder="Descrição">${esc(ev.description)}</textarea>
+        <input id="kl-ev-cta" class="kl-input" placeholder="Texto do botão" value="${esc(ev.ctaLabel)}" />
+        <button type="button" class="kl-btn kl-btn-primary kl-btn-block" data-kl-save-event>Salvar evento</button>
+      </div></div>`;
+    }
+
+    if (type === 'photo-lightbox') {
+      return `<div class="kl-modal-backdrop" data-kl-close-modal><div class="kl-lightbox" data-stop>
+        <img src="${esc(data?.url || '')}" alt="${esc(data?.title || 'Foto')}" />
+        <div class="kl-lightbox-bar"><span>${esc(data?.title || '')}</span><button type="button" class="kl-icon-btn" data-kl-close-modal>✕</button></div>
+      </div></div>`;
     }
 
     return '';
   }
 
-  function renderChat1on1View() {
-    const char = localState.activeCharacter;
-    const thread = localState.activeThread;
-    if (!char || !thread) {
-      return renderDiscoverView();
+  function renderVideos18() {
+    if (!isAdultAllowed()) {
+      return `<div class="kl-page"><div class="kl-alert is-error">A área de Vídeos 18+ está bloqueada porque sua conta está no modo 16- / SFW ou precisa revalidar a idade.</div></div>`;
     }
-    const allMsgs = Array.isArray(thread.messages) ? thread.messages : [];
-    const maxVisible = Math.max(5, Number(thread.messagesToLoad || 40));
-    const hiddenCount = Math.max(0, allMsgs.length - maxVisible);
-    const msgs = hiddenCount > 0 ? allMsgs.slice(-maxVisible) : allMsgs;
-    const memories = Array.isArray(thread.memories) ? thread.memories : [];
-    const mood = localState.activeMoodState || thread.moodState || {
-      affection: 38,
-      tension: 22,
-      humor: 44,
-      trust: 40,
-      moodLabel: 'Curioso & Atento',
-      reactionHint: 'Observa suas palavras com atenção sutil.',
-      pulseTone: 'calm',
-    };
-    const isNsfw = Boolean(char.nsfw || char.category === 'NSFW +18');
-    const lastAssistantIdx = msgs.map((m) => m.role).lastIndexOf('assistant');
-    const bgSrc = thread.chatBackgroundUrl || char.avatarUrl;
-    const fontClass = `klyra-font-${localState.userSettings?.fontSize || 'medium'}`;
-    const decorClass = `klyra-decor-${thread.decorationPreset || 'obsidian'}`;
-
+    const q = state.videos18Quota;
+    const pct = q ? Math.min(100, Math.round((q.usedBytes / Math.max(1, q.maxTotalBytes)) * 100)) : 0;
+    const activeCommentsVideo = state.videos18CommentsFor;
     return `
-      <div class="klyra-chat-shell polybuzz-chat-mode ${fontClass} ${decorClass} ${localState.cleanScreen ? 'is-clean-screen' : ''}" data-testid="klyra-chat-view">
-        <div class="klyra-chat-backdrop ${localState.cleanScreenPaused ? 'is-paused' : ''}" aria-hidden="true">
-          <img src="${esc(bgSrc)}" alt="" style="transform:scale(${localState.cleanScreen ? localState.cleanScreenZoom : 1.04});">
-          <div class="klyra-chat-backdrop-scrim"></div>
+      <div class="kl-v18-page">
+        <div class="kl-v18-topbar">
+          <div class="kl-tabs-bar kl-v18-tabs">
+            ${[['for_you', 'Para você'], ['trending', 'Em alta'], ['saved', 'Salvos'], ['mine', 'Meus'], ['trash', 'Lixeira (30d)']].map(([id, label]) => `
+              <button type="button" class="kl-tab ${state.videos18Tab === id ? 'is-active' : ''}" data-kl-v18-tab="${id}">${label}</button>`).join('')}
+          </div>
+          <button type="button" class="kl-btn kl-btn-primary kl-btn-sm" data-kl-v18-open-publish>${klIcon('upload', 15)} Publicar</button>
         </div>
-
-        ${localState.cleanScreen ? `
-          <div class="klyra-clean-hud">
-            <span class="klyra-clean-title">${esc(char.name)} · Tela Limpa</span>
-            <div class="klyra-inline-btns">
-              <button class="klyra-btn-secondary" id="klyraCleanZoomOut" type="button">− Zoom</button>
-              <button class="klyra-btn-secondary" id="klyraCleanZoomIn" type="button">＋ Zoom</button>
-              <button class="klyra-btn-secondary" id="klyraCleanPauseBtn" type="button">${localState.cleanScreenPaused ? '▶ Retomar' : '⏸ Pausar'}</button>
-              <button class="klyra-cta-create" id="klyraExitCleanScreen" type="button">Voltar ao Chat</button>
-            </div>
-          </div>
-        ` : `
-          <header class="klyra-chat-header klyra-chat-header-slim">
-            <div class="klyra-chat-char-info">
-              <button class="klyra-btn-icon" id="klyraChatBackBtn" type="button" aria-label="Voltar para Explorar">←</button>
-              <img class="klyra-chat-header-avatar klyra-chat-header-avatar-sm" src="${esc(char.avatarUrl)}" alt="${esc(char.name)}" data-klyra-profile="${esc(char.id)}" style="cursor:pointer;">
-              <div class="klyra-chat-name-row" data-klyra-profile="${esc(char.id)}" style="cursor:pointer;">
-                <h2>${esc(char.name)}</h2>
-                ${isNsfw ? '<span class="klyra-nsfw-pill">+18</span>' : ''}
-              </div>
-            </div>
-            <div class="klyra-chat-header-actions klyra-hud-pills">
-              <button class="klyra-hud-chip" data-klyra-open-modal="affection" type="button" title="Nível de Afeição & Recompensas">
-                ♥ Lv.${Number(thread.level || 1)} · D${Number(thread.dayCount || 1)}
-              </button>
-              <button class="klyra-hud-chip" data-klyra-open-modal="cards" type="button" title="Card List & Cenas">🃏 Cartas</button>
-              <button class="klyra-hud-chip" data-klyra-open-modal="orbs" type="button" title="Orbs de Personalidade">✦ Orbs</button>
-              <button class="klyra-hud-chip" data-klyra-open-modal="styles" type="button" title="Modo Chat/Novel & Estilos">${thread.writingMode === 'novel' ? '📖 Novel' : '💬 Chat'}</button>
-              <button class="klyra-hud-chip" data-klyra-open-modal="memory" type="button" title="Memória Permanente">◇ (${memories.length})</button>
-              <button class="klyra-hud-chip" id="klyraEnterCleanScreen" type="button" title="Tela Limpa & Zoom">⛶</button>
-              <button class="klyra-hud-chip" data-klyra-open-modal="settings" type="button" title="Configurações do Bate-papo">⚙</button>
-              <button class="klyra-hud-chip" data-klyra-open-modal="guide" type="button" title="Como Jogar">?</button>
-            </div>
-          </header>
-
-          <div class="klyra-affection-strip" data-klyra-open-modal="affection" role="button" tabindex="0">
-            <div class="klyra-affection-label">
-              <span>${esc(mood.moodLabel || 'Atento')} · ${esc(mood.reactionHint || '')}</span>
-              <strong class="tabular-nums">Afeição ${Number(thread.affectionPct || 24)}%</strong>
-            </div>
-            <div class="klyra-affection-meter"><span style="width:${Number(thread.affectionPct || 24)}%"></span></div>
-          </div>
-
-          <div class="klyra-chat-feed" id="klyraChatMessages" aria-live="polite">
-            <div class="klyra-intro-scene-card">
-              <div class="klyra-intro-head">
-                <strong>Introdução · ${esc(char.relationshipToUser || char.category)}</strong>
-                <span>${esc(char.creatorHandle || char.creatorName)}</span>
-              </div>
-              <p>${esc(char.sceneIntro || char.shortDescription)}</p>
-              <small class="klyra-fiction-notice">História fictícia entre personagens IA · Tudo liberado gratuitamente.</small>
-            </div>
-
-            ${hiddenCount > 0 ? `
-              <button class="klyra-btn-secondary" id="klyraLoadMoreMsgsBtn" type="button" style="align-self:center;">
-                ↑ Carregar +20 mensagens anteriores (${hiddenCount} ocultas)
-              </button>
-            ` : ''}
-
-            ${msgs.map((m, idx) => {
-              const isUser = m.role === 'user';
-              const isEditing = localState.editingMsgId === m.id;
-              const isLastAssistant = !isUser && idx === lastAssistantIdx;
-              const userDisplay = thread.userPersona?.name || hostCtx?.user?.displayName || 'Você';
-              return `
-                <div class="klyra-msg-row ${isUser ? 'user' : 'assistant'}" data-msg-id="${esc(m.id)}">
-                  ${!isUser ? `<img class="klyra-msg-avatar" src="${esc(char.avatarUrl)}" alt="${esc(char.name)}">` : ''}
-                  <div class="klyra-msg-col">
-                    <div class="klyra-msg-meta">
-                      <strong>${esc(isUser ? userDisplay : char.name)}</strong>
-                      <span class="klyra-muted-inline tabular-nums">${esc(formatTime(m.createdAt))}</span>
-                      ${m.edited ? '<span class="klyra-muted-inline">(editado)</span>' : ''}
-                    </div>
-                    ${isEditing ? `
-                      <form class="klyra-msg-edit-form" data-klyra-edit-form="${esc(m.id)}">
-                        <textarea class="klyra-edit-textarea" rows="3" maxlength="6000">${esc(m.text)}</textarea>
-                        <div class="klyra-edit-actions">
-                          <button class="klyra-cta-create" type="submit">Salvar</button>
-                          <button class="klyra-btn-secondary" data-klyra-cancel-edit type="button">Cancelar</button>
-                        </div>
-                      </form>
-                    ` : `
-                      <div class="klyra-bubble ${isUser ? 'user' : 'assistant'}">
-                        <div class="klyra-bubble-text">${formatRoleplayHtml(m.text)}</div>
-                        ${m.imageUrl ? `<img class="klyra-bubble-scene" src="${esc(m.imageUrl)}" alt="Cena ilustrada">` : ''}
-                      </div>
-                      <div class="klyra-msg-tools">
-                        ${!isUser ? `<button class="klyra-tool-btn klyra-tool-voice" data-klyra-speak-msg="${esc(m.id)}" type="button" title="Ouvir mensagem">🔊 Voz</button>` : ''}
-                        <button class="klyra-tool-btn" data-klyra-media-msg="${esc(m.id)}" type="button" title="Anexar foto/GIF da galeria">🖼 Cena</button>
-                        <button class="klyra-tool-btn" data-klyra-edit-msg="${esc(m.id)}" type="button">Editar</button>
-                        ${!isUser ? `<button class="klyra-tool-btn" data-klyra-regen-msg="${esc(m.id)}" type="button" ${localState.chatBusy ? 'disabled' : ''}>Regenerar</button>` : ''}
-                        <button class="klyra-tool-btn" data-klyra-export-story type="button" title="Baixar história .txt">📜 História</button>
-                        ${allMsgs.length > 1 ? `<button class="klyra-tool-btn" data-klyra-del-msg="${esc(m.id)}" type="button" ${localState.chatBusy ? 'disabled' : ''}>Excluir</button>` : ''}
-                        ${isLastAssistant ? `<button class="klyra-tool-btn" data-klyra-cont-msg="${esc(m.id)}" type="button" ${localState.chatBusy ? 'disabled' : ''}>▶ Continuar</button>` : ''}
-                      </div>
-                    `}
+        ${q ? `<div class="kl-v18-quota">
+          <span>${esc(q.planLabel)} · ${formatBytes(q.usedBytes)} / ${formatBytes(q.maxTotalBytes)} · ${q.videoCount}/${q.maxVideos} vídeos</span>
+          <div class="kl-usage-bar"><div class="kl-usage-fill" style="width:${pct}%"></div></div>
+        </div>` : ''}
+        ${state.videos18Loading ? `<div class="kl-empty"><p>Carregando feed 18+...</p></div>` :
+          !state.videos18.length ? `
+            <div class="kl-empty">
+              ${klIcon('videos', 36)}
+              <p>${state.videos18Tab === 'trash' ? 'Lixeira vazia.' : 'Nenhum vídeo publicado ainda. Envie o primeiro vídeo de até 17 min e 10 GB!'}</p>
+              ${state.videos18Tab !== 'trash' ? `<button type="button" class="kl-btn kl-btn-primary" data-kl-v18-open-publish>Publicar vídeo 18+</button>` : ''}
+            </div>` : `
+            <div class="kl-v18-feed">
+              ${state.videos18.map((v) => `
+                <article class="kl-v18-slide" data-kl-v18-id="${esc(v.id)}">
+                  <video class="kl-v18-player" src="${esc(v.url)}" loop playsinline ${state.videos18Muted ? 'muted' : ''} preload="metadata" data-kl-v18-toggle-play></video>
+                  <div class="kl-v18-scrim"></div>
+                  <div class="kl-v18-meta">
+                    <div class="kl-v18-author">@${esc(v.authorName || 'Criador')} ${v.moderationStatus === 'pending_review' ? '<span class="kl-tag-min">Em revisão</span>' : ''}</div>
+                    <h3>${esc(v.title)}</h3>
+                    ${v.caption ? `<p>${esc(v.caption)}</p>` : ''}
+                    ${(v.tags || []).length ? `<div class="kl-v18-tags">${v.tags.map((t) => `<span>#${esc(t)}</span>`).join('')}</div>` : ''}
                   </div>
-                </div>
-              `;
-            }).join('')}
-
-            ${localState.chatBusy ? `
-              <div class="klyra-msg-row assistant">
-                <img class="klyra-msg-avatar" src="${esc(char.avatarUrl)}" alt="${esc(char.name)}">
-                <div class="klyra-msg-col">
-                  <div class="klyra-bubble assistant ${localState.streamText ? '' : 'klyra-typing'}">
-                    <div id="klyraLiveStreamText">${localState.streamText ? formatRoleplayHtml(localState.streamText) : `<span class="klyra-typing-dots" aria-hidden="true"><span></span><span></span><span></span></span> <span>${esc(char.name)} está respondendo em tempo real…</span>`}</div>
+                  <div class="kl-v18-rail">
+                    <button type="button" class="kl-v18-act" data-kl-v18-mute aria-label="Som">${state.videos18Muted ? '🔇' : '🔊'}</button>
+                    <button type="button" class="kl-v18-act ${v.likedByMe ? 'is-on' : ''}" data-kl-v18-like="${esc(v.id)}" aria-label="Curtir">${klIcon('heart', 22)}<span>${formatCount(v.likes || 0)}</span></button>
+                    <button type="button" class="kl-v18-act" data-kl-v18-comments="${esc(v.id)}" aria-label="Comentários">${klIcon('comment', 22)}<span>${formatCount(v.commentsCount || v.commentCount || 0)}</span></button>
+                    <button type="button" class="kl-v18-act ${v.savedByMe ? 'is-on' : ''}" data-kl-v18-save="${esc(v.id)}" aria-label="Salvar">${klIcon('bookmark', 22)}</button>
+                    <button type="button" class="kl-v18-act" data-kl-copy-text="${esc(v.url)}" aria-label="Copiar link">${klIcon('share', 20)}</button>
+                    <button type="button" class="kl-v18-act" data-kl-v18-report="${esc(v.id)}" aria-label="Denunciar">!</button>
+                    ${v.canDelete && !v.deletedAt ? `<button type="button" class="kl-v18-act is-danger" data-kl-v18-delete="${esc(v.id)}" aria-label="Excluir">✕</button>` : ''}
+                    ${v.canDelete && v.deletedAt ? `<button type="button" class="kl-v18-act" data-kl-v18-restore="${esc(v.id)}" aria-label="Restaurar">↺</button>` : ''}
                   </div>
-                </div>
+                </article>`).join('')}
+            </div>`}
+        ${activeCommentsVideo ? `
+          <div class="kl-sheet-backdrop" data-kl-v18-close-comments>
+            <div class="kl-bottom-sheet kl-v18-comments-sheet" data-stop>
+              <div class="kl-modal-head"><h3>Comentários (${state.videos18Comments.length})</h3><button type="button" class="kl-icon-btn" data-kl-v18-close-comments>✕</button></div>
+              <div class="kl-v18-comments-list">
+                ${state.videos18Comments.length ? state.videos18Comments.map((cm) => `
+                  <div class="kl-comment-item">
+                    <div class="kl-comment-head"><strong>${esc(cm.authorName || 'Usuário')}</strong><span class="kl-muted">${formatDate(cm.createdAt)}</span></div>
+                    <p>${esc(cm.text)}</p>
+                    ${cm.canDelete ? `<button type="button" class="kl-link-btn is-danger" data-kl-v18-del-comment="${esc(cm.id)}">Excluir</button>` : ''}
+                  </div>`).join('') : '<p class="kl-muted">Seja o primeiro a comentar.</p>'}
               </div>
-            ` : ''}
-          </div>
-
-          ${localState.chatError ? `<div class="klyra-alert-error">${esc(localState.chatError)}</div>` : ''}
-          ${localState.lastFallbackNotice === 'free-pool-congested' ? `
-            <div class="klyra-fallback-note">✦ Modo Cena Contínua ativo enquanto os provedores externos respondem.</div>
-          ` : ''}
-
-          <div class="klyra-composer-helpers">
-            <button class="klyra-helper-chip" id="klyraInsertActionBtn" type="button" title="Inserir ação entre asteriscos">*ação*</button>
-            <button class="klyra-helper-chip" id="klyraInsertSpeechBtn" type="button" title="Inserir fala entre aspas">"fala"</button>
-            <button class="klyra-helper-chip ${thread.autoVoice ? 'active' : ''}" id="klyraQuickAutoVoiceBtn" type="button">🔊 Auto: ${thread.autoVoice ? 'ON' : 'OFF'}</button>
-            <button class="klyra-helper-chip" data-klyra-open-modal="settings" type="button">🖼 Alterar Fundo</button>
-            ${thread.showContinueButton !== false ? `
-              <button class="klyra-helper-chip klyra-helper-continue" id="klyraQuickContinueBtn" type="button" ${localState.chatBusy ? 'disabled' : ''}>▶ Continuar</button>
-            ` : ''}
-          </div>
-
-          <form class="klyra-composer" id="klyraChatForm">
-            <textarea
-              id="klyraChatInput"
-              rows="2"
-              maxlength="3500"
-              placeholder="Envie sua fala ou *ação* para ${esc(char.name)}…"
-              aria-label="Mensagem para ${esc(char.name)}"
-              ${localState.chatBusy ? 'disabled' : ''}
-            ></textarea>
-            <button class="klyra-send-btn" type="submit" ${localState.chatBusy ? 'disabled' : ''}>
-              ${localState.chatBusy ? 'Enviando…' : 'Enviar'}
-            </button>
-          </form>
-        `}
-
-        ${renderChatModal()}
-        ${localState.profileModal ? renderCharacterProfileModal() : ''}
-      </div>
-    `;
+              <form class="kl-row-gap" data-kl-v18-comment-form>
+                <input id="kl-v18-comment-input" class="kl-input kl-grow" maxlength="400" placeholder="Escreva um comentário..." />
+                <button type="submit" class="kl-btn kl-btn-primary kl-btn-sm">Enviar</button>
+              </form>
+            </div>
+          </div>` : ''}
+      </div>`;
   }
 
-  function renderCreateEditorView() {
-    const f = localState.draftForm;
-    const isGuest = !hostCtx?.user;
-    const previewTags = String(f.tags || f.category || '')
-      .split(',')
-      .map((t) => t.trim())
-      .filter(Boolean)
-      .slice(0, 3)
-      .map(esc)
-      .join(' · ');
-
-    const ownedChars = localState.characters.filter((c) => isOwnedByCurrentViewer(c));
-
-    return `
-      <div class="klyra-panel-section">
-        <div class="klyra-section-head">
-          <div>
-            <h2>${localState.editingCharacterId ? 'Editar Personagem' : 'Criar Novo Personagem'}</h2>
-            <p class="klyra-muted-sub">Configure capa em foto ou GIF animado, categoria (Mulheres, Futas, Trans, Femboy), relação com você, cena de introdução e bio.</p>
-          </div>
-          ${localState.editingCharacterId ? '<button class="klyra-btn-secondary" id="klyraNewCharResetBtn" type="button">＋ Criar Outro</button>' : ''}
-        </div>
-
-        ${isGuest ? `
-          <div class="klyra-alert-info">
-            <span>Você está no modo visitante. Entre com sua conta para publicar e gerenciar personagens.</span>
-            <button class="klyra-cta-create" id="klyraEditorOpenAuthBtn" type="button">Entrar / Criar Conta</button>
-          </div>
-        ` : ''}
-
-        <div class="klyra-editor-layout">
-          <form class="klyra-editor-form" id="klyraCharForm">
-            <div class="klyra-form-row">
-              <label>Nome do Personagem
-                <input id="klyraFormName" type="text" required maxlength="48" value="${esc(f.name)}" placeholder="Ex.: Milo Velvet">
-              </label>
-              <label>Categoria Principal
-                <select id="klyraFormCategory">
-                  ${['Mulheres', 'Futas', 'Trans', 'Femboy', 'Anime', 'Fantasy', 'Romance', 'OC', 'Sci-Fi', 'Drama', 'NSFW +18'].map((c) => `<option value="${esc(c)}" ${f.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
-                </select>
-              </label>
-            </div>
-
-            <div class="klyra-form-row">
-              <label>Tags (separadas por vírgula)
-                <input id="klyraFormTags" type="text" maxlength="140" value="${esc(f.tags)}" placeholder="Ex.: Femboy, Anime, GIF, +18">
-              </label>
-              <label>Visibilidade
-                <select id="klyraFormVisibility">
-                  <option value="public" ${f.visibility !== 'private' ? 'selected' : ''}>Público (Explorar)</option>
-                  <option value="private" ${f.visibility === 'private' ? 'selected' : ''}>Privado (Somente Você)</option>
-                </select>
-              </label>
-            </div>
-
-            <label>O que ele(a) é de você? (Relação)
-              <input id="klyraFormRelationship" type="text" maxlength="180" value="${esc(f.relationshipToUser || '')}" placeholder="Ex.: Amiga secreta apaixonada / Chefe dominante / Namorado femboy">
-            </label>
-
-            <label>Cena de Introdução (Ambiente &amp; Momento)
-              <textarea id="klyraFormSceneIntro" rows="2" maxlength="500" placeholder="Onde vocês estão e o que acabou de acontecer antes da primeira fala...">${esc(f.sceneIntro || '')}</textarea>
-            </label>
-
-            <label class="klyra-check-label">
-              <input id="klyraFormNsfw" type="checkbox" ${(f.nsfw || f.category === 'NSFW +18') ? 'checked' : ''}>
-              Conteúdo Adulto (+18 / NSFW) — libera temática madura e filtro +18
-            </label>
-
-            <label>Descrição Curta (exibida no card)
-              <input id="klyraFormShortDesc" type="text" required maxlength="220" value="${esc(f.shortDescription)}" placeholder="Resumo atrativo em até 2 linhas...">
-            </label>
-
-            <label>Bio Completa do Personagem
-              <textarea id="klyraFormBio" rows="3" maxlength="1200" placeholder="História de fundo, segredos, personalidade e dinâmica com você...">${esc(f.bio || '')}</textarea>
-            </label>
-
-            <label>Personalidade / Prompt do Personagem
-              <textarea id="klyraFormPersona" rows="4" required maxlength="2600" placeholder="Defina história, traços, tom de voz e como o personagem reage às suas provocações...">${esc(f.persona)}</textarea>
-            </label>
-
-            <label>Saudação Inicial
-              <textarea id="klyraFormGreeting" rows="3" maxlength="900" placeholder="*Descreva a ação inicial...*&#10;&#10;&quot;Primeira fala do personagem&quot;">${esc(f.greeting)}</textarea>
-            </label>
-
-            <div class="klyra-avatar-picker-block">
-              <div class="klyra-drawer-head">
-                <strong>Capa / Avatar (Fotos Reais, GIFs Animados ou Link HTTPS)</strong>
-                <label class="klyra-btn-secondary klyra-upload-label">
-                  ↑ Foto ou GIF
-                  <input id="klyraFormAvatarUpload" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
-                </label>
-              </div>
-              <label style="margin-top:6px;">Colar URL externa (HTTPS de foto ou GIF)
-                <input id="klyraFormAvatarUrl" type="url" maxlength="1500" value="${/^https:\/\//i.test(f.avatarUrl) ? esc(f.avatarUrl) : ''}" placeholder="https://exemplo.com/personagem.gif">
-              </label>
-              <div class="klyra-preset-avatars">
-                ${STARTER_AVATAR_PRESETS.map((p) => `
-                  <button
-                    class="klyra-preset-thumb ${f.avatarUrl === p.url ? 'active' : ''}"
-                    data-klyra-pick-avatar="${esc(p.url)}"
-                    type="button"
-                    title="${esc(p.label)}"
-                  >
-                    <img src="${esc(p.url)}" alt="${esc(p.label)}">
-                  </button>
-                `).join('')}
-              </div>
-            </div>
-
-            <div class="klyra-form-actions">
-              <button class="klyra-cta-create" type="submit">${localState.editingCharacterId ? 'Salvar Alterações' : 'Publicar Personagem'}</button>
-              ${localState.editingCharacterId ? `
-                <button class="klyra-btn-danger" id="klyraDeleteEditingCharBtn" type="button">Excluir Personagem</button>
-              ` : ''}
-            </div>
-          </form>
-
-          <aside class="klyra-editor-preview">
-            <p class="klyra-muted-inline">Prévia do Card (suporta GIF animado)</p>
-            <div class="klyra-char-card klyra-preview-card">
-              <div class="klyra-card-media">
-                <img id="klyraPreviewImg" src="${esc(f.avatarUrl)}" alt="Prévia do personagem">
-                <div class="klyra-card-top-meta">
-                  <div class="klyra-card-top-left">
-                    <span class="klyra-nsfw-pill" id="klyraPreviewNsfw" style="${(f.nsfw || f.category === 'NSFW +18') ? '' : 'display:none;'}">+18</span>
-                  </div>
-                </div>
-              </div>
-              <div class="klyra-card-body">
-                <div class="klyra-card-title-row">
-                  <h3 id="klyraPreviewName">${esc(f.name || 'Novo Personagem')}</h3>
-                  <span class="klyra-cat-inline" id="klyraPreviewCat">${esc(f.category)}</span>
-                </div>
-                <div class="klyra-card-meta-line">
-                  <span class="klyra-creator-tag">@${esc(hostCtx?.user?.username || 'criador')}</span>
-                </div>
-                <p class="klyra-card-desc" id="klyraPreviewDesc">${esc(f.shortDescription || 'Sua descrição curta aparecerá aqui...')}</p>
-                <p class="klyra-card-tags" id="klyraPreviewTags">${previewTags || esc(f.category)}</p>
-              </div>
-            </div>
-          </aside>
-        </div>
-
-        ${ownedChars.length > 0 ? `
-          <div class="klyra-owned-list">
-            <h3>Personagens Editáveis (${ownedChars.length})</h3>
-            <div class="klyra-owned-grid">
-              ${ownedChars.map((c) => `
-                <div class="klyra-owned-item">
-                  <img src="${esc(c.avatarUrl)}" alt="${esc(c.name)}">
-                  <div>
-                    <strong>${esc(c.name)}</strong>
-                    <span>${esc(c.category)} · ${c.visibility === 'private' ? 'Privado' : 'Público'}</span>
-                  </div>
-                  <button class="klyra-btn-secondary" data-klyra-edit-char="${esc(c.id)}" type="button">Editar</button>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-        ` : ''}
-      </div>
-    `;
-  }
-
-  function renderGalleryView() {
-    const items = localState.gallery || [];
-    const filtered = localState.galleryFilterChar === 'all'
-      ? items
-      : items.filter((g) => g.characterId === localState.galleryFilterChar);
-
-    return `
-      <div class="klyra-panel-section">
-        <div class="klyra-section-head">
-          <div>
-            <h2>Galeria de Fotos &amp; GIFs Reais</h2>
-            <p class="klyra-muted-sub">Acervo real de fotos e GIFs animados dos personagens. Envie novos arquivos ou adicione por link HTTPS.</p>
-          </div>
-          <label class="klyra-btn-secondary klyra-upload-label">
-            ↑ Enviar Fotos / GIFs (Lote)
-            <input id="klyraGalleryUpload" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
-          </label>
-        </div>
-
-        <form class="klyra-studio-card" id="klyraGalleryUrlForm">
-          <div class="klyra-form-row">
-            <label>Personagem Vinculado
-              <select id="klyraGalCharSelect">
-                <option value="">Acervo Geral</option>
-                ${localState.characters.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}
-              </select>
-            </label>
-            <label>Título da Mídia
-              <input id="klyraGalTitleInput" type="text" maxlength="64" placeholder="Ex.: Milo · Cena Violeta">
-            </label>
-          </div>
-          <div class="klyra-inline-form">
-            <input id="klyraGalUrlInput" type="url" required maxlength="1500" placeholder="Cole URL HTTPS de foto ou GIF real (ex.: https://.../imagem.gif)" aria-label="URL da foto ou GIF">
-            <button class="klyra-cta-create" type="submit">＋ Adicionar à Galeria</button>
-          </div>
-        </form>
-
-        <div class="klyra-cat-strip" style="margin-top:16px;">
-          <button class="klyra-cat-btn ${localState.galleryFilterChar === 'all' ? 'active' : ''}" data-klyra-gal-filter="all" type="button">Todas (${items.length})</button>
-          ${localState.characters.slice(0, 8).map((c) => `
-            <button class="klyra-cat-btn ${localState.galleryFilterChar === c.id ? 'active' : ''}" data-klyra-gal-filter="${esc(c.id)}" type="button">${esc(c.name)}</button>
-          `).join('')}
-        </div>
-
-        <div class="klyra-gallery-grid" data-testid="klyra-gallery-grid">
-          ${filtered.map((g) => `
-            <article class="klyra-gallery-card">
-              <button class="klyra-gallery-img-btn" data-klyra-lightbox="${esc(g.id)}" type="button" aria-label="Ampliar ${esc(g.title)}">
-                <img src="${esc(g.imageUrl)}" alt="${esc(g.title)}" loading="lazy">
-                ${isGifAsset(g.imageUrl) ? '<span class="klyra-gif-badge">GIF</span>' : ''}
-              </button>
-              <div class="klyra-gallery-meta">
-                <strong>${esc(g.title)}</strong>
-                <span>${esc(g.characterName)} · ${esc(g.style)}</span>
-              </div>
-            </article>
-          `).join('')}
-        </div>
-
-        ${localState.lightboxItem ? `
-          <div class="klyra-modal-backdrop" id="klyraLightboxBackdrop" role="dialog" aria-modal="true" aria-label="${esc(localState.lightboxItem.title)}">
-            <div class="klyra-modal-card">
-              <div class="klyra-modal-head">
-                <div>
-                  <h3>${esc(localState.lightboxItem.title)}</h3>
-                  <span class="klyra-muted-inline">${esc(localState.lightboxItem.characterName)} · ${esc(localState.lightboxItem.style)}</span>
-                </div>
-                <button class="klyra-btn-icon" id="klyraCloseLightbox" type="button" aria-label="Fechar visualização">×</button>
-              </div>
-              <img class="klyra-lightbox-img" src="${esc(localState.lightboxItem.imageUrl)}" alt="${esc(localState.lightboxItem.title)}">
-              ${localState.lightboxItem.prompt ? `<p class="klyra-muted-sub">${esc(localState.lightboxItem.prompt)}</p>` : ''}
-              <div class="klyra-modal-actions">
-                <a class="klyra-btn-secondary" href="${esc(localState.lightboxItem.imageUrl)}" download="${esc(localState.lightboxItem.id)}.png">Baixar Imagem</a>
-                <button class="klyra-cta-create" id="klyraUseAsAvatarBtn" type="button">Usar como Avatar</button>
-                ${(isCreatorUiAllowed() || (hostCtx?.user?.id && localState.lightboxItem.creatorId === hostCtx.user.id)) ? `
-                  <button class="klyra-btn-danger" id="klyraDeleteGalleryBtn" type="button">Excluir Arte</button>
-                ` : ''}
-              </div>
-            </div>
-          </div>
-        ` : ''}
-      </div>
-    `;
-  }
-
-  function renderUserProfileHubView() {
-    const us = localState.userSettings || {};
-    const user = hostCtx?.user;
-    const owned = localState.characters.filter((c) => isOwnedByCurrentViewer(c));
-
-    return `
-      <div class="klyra-panel-section">
-        <div class="klyra-section-head">
-          <div>
-            <h2>☺ Meu Perfil &amp; Criar Hub</h2>
-            <p class="klyra-muted-sub">Gerencie sua persona padrão, personagens criados, assinaturas e preferências de leitura.</p>
-          </div>
-          <button class="klyra-cta-create" data-klyra-tab="create" type="button">＋ Criar Personagem</button>
-        </div>
-
-        <div class="klyra-studio-card">
-          <div class="klyra-drawer-head">
-            <div>
-              <strong>${esc(user?.displayName || 'Visitante KlyraTalk')}</strong>
-              <span class="klyra-muted-inline" style="display:block;">@${esc(user?.username || 'visitante')} · ${localState.threads.length} conversas · ${localState.favoriteIds.length} favoritos · ${localState.subscriptions.length} seguindo</span>
-            </div>
-            <span class="klyra-cat-inline">100% Gratuito</span>
-          </div>
-        </div>
-
-        <form class="klyra-studio-card" id="klyraUserSettingsForm">
-          <h3>Configurações do KlyraTalk</h3>
-          <div class="klyra-form-row">
-            <label>Idioma da Interface
-              <select id="klyraUsLanguage">
-                <option value="pt-BR" ${us.language === 'pt-BR' ? 'selected' : ''}>Português (Brasil)</option>
-                <option value="en-US" ${us.language === 'en-US' ? 'selected' : ''}>English</option>
-                <option value="es-ES" ${us.language === 'es-ES' ? 'selected' : ''}>Español</option>
-              </select>
-            </label>
-            <label>Tamanho da Fonte no Chat
-              <select id="klyraUsFontSize">
-                <option value="small" ${us.fontSize === 'small' ? 'selected' : ''}>Pequena</option>
-                <option value="medium" ${us.fontSize === 'medium' ? 'selected' : ''}>Média (Padrão)</option>
-                <option value="large" ${us.fontSize === 'large' ? 'selected' : ''}>Grande</option>
-              </select>
-            </label>
-          </div>
-          <label>Persona Padrão (Seu Nome nos Chats)
-            <input id="klyraUsPersonaName" type="text" maxlength="48" value="${esc(us.personaName || '')}" placeholder="Ex.: Felipe">
-          </label>
-          <label>Descrição Padrão da Persona
-            <textarea id="klyraUsPersonaBio" rows="2" maxlength="500" placeholder="Como você se apresenta nas histórias...">${esc(us.personaBio || '')}</textarea>
-          </label>
-          <label class="klyra-check-label">
-            <input id="klyraUsEnterToSend" type="checkbox" ${us.enterToSend !== false ? 'checked' : ''}>
-            Pressionar Enter para Enviar mensagem
-          </label>
-          <label class="klyra-check-label">
-            <input id="klyraUsPureMode" type="checkbox" ${us.pureMode ? 'checked' : ''}>
-            Modo Puro (ocultar personagens +18 do Explorar)
-          </label>
-          <label class="klyra-check-label">
-            <input id="klyraUsParental" type="checkbox" ${us.parentalControl ? 'checked' : ''}>
-            Controle Parental estrito (+18 bloqueado)
-          </label>
-          <button class="klyra-cta-create" type="submit" style="align-self:flex-start;">Salvar Preferências do Perfil</button>
-        </form>
-
-        ${(() => {
-          const hubTab = localState.criarHubTab || 'all';
-          const voicePresets = Array.isArray(us.voicePresets) ? us.voicePresets : [];
-          const ownedArt = localState.gallery.filter((g) => isCreatorUiAllowed() || (user?.id && g.creatorId === user.id)).slice(0, 12);
-          return `
-            <div class="klyra-owned-list">
-              <div class="klyra-section-head">
-                <h3>Criar Hub (${owned.length + ownedArt.length + voicePresets.length})</h3>
-                <div class="klyra-hub-tabs" role="tablist" aria-label="Categorias do Criar Hub">
-                  <button class="klyra-cat-btn ${hubTab === 'all' ? 'active' : ''}" data-klyra-hub-tab="all" type="button">Todos</button>
-                  <button class="klyra-cat-btn ${hubTab === 'characters' ? 'active' : ''}" data-klyra-hub-tab="characters" type="button">Personagens (${owned.length})</button>
-                  <button class="klyra-cat-btn ${hubTab === 'image' ? 'active' : ''}" data-klyra-hub-tab="image" type="button">Imagem (${ownedArt.length})</button>
-                  <button class="klyra-cat-btn ${hubTab === 'voice' ? 'active' : ''}" data-klyra-hub-tab="voice" type="button">Voz (${voicePresets.length})</button>
-                </div>
-              </div>
-
-              ${(hubTab === 'all' || hubTab === 'characters') ? `
-                <div class="klyra-hub-section">
-                  <div class="klyra-owned-grid">
-                    ${owned.length === 0 ? '<p class="klyra-muted-sub">Você ainda não criou nenhum personagem próprio.</p>' : owned.map((c) => `
-                      <div class="klyra-owned-item">
-                        <img src="${esc(c.avatarUrl)}" alt="${esc(c.name)}">
-                        <div>
-                          <strong>${esc(c.name)}</strong>
-                          <span>${esc(c.category)} · 💬 ${Number(c.chatCount || 0)} · ♥ ${Number(c.favoriteCount || 0)}</span>
-                        </div>
-                        <div class="klyra-inline-btns">
-                          <button class="klyra-btn-secondary" data-klyra-open-chat="${esc(c.id)}" type="button">Chat</button>
-                          <button class="klyra-btn-secondary" data-klyra-edit-char="${esc(c.id)}" type="button">Editar</button>
-                        </div>
-                      </div>
-                    `).join('')}
-                  </div>
-                </div>
-              ` : ''}
-
-              ${(hubTab === 'all' || hubTab === 'image') ? `
-                <div class="klyra-hub-section" style="margin-top:16px;">
-                  <div class="klyra-drawer-head" style="margin-bottom:8px;">
-                    <strong>Mídias &amp; GIFs na Galeria (${ownedArt.length})</strong>
-                    <button class="klyra-btn-secondary" data-klyra-tab="gallery" type="button">＋ Gerenciar na Galeria</button>
-                  </div>
-                  <div class="klyra-preset-avatars">
-                    ${ownedArt.map((g) => `
-                      <button class="klyra-preset-thumb" data-klyra-hub-art="${esc(g.id)}" type="button" title="${esc(g.title)}">
-                        <img src="${esc(g.imageUrl)}" alt="${esc(g.title)}">
-                      </button>
-                    `).join('')}
-                  </div>
-                </div>
-              ` : ''}
-
-              ${(hubTab === 'all' || hubTab === 'voice') ? `
-                <div class="klyra-hub-section" style="margin-top:16px;">
-                  <form class="klyra-studio-card" id="klyraVoicePresetForm">
-                    <strong>Vozes Personalizadas no KlyraTalk (${voicePresets.length})</strong>
-                    <div class="klyra-form-row">
-                      <label>Nome do Preset de Voz
-                        <input id="klyraVpName" type="text" required maxlength="48" placeholder="Ex.: Voz Suave Noturna">
-                      </label>
-                      <label>Motor
-                        <select id="klyraVpEngine">
-                          <option value="nexus_clone">Voz Clonada NEXUS</option>
-                          <option value="gemini_tts">Gemini Neural TTS</option>
-                          <option value="browser_ptbr">Navegador PT-BR</option>
-                        </select>
-                      </label>
-                      <label>Velocidade (0.8x–1.3x)
-                        <input id="klyraVpSpeed" type="number" min="0.8" max="1.3" step="0.05" value="1">
-                      </label>
-                    </div>
-                    <label>Referência de Tom / Estilo Vocal
-                      <input id="klyraVpHint" type="text" maxlength="160" placeholder="Ex.: Tom grave, pausado e envolvente">
-                    </label>
-                    <button class="klyra-cta-create" type="submit" style="align-self:flex-start;">＋ Salvar Voz no Hub</button>
-                  </form>
-                  ${voicePresets.length === 0 ? '<p class="klyra-muted-sub" style="margin-top:8px;">Nenhuma voz customizada salva ainda.</p>' : `
-                    <div class="klyra-owned-grid" style="margin-top:10px;">
-                      ${voicePresets.map((vp) => `
-                        <div class="klyra-voice-preset-card">
-                          <div>
-                            <strong>🎙 ${esc(vp.name)}</strong>
-                            <span>${esc(vp.engine)} · ${esc(vp.speed)}x${vp.voiceHint ? ` · ${esc(vp.voiceHint)}` : ''}</span>
-                          </div>
-                          <button class="klyra-btn-danger" data-klyra-del-vp="${esc(vp.id)}" type="button">Excluir</button>
-                        </div>
-                      `).join('')}
-                    </div>
-                  `}
-                </div>
-              ` : ''}
-            </div>
-          `;
-        })()}
-      </div>
-    `;
-  }
-
-  function renderCreatorGlobalRulesView() {
-    if (!isCreatorUiAllowed()) {
-      return renderDiscoverView();
+  function renderMainContent() {
+    switch (state.route) {
+      case 'discover': return renderDiscover();
+      case 'videos18': return renderVideos18();
+      case 'search': return renderSearch();
+      case 'character': return renderCharacterProfile();
+      case 'ranking': return renderRanking();
+      case 'chats': return renderChatsList();
+      case 'chat': return renderChat();
+      case 'group': return renderGroupChat();
+      case 'create': return renderCreateHub();
+      case 'editor': return renderEditor();
+      case 'guide': return renderGuide();
+      case 'story-editor': return renderStoryEditor();
+      case 'lore-editor': return renderLoreEditor();
+      case 'profile': return renderProfile();
+      case 'settings': return renderSettingsPage();
+      case 'personal_info': return renderPersonalInfoPage();
+      case 'plans': return renderUsagePages(true);
+      case 'credits': return renderUsagePages(false);
+      case 'events': return `<div class="kl-page">${renderEventsList()}</div>`;
+      case 'notifications': return renderNotifications();
+      case 'studio-image': return renderStudio('image');
+      case 'studio-video': return renderStudio('video');
+      case 'rules': return renderRulesAdmin();
+      default: return renderDiscover();
     }
-    const rules = localState.globalRules || [];
-    const activeCount = rules.filter((r) => r.enabled).length;
-    const rf = localState.ruleForm;
-
-    return `
-      <div class="klyra-panel-section" data-testid="klyra-global-rules-panel">
-        <div class="klyra-section-head">
-          <div>
-            <h2>Painel Administrativo · Regras Globais do KlyraTalk</h2>
-            <p class="klyra-muted-sub">Exclusivo de ${esc(CREATOR_EMAIL)}. Atualmente ${activeCount} regra(s) ativa(s) injetada(s) automaticamente no system prompt de todas as conversas.</p>
-          </div>
-        </div>
-
-        <form class="klyra-studio-card" id="klyraGlobalRuleForm">
-          <div class="klyra-form-row">
-            <label>Título da Regra
-              <input id="klyraRuleTitle" type="text" required maxlength="80" value="${esc(rf.title)}" placeholder="Ex.: Coerência Narrativa Global">
-            </label>
-            <label>Prioridade (1–999)
-              <input id="klyraRulePriority" type="number" min="1" max="999" value="${esc(rf.priority)}">
-            </label>
-          </div>
-          <label>Diretriz Injetada no System Prompt
-            <textarea id="klyraRuleDirective" rows="4" required maxlength="1500" placeholder="Instrução aplicada globalmente em todos os chats do KlyraTalk...">${esc(rf.directive)}</textarea>
-          </label>
-          <div class="klyra-form-actions">
-            <label class="klyra-check-label">
-              <input id="klyraRuleEnabled" type="checkbox" ${rf.enabled ? 'checked' : ''}>
-              Regra Ativa Imediatamente
-            </label>
-            <div class="klyra-inline-btns">
-              ${localState.editingRuleId ? '<button class="klyra-btn-secondary" id="klyraCancelRuleEdit" type="button">Cancelar Edição</button>' : ''}
-              <button class="klyra-cta-create" type="submit">${localState.editingRuleId ? 'Atualizar Regra Global' : 'Criar Regra Global'}</button>
-            </div>
-          </div>
-        </form>
-
-        <div class="klyra-rules-list">
-          ${rules.length === 0 ? '<p class="klyra-muted-sub">Nenhuma regra global configurada.</p>' : rules.map((r) => `
-            <article class="klyra-rule-card ${r.enabled ? 'active' : 'paused'}" data-rule-id="${esc(r.id)}">
-              <div class="klyra-rule-head">
-                <div>
-                  <strong>${esc(r.title)}</strong>
-                  <span class="klyra-muted-inline tabular-nums">Prioridade ${r.priority} · ${r.enabled ? 'Ativa no System Prompt' : 'Pausada'}</span>
-                </div>
-                <div class="klyra-inline-btns">
-                  <button class="klyra-btn-secondary" data-klyra-toggle-rule="${esc(r.id)}" type="button">${r.enabled ? 'Desativar' : 'Ativar'}</button>
-                  <button class="klyra-btn-secondary" data-klyra-edit-rule="${esc(r.id)}" type="button">Editar</button>
-                  ${localState.confirmDeleteRuleId === r.id ? `
-                    <button class="klyra-btn-danger" data-klyra-confirm-del-rule="${esc(r.id)}" type="button">Confirmar Exclusão</button>
-                    <button class="klyra-btn-secondary" data-klyra-cancel-del-rule type="button">Cancelar</button>
-                  ` : `
-                    <button class="klyra-btn-danger" data-klyra-del-rule="${esc(r.id)}" type="button">Excluir</button>
-                  `}
-                </div>
-              </div>
-              <p class="klyra-rule-body">${esc(r.directive)}</p>
-            </article>
-          `).join('')}
-        </div>
-      </div>
-    `;
   }
 
   function render() {
     if (!hostEl) return;
-
-    const prevActive = document.activeElement;
-    const preserveSearchFocus = prevActive && prevActive.id === 'klyraSearchInput';
-    const selStart = preserveSearchFocus && typeof prevActive.selectionStart === 'number' ? prevActive.selectionStart : null;
-    const selEnd = preserveSearchFocus && typeof prevActive.selectionEnd === 'number' ? prevActive.selectionEnd : null;
-
-    let bodyHtml = '';
-    if (localState.tab === 'chats') bodyHtml = renderChatsListView();
-    else if (localState.tab === 'chat') bodyHtml = renderChat1on1View();
-    else if (localState.tab === 'create') bodyHtml = renderCreateEditorView();
-    else if (localState.tab === 'gallery') bodyHtml = renderGalleryView();
-    else if (localState.tab === 'profile') bodyHtml = renderUserProfileHubView();
-    else if (localState.tab === 'rules' && isCreatorUiAllowed()) bodyHtml = renderCreatorGlobalRulesView();
-    else bodyHtml = renderDiscoverView();
-
+    const prevSidebarScroll = hostEl.querySelector('.kl-sidebar')?.scrollTop || 0;
+    syncThemeDom();
+    const isImmersiveChat = state.route === 'chat' || state.route === 'group';
+    const isSubPage = state.route === 'settings' || state.route === 'personal_info';
+    const showBottomNav = !isImmersiveChat && !isSubPage && state.route !== 'videos18';
+    const showTopBar = !isImmersiveChat && !isSubPage && state.route !== 'discover' && state.route !== 'chats' && state.route !== 'profile';
+    const showGate = Boolean(state.userSettings) && !isAgeVerified();
+    const fbStatus = root.NexusCloudSync?.getStatus?.() || {};
+    const needFbLogin = !fbStatus.signedIn && state.route === 'discover' && !showGate;
     hostEl.innerHTML = `
-      <div class="klyra-shell" data-klyra-active-tab="${esc(localState.tab)}">
-        <aside class="klyra-sidebar" aria-label="Navegação do KlyraTalk">
-          <div class="klyra-brand-head">
-            <span class="klyra-logo-dot" aria-hidden="true">K</span>
-            <div>
-              <strong>KlyraTalk</strong>
-              <small>Personagens IA · Livre</small>
-            </div>
-          </div>
-          <nav class="klyra-nav-list">
-            ${renderNavButtons()}
-          </nav>
-          <div class="klyra-sidebar-foot">
-            <span class="klyra-muted-inline">${localState.aiConfigured ? 'SSE Streaming · Ativo' : 'Modo Cena Contínua'}</span>
-          </div>
-        </aside>
-
-        <div class="klyra-main">
-          ${bodyHtml}
-        </div>
-
-        <nav class="klyra-bottom-nav" aria-label="Navegação rápida KlyraTalk">
-          ${renderNavButtons(true)}
-        </nav>
-      </div>
-    `;
-
-    bindInteractions();
-
-    if (preserveSearchFocus) {
-      const nextInput = hostEl.querySelector('#klyraSearchInput');
-      if (nextInput) {
-        nextInput.focus({ preventScroll: true });
-        if (selStart !== null && selEnd !== null && typeof nextInput.setSelectionRange === 'function') {
-          try { nextInput.setSelectionRange(selStart, selEnd); } catch {}
-        }
-      }
-    }
+      <div class="kl-app kl-pb-theme ${showBottomNav ? 'has-bnav' : ''}">
+        ${showTopBar ? renderTopBar() : ''}
+        ${renderSidebar()}
+        <main class="kl-main ${isImmersiveChat ? 'is-chat' : ''} ${state.route === 'videos18' ? 'is-v18' : ''}">
+          ${needFbLogin ? `<div class="kl-fb-banner"><span>Conecte sua conta Google para manter sua idade verificada e favoritos sincronizados.</span><button type="button" class="kl-btn kl-btn-primary kl-btn-sm" data-kl-fb-signin>Entrar com Google</button></div>` : ''}
+          ${state.error && !state.loading && state.route === 'discover' ? `<div class="kl-alert is-error kl-mx">${esc(state.error)} <button type="button" class="kl-link-btn" data-kl-retry>Tentar novamente</button></div>` : ''}
+          ${renderMainContent()}
+        </main>
+        ${showBottomNav ? renderBottomNav() : ''}
+        ${renderModals()}
+        ${showGate ? renderAgeGate() : ''}
+      </div>`;
+    const nextSidebar = hostEl.querySelector('.kl-sidebar');
+    if (nextSidebar && prevSidebarScroll > 0) nextSidebar.scrollTop = prevSidebarScroll;
+    bindEvents();
   }
 
-  function bindInteractions() {
+  function bindEvents() {
     if (!hostEl) return;
 
-    hostEl.querySelectorAll('button[data-klyra-tab]').forEach((btn) => {
-      btn.onclick = () => {
-        const next = btn.dataset.klyraTab;
-        if (next === 'nexus_rules' || next === 'rules') {
-          window.NexusOpenAppRulesModal?.();
-          return;
-        }
-        localState.tab = next;
-        if (next === 'create' && !localState.editingCharacterId) {
-          localState.draftForm = {
-            name: '',
-            category: 'Mulheres',
-            nsfw: false,
-            tags: '',
-            relationshipToUser: '',
-            sceneIntro: '',
-            bio: '',
-            shortDescription: '',
-            persona: '',
-            greeting: '',
-            avatarUrl: STARTER_AVATAR_PRESETS[0].url,
-            visibility: 'public',
-          };
-        }
+    // Sidebar stays open while scrolling/navigating inside; closes ONLY on backdrop tap or close button
+    const sidebar = hostEl.querySelector('.kl-sidebar');
+    if (sidebar) {
+      sidebar.onclick = (e) => e.stopPropagation();
+      sidebar.ontouchstart = null;
+      sidebar.ontouchmove = null;
+      sidebar.ontouchend = null;
+    }
+
+    hostEl.querySelectorAll('[data-stop]').forEach((el) => { el.onclick = (e) => e.stopPropagation(); });
+
+    hostEl.querySelectorAll('[data-kl-drawer-toggle]').forEach((b) => { b.onclick = () => { state.drawerOpen = !state.drawerOpen; render(); }; });
+    hostEl.querySelectorAll('[data-kl-drawer-close]').forEach((b) => {
+      b.onclick = (e) => {
+        if (b.classList.contains('kl-drawer-backdrop') && e.target !== b) return;
+        state.drawerOpen = false;
         render();
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-nav]').forEach((b) => {
+      b.onclick = (e) => {
+        const fromSidebar = Boolean(b.closest('.kl-sidebar'));
+        if (fromSidebar) e.stopPropagation();
+        navigate(b.dataset.klNav, {}, { keepDrawer: fromSidebar });
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-back]').forEach((b) => { b.onclick = goBack; });
+    hostEl.querySelectorAll('[data-kl-retry]').forEach((b) => { b.onclick = () => loadOverview(); });
+    hostEl.querySelectorAll('[data-kl-scroll-top]').forEach((b) => {
+      b.onclick = () => { const m = hostEl.querySelector('.kl-main'); if (m) m.scrollTo({ top: 0, behavior: 'smooth' }); };
+    });
+
+    hostEl.querySelectorAll('[data-kl-exit-nexus]').forEach((b) => {
+      b.onclick = () => {
+        state.drawerOpen = false;
+        if (typeof hostCtx?.exitKlyra === 'function') hostCtx.exitKlyra();
+        else if (typeof root.NexusNavigate === 'function') root.NexusNavigate('central');
       };
     });
 
-    // Discover Feed / Sort / Filter
-    hostEl.querySelectorAll('[data-klyra-feed]').forEach((btn) => {
-      btn.onclick = () => {
-        localState.feedMode = btn.dataset.klyraFeed;
-        loadOverview();
-      };
-    });
-    hostEl.querySelectorAll('[data-klyra-sort]').forEach((btn) => {
-      btn.onclick = () => {
-        localState.sortBy = btn.dataset.klyraSort;
-        loadOverview();
-      };
-    });
-    const searchInput = hostEl.querySelector('#klyraSearchInput');
-    if (searchInput) {
-      searchInput.oninput = (e) => {
-        localState.searchQuery = e.target.value;
-        clearTimeout(searchDebounceTimer);
-        searchDebounceTimer = setTimeout(() => loadOverview(), 160);
-      };
-    }
-    const clearSearchBtn = hostEl.querySelector('#klyraClearSearch');
-    if (clearSearchBtn) {
-      clearSearchBtn.onclick = () => {
-        localState.searchQuery = '';
-        loadOverview();
-      };
-    }
-    const quickCreate = hostEl.querySelector('#klyraQuickCreateBtn');
-    if (quickCreate) {
-      quickCreate.onclick = () => {
-        localState.editingCharacterId = null;
-        localState.tab = 'create';
+    // Themes & Lang
+    hostEl.querySelectorAll('[data-kl-theme]').forEach((b) => {
+      b.onclick = async () => {
+        state.theme = b.dataset.klTheme;
+        safeStorageSet(THEME_KEY, state.theme);
+        syncThemeDom();
         render();
-      };
-    }
-    const resetDiscover = hostEl.querySelector('#klyraResetDiscover');
-    if (resetDiscover) {
-      resetDiscover.onclick = () => {
-        localState.searchQuery = '';
-        localState.activeCategory = 'Popular';
-        localState.feedMode = 'explore';
-        localState.sortBy = 'popular';
-        loadOverview();
-      };
-    }
-    hostEl.querySelectorAll('[data-klyra-cat]').forEach((btn) => {
-      btn.onclick = () => {
-        localState.activeCategory = btn.dataset.klyraCat;
-        loadOverview();
+        apiPost('update_user_settings', { settings: { theme: state.theme } }).catch(() => {});
+        root.NexusCloudSync?.saveKlyraProfile?.({
+          theme: state.theme,
+          language: state.lang,
+          communityTier: state.userSettings?.communityTier || 'teen_sfw',
+          isAdultVerified: Boolean(state.userSettings?.isAdultVerified),
+        }).catch(() => {});
+        root.NexusCloudSync?.saveKlyraWorkspace?.({
+          theme: state.theme,
+          language: state.lang,
+          favoriteIds: state.favoriteIds,
+          subscriptions: state.subscriptions,
+        }).catch(() => {});
       };
     });
-    hostEl.querySelectorAll('[data-klyra-fav]').forEach((btn) => {
-      btn.onclick = async (e) => {
-        e.stopPropagation();
-        try {
-          const res = await apiPost('toggle_favorite', { characterId: btn.dataset.klyraFav });
-          localState.favoriteIds = res.favoritedIds || localState.favoriteIds;
-          const target = localState.characters.find((c) => c.id === btn.dataset.klyraFav);
-          if (target) target.favoriteCount = res.favoriteCount;
-          render();
-        } catch (err) {
-          notify(err.message);
-        }
-      };
+    hostEl.querySelectorAll('[data-kl-open-modal]').forEach((b) => {
+      b.onclick = () => { state.modal = { type: b.dataset.klOpenModal }; render(); };
     });
-    hostEl.querySelectorAll('[data-klyra-open-chat]').forEach((btn) => {
-      btn.onclick = () => openCharacterChat(btn.dataset.klyraOpenChat);
+    hostEl.querySelectorAll('[data-kl-close-modal]').forEach((b) => {
+      b.onclick = () => { state.modal = null; state.importPreview = null; state.importError = ''; render(); };
     });
-    hostEl.querySelectorAll('[data-klyra-profile]').forEach((el) => {
-      el.onclick = (e) => {
-        e.stopPropagation();
-        openCharacterProfile(el.dataset.klyraProfile);
-      };
-    });
-    const nsfwToggleBtn = hostEl.querySelector('#klyraNsfwToggleBtn');
-    if (nsfwToggleBtn) {
-      nsfwToggleBtn.onclick = () => {
-        localState.nsfwEnabled = !localState.nsfwEnabled;
-        loadOverview();
-      };
-    }
-    hostEl.querySelectorAll('[data-klyra-edit-char]').forEach((btn) => {
-      btn.onclick = (e) => {
-        e.stopPropagation();
-        const char = localState.characters.find((c) => c.id === btn.dataset.klyraEditChar);
-        if (!char) return;
-        localState.editingCharacterId = char.id;
-        localState.draftForm = {
-          name: char.name,
-          category: char.category,
-          nsfw: Boolean(char.nsfw || char.category === 'NSFW +18'),
-          tags: (char.tags || []).join(', '),
-          relationshipToUser: char.relationshipToUser || '',
-          sceneIntro: char.sceneIntro || '',
-          bio: char.bio || '',
-          shortDescription: char.shortDescription,
-          persona: char.persona,
-          greeting: char.greeting,
-          avatarUrl: char.avatarUrl,
-          visibility: char.visibility || 'public',
-        };
-        localState.tab = 'create';
+    hostEl.querySelectorAll('[data-kl-set-lang]').forEach((b) => {
+      b.onclick = () => {
+        state.lang = b.dataset.klSetLang;
+        safeStorageSet(LANG_KEY, state.lang);
+        state.modal = null;
         render();
+        apiPost('update_user_settings', { settings: { language: state.lang } }).catch(() => {});
+        root.NexusCloudSync?.saveKlyraProfile?.({
+          theme: state.theme,
+          language: state.lang,
+          communityTier: state.userSettings?.communityTier || 'teen_sfw',
+          isAdultVerified: Boolean(state.userSettings?.isAdultVerified),
+        }).catch(() => {});
       };
     });
 
-    // Character Profile Modal bindings
-    const profileBackdrop = hostEl.querySelector('#klyraProfileModalBackdrop');
-    if (profileBackdrop) {
-      profileBackdrop.onclick = (e) => {
-        if (e.target === profileBackdrop) {
-          localState.profileModal = null;
-          render();
-        }
-      };
-    }
-    const closeProfBtn = hostEl.querySelector('#klyraCloseProfileModal');
-    if (closeProfBtn) {
-      closeProfBtn.onclick = () => {
-        localState.profileModal = null;
+    // Age Gate
+    hostEl.querySelectorAll('[data-kl-gate-pref]').forEach((b) => {
+      b.onclick = () => {
+        const val = b.dataset.klGatePref;
+        const birthEl = hostEl.querySelector('#kl-gate-birth');
+        const termsEl = hostEl.querySelector('#kl-gate-terms');
+        if (birthEl) state.ageGateBirth = birthEl.value;
+        if (termsEl) state.ageGateTerms = termsEl.checked;
+        state.ageGatePrefs = state.ageGatePrefs.includes(val)
+          ? state.ageGatePrefs.filter((x) => x !== val)
+          : [...state.ageGatePrefs, val];
         render();
       };
-    }
-    const profStartBtn = hostEl.querySelector('#klyraProfileStartChatBtn');
-    if (profStartBtn && localState.profileModal?.character) {
-      profStartBtn.onclick = () => openCharacterChat(localState.profileModal.character.id);
-    }
-    const profRemixBtn = hostEl.querySelector('#klyraProfileRemixBtn');
-    if (profRemixBtn && localState.profileModal?.character) {
-      profRemixBtn.onclick = () => {
-        const char = localState.profileModal.character;
-        localState.editingCharacterId = null;
-        localState.draftForm = {
-          name: `${char.name} (Remix)`.slice(0, 48),
-          category: char.category || 'Mulheres',
-          nsfw: Boolean(char.nsfw || char.category === 'NSFW +18'),
-          tags: (char.tags || []).join(', '),
-          relationshipToUser: char.relationshipToUser || '',
-          sceneIntro: char.sceneIntro || '',
-          bio: char.bio || '',
-          shortDescription: char.shortDescription || '',
-          persona: char.persona || '',
-          greeting: char.greeting || '',
-          avatarUrl: char.avatarUrl || STARTER_AVATAR_PRESETS[0].url,
-          visibility: 'public',
-        };
-        localState.profileModal = null;
-        localState.tab = 'create';
-        notify(`Remixando "${char.name}" — personalize e publique!`);
+    });
+    const gateSubmit = hostEl.querySelector('[data-kl-gate-submit]');
+    if (gateSubmit) {
+      gateSubmit.onclick = async () => {
+        const birthEl = hostEl.querySelector('#kl-gate-birth');
+        const termsEl = hostEl.querySelector('#kl-gate-terms');
+        state.ageGateBirth = birthEl?.value || '';
+        state.ageGateTerms = Boolean(termsEl?.checked);
+        state.ageGateError = '';
+        if (!state.ageGateBirth) { state.ageGateError = 'Informe sua data de nascimento.'; render(); return; }
+        if (!state.ageGateTerms) { state.ageGateError = 'Aceite os Termos de Uso para continuar.'; render(); return; }
+        state.ageGateSubmitting = true;
         render();
-      };
-    }
-    const profSubBtn = hostEl.querySelector('#klyraProfileSubBtn');
-    if (profSubBtn) {
-      profSubBtn.onclick = async () => {
         try {
-          const res = await apiPost('toggle_subscription', { creatorHandle: profSubBtn.dataset.handle });
-          localState.subscriptions = res.subscriptions || localState.subscriptions;
-          if (localState.profileModal) localState.profileModal.isSubscribed = res.subscribed;
-          notify(res.subscribed ? 'Criador seguido!' : 'Deixou de seguir criador.');
-          render();
-        } catch (err) {
-          notify(err.message);
-        }
-      };
-    }
-    const profBlockBtn = hostEl.querySelector('#klyraProfileBlockBtn');
-    if (profBlockBtn && localState.profileModal?.character) {
-      profBlockBtn.onclick = async () => {
-        try {
-          const res = await apiPost('toggle_block', { characterId: localState.profileModal.character.id });
-          localState.blockedIds = res.blockedIds || localState.blockedIds;
-          localState.profileModal = null;
-          notify(res.blocked ? 'Personagem bloqueado.' : 'Personagem desbloqueado.');
+          const res = await apiPost('verify_age', {
+            birthDate: state.ageGateBirth,
+            preferredCategories: state.ageGatePrefs,
+            acceptedTerms: state.ageGateTerms,
+          });
+          state.userSettings = res.userSettings;
+          if (root.NexusCloudSync?.saveKlyraProfile) {
+            await root.NexusCloudSync.saveKlyraProfile({
+              ageVerifiedAt: res.userSettings?.ageVerifiedAt || Date.now(),
+              ageRevalidateAfter: res.userSettings?.ageRevalidateAfter || (Date.now() + 90 * 86400 * 1000),
+              ageContested: false,
+              isAdultVerified: Boolean(res.isAdult),
+              communityTier: res.userSettings?.communityTier || (res.isAdult ? 'adult_18' : 'teen_sfw'),
+              pureMode: Boolean(res.userSettings?.pureMode),
+              preferredCategories: state.ageGatePrefs,
+              theme: state.theme,
+              language: state.lang,
+              clientUpdatedMs: Date.now(),
+            }).catch(() => {});
+          }
+          notify(res.isAdult ? 'Verificação 18+ salva por 90 dias.' : 'Modo Seguro 16- / SFW ativado.');
           await loadOverview();
         } catch (err) {
-          notify(err.message);
+          state.ageGateError = err.message;
+        } finally {
+          state.ageGateSubmitting = false;
+          render();
         }
       };
     }
-    const profReportBtn = hostEl.querySelector('#klyraProfileReportBtn');
-    if (profReportBtn && localState.profileModal?.character) {
-      profReportBtn.onclick = () => {
-        localState.activeCharacter = localState.profileModal.character;
-        localState.profileModal = null;
-        localState.activeChatModal = 'report';
+
+    const fbSignInBtn = hostEl.querySelector('[data-kl-fb-signin]');
+    if (fbSignInBtn) {
+      fbSignInBtn.onclick = async () => {
+        try {
+          if (root.NexusCloudSync?.signInGoogle) {
+            await root.NexusCloudSync.signInGoogle();
+            await loadOverview();
+          } else {
+            notify('Login Google disponível apenas na versão conectada ao Firebase.');
+          }
+        } catch (err) {
+          notify(err?.message || 'Não foi possível conectar ao Google.');
+        }
+      };
+    }
+
+    const loadMoreBtn = hostEl.querySelector('[data-kl-load-more]');
+    if (loadMoreBtn) {
+      loadMoreBtn.onclick = () => {
+        state.discoverLimit += 18;
         render();
       };
     }
-    const profCommentForm = hostEl.querySelector('#klyraProfileCommentForm');
-    if (profCommentForm && localState.profileModal?.character) {
-      profCommentForm.onsubmit = async (e) => {
+
+    // Discover Tabs, Mode Toggle & Filters (all auto-saved permanently)
+    hostEl.querySelectorAll('[data-kl-discover-mode]').forEach((b) => {
+      b.onclick = () => { state.discoverMode = b.dataset.klDiscoverMode; state.discoverTab = 'characters'; persistKlyraPrefs(); render(); };
+    });
+    hostEl.querySelectorAll('[data-kl-discover-tab]').forEach((b) => {
+      b.onclick = () => { state.discoverTab = b.dataset.klDiscoverTab; persistKlyraPrefs(); render(); };
+    });
+    hostEl.querySelectorAll('[data-kl-cat]').forEach((b) => {
+      b.onclick = () => { state.discoverTab = 'characters'; state.category = b.dataset.klCat; persistKlyraPrefs(); loadOverview(); };
+    });
+    const chatListQ = hostEl.querySelector('#kl-chat-list-q');
+    if (chatListQ) {
+      chatListQ.oninput = () => {
+        state.chatListQuery = chatListQ.value;
+        const caret = chatListQ.selectionStart;
+        render();
+        const nextInp = hostEl.querySelector('#kl-chat-list-q');
+        if (nextInp) { nextInp.focus(); try { nextInp.setSelectionRange(caret, caret); } catch {} }
+      };
+    }
+    const toggleFilters = hostEl.querySelector('[data-kl-toggle-filters]');
+    if (toggleFilters) toggleFilters.onclick = () => { state.filtersOpen = !state.filtersOpen; render(); };
+    const sortSel = hostEl.querySelector('[data-kl-sort]');
+    if (sortSel) sortSel.onchange = () => { state.sortBy = sortSel.value; persistKlyraPrefs(); loadOverview(); };
+    const genderSel = hostEl.querySelector('[data-kl-gender]');
+    if (genderSel) genderSel.onchange = () => { state.gender = genderSel.value; persistKlyraPrefs(); loadOverview(); };
+    const gifTog = hostEl.querySelector('[data-kl-gif-toggle]');
+    if (gifTog) gifTog.onchange = () => { state.onlyGif = gifTog.checked; persistKlyraPrefs(); loadOverview(); };
+    const nsfwTog = hostEl.querySelector('[data-kl-nsfw-toggle]');
+    if (nsfwTog) nsfwTog.onchange = () => { state.includeNsfw = nsfwTog.checked; persistKlyraPrefs(true); loadOverview(); };
+    hostEl.querySelectorAll('[data-kl-filter-tag]').forEach((b) => {
+      b.onclick = () => {
+        const tag = b.dataset.klFilterTag;
+        state.filterTags = state.filterTags.includes(tag) ? state.filterTags.filter((x) => x !== tag) : [...state.filterTags, tag];
+        persistKlyraPrefs();
+        loadOverview();
+      };
+    });
+    const resetF = hostEl.querySelector('[data-kl-reset-filters]');
+    if (resetF) resetF.onclick = () => {
+      state.discoverMode = 'explore';
+      state.category = 'Popular'; state.gender = 'all'; state.onlyGif = false; state.filterTags = []; state.searchQuery = '';
+      persistKlyraPrefs();
+      loadOverview();
+    };
+
+    // Character Cards & Context Menu
+    hostEl.querySelectorAll('[data-kl-open-char]').forEach((b) => {
+      b.onclick = () => navigate('character', { id: b.dataset.klOpenChar });
+    });
+    hostEl.querySelectorAll('[data-kl-card-menu]').forEach((b) => {
+      b.onclick = (e) => {
+        e.stopPropagation();
+        const id = b.dataset.klCardMenu;
+        state.contextMenuCharId = state.contextMenuCharId === id ? null : id;
+        render();
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-fav]').forEach((b) => {
+      b.onclick = async () => {
+        const id = b.dataset.klFav;
+        try {
+          const res = await apiPost('toggle_favorite', { characterId: id });
+          state.favoriteIds = res.favoriteIds || state.favoriteIds;
+          notify(res.favorited ? 'Adicionado aos favoritos.' : 'Removido dos favoritos.');
+          state.contextMenuCharId = null;
+          render();
+        } catch (err) { notify(err.message); }
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-block-char]').forEach((b) => {
+      b.onclick = async () => {
+        try {
+          await apiPost('toggle_block', { characterId: b.dataset.klBlockChar });
+          state.contextMenuCharId = null;
+          notify('Personagem ocultado.');
+          loadOverview();
+        } catch (err) { notify(err.message); }
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-report-open]').forEach((b) => {
+      b.onclick = () => { state.contextMenuCharId = null; state.modal = { type: 'report', data: { characterId: b.dataset.klReportOpen } }; render(); };
+    });
+    hostEl.querySelectorAll('[data-kl-submit-report]').forEach((b) => {
+      b.onclick = async () => {
+        try {
+          await apiPost('report_character', {
+            characterId: b.dataset.klSubmitReport,
+            reason: hostEl.querySelector('#kl-rep-reason')?.value || 'Outro',
+            details: hostEl.querySelector('#kl-rep-details')?.value || '',
+          });
+          state.modal = null;
+          notify('Denúncia enviada para revisão.');
+          render();
+        } catch (err) { notify(err.message); }
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-export-char]').forEach((b) => {
+      b.onclick = () => {
+        const id = b.dataset.klExportChar;
+        const c = state.characters.find((x) => x.id === id) || (state.profileChar?.id === id ? state.profileChar : null);
+        if (!c) return;
+        KData().downloadJson(`${(c.name || 'personagem').toLowerCase().replace(/[^a-z0-9]+/g, '_')}_klyratalk.json`, {
+          spec: 'klyratalk_card_v1',
+          data: {
+            name: c.name, shortDescription: c.shortDescription, bio: c.bio, personality: c.persona,
+            scenario: c.scenario || c.sceneIntro || '', first_mes: c.greeting || '',
+            alternate_greetings: (c.greetings || []).slice(1), mes_example: c.exampleDialogues || '',
+            tags: c.tags || [], category: c.category, gender: c.gender || '', age: c.age ?? '',
+          },
+        });
+        state.contextMenuCharId = null;
+        notify('Cartão JSON exportado.');
+        render();
+      };
+    });
+
+    // Photos lightbox
+    hostEl.querySelectorAll('[data-kl-photo-url]').forEach((b) => {
+      b.onclick = () => {
+        state.modal = { type: 'photo-lightbox', data: { url: b.dataset.klPhotoUrl, title: b.dataset.klPhotoTitle } };
+        render();
+      };
+    });
+
+    // Search
+    const runSearch = async (term) => {
+      state.searchQuery = String(term ?? hostEl.querySelector('#kl-search-input')?.value ?? '').trim();
+      const res = await apiGet('search', { q: state.searchQuery });
+      state.searchResults = res;
+      render();
+    };
+    const searchBtn = hostEl.querySelector('[data-kl-run-search]');
+    if (searchBtn) searchBtn.onclick = () => runSearch();
+    const searchInput = hostEl.querySelector('#kl-search-input');
+    if (searchInput) searchInput.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); runSearch(); } };
+    hostEl.querySelectorAll('[data-kl-search-tag]').forEach((b) => { b.onclick = () => runSearch(b.dataset.klSearchTag); });
+
+    // Character Profile
+    hostEl.querySelectorAll('[data-kl-profile-tab]').forEach((b) => { b.onclick = () => { state.profileTab = b.dataset.klProfileTab; render(); }; });
+    const introBtn = hostEl.querySelector('[data-kl-toggle-intro]');
+    if (introBtn) introBtn.onclick = () => { state.profileIntroExpanded = !state.profileIntroExpanded; render(); };
+    hostEl.querySelectorAll('[data-kl-album-open]').forEach((b) => { b.onclick = () => { state.albumModalIdx = Number(b.dataset.klAlbumOpen || 0); render(); }; });
+    hostEl.querySelectorAll('[data-kl-album-close]').forEach((b) => { b.onclick = () => { state.albumModalIdx = -1; render(); }; });
+    hostEl.querySelectorAll('[data-kl-album-step]').forEach((b) => {
+      b.onclick = () => {
+        const c = state.profileChar;
+        const len = Array.from(new Set([c?.avatarUrl, ...(c?.galleryUrls || []), ...(state.profileScenarioCards || []).map((x) => x.imageUrl)].filter(Boolean))).length || 1;
+        state.albumModalIdx = (state.albumModalIdx + Number(b.dataset.klAlbumStep) + len) % len;
+        render();
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-follow]').forEach((b) => {
+      b.onclick = async () => {
+        try {
+          const res = await apiPost('toggle_subscription', { creatorHandle: b.dataset.klFollow });
+          state.profileIsSub = Boolean(res.subscribed);
+          state.subscriptions = res.subscriptions || state.subscriptions;
+          render();
+        } catch (err) { notify(err.message); }
+      };
+    });
+    const commentForm = hostEl.querySelector('[data-kl-comment-form]');
+    if (commentForm) {
+      commentForm.onsubmit = async (e) => {
         e.preventDefault();
-        const inp = hostEl.querySelector('#klyraProfileCommentInput');
-        const txt = (inp?.value || '').trim();
+        const txt = hostEl.querySelector('#kl-comment-text')?.value?.trim();
         if (!txt) return;
         try {
-          const res = await apiPost('post_comment', {
-            characterId: localState.profileModal.character.id,
-            text: txt,
-          });
-          localState.profileModal.comments = res.comments || [];
-          localState.commentsCountByChar[localState.profileModal.character.id] = localState.profileModal.comments.length;
+          const res = await apiPost('post_comment', { characterId: state.profileChar.id, text: txt });
+          state.profileComments = res.comments || [];
           render();
-        } catch (err) {
-          notify(err.message);
-        }
+        } catch (err) { notify(err.message); }
       };
     }
-    hostEl.querySelectorAll('[data-klyra-like-cmt]').forEach((btn) => {
-      btn.onclick = async () => {
-        if (!localState.profileModal?.character) return;
+    hostEl.querySelectorAll('[data-kl-like-comment]').forEach((b) => {
+      b.onclick = async () => {
         try {
-          const res = await apiPost('like_comment', {
-            characterId: localState.profileModal.character.id,
-            commentId: btn.dataset.klyraLikeCmt,
-          });
-          localState.profileModal.comments = res.comments || [];
+          const res = await apiPost('like_comment', { characterId: state.profileChar.id, commentId: b.dataset.klLikeComment });
+          state.profileComments = res.comments || [];
           render();
-        } catch (err) {
-          notify(err.message);
-        }
+        } catch (err) { notify(err.message); }
       };
     });
-    hostEl.querySelectorAll('[data-klyra-del-cmt]').forEach((btn) => {
-      btn.onclick = async () => {
-        if (!localState.profileModal?.character) return;
+    hostEl.querySelectorAll('[data-kl-del-comment]').forEach((b) => {
+      b.onclick = async () => {
         try {
-          const res = await apiPost('delete_comment', {
-            characterId: localState.profileModal.character.id,
-            commentId: btn.dataset.klyraDelCmt,
-          });
-          localState.profileModal.comments = res.comments || [];
-          localState.commentsCountByChar[localState.profileModal.character.id] = localState.profileModal.comments.length;
+          const res = await apiPost('delete_comment', { characterId: state.profileChar.id, commentId: b.dataset.klDelComment });
+          state.profileComments = res.comments || [];
           render();
-        } catch (err) {
-          notify(err.message);
-        }
+        } catch (err) { notify(err.message); }
       };
     });
+    hostEl.querySelectorAll('[data-kl-nav-edit]').forEach((b) => { b.onclick = () => navigate('editor', { id: b.dataset.klNavEdit }); });
+    hostEl.querySelectorAll('[data-kl-start-chat]').forEach((b) => { b.onclick = () => navigate('chat', { id: b.dataset.klStartChat }); });
 
-    // 1:1 Chat Top HUD & Clean Screen
-    const chatBackBtn = hostEl.querySelector('#klyraChatBackBtn');
-    if (chatBackBtn) {
-      chatBackBtn.onclick = () => {
-        localState.tab = 'discover';
-        render();
-      };
-    }
-    const enterClean = hostEl.querySelector('#klyraEnterCleanScreen');
-    if (enterClean) {
-      enterClean.onclick = () => {
-        localState.cleanScreen = true;
-        render();
-      };
-    }
-    const exitClean = hostEl.querySelector('#klyraExitCleanScreen');
-    if (exitClean) {
-      exitClean.onclick = () => {
-        localState.cleanScreen = false;
-        localState.cleanScreenZoom = 1;
-        render();
-      };
-    }
-    const zoomIn = hostEl.querySelector('#klyraCleanZoomIn');
-    if (zoomIn) {
-      zoomIn.onclick = () => {
-        localState.cleanScreenZoom = Math.min(2, Number((localState.cleanScreenZoom + 0.15).toFixed(2)));
-        render();
-      };
-    }
-    const zoomOut = hostEl.querySelector('#klyraCleanZoomOut');
-    if (zoomOut) {
-      zoomOut.onclick = () => {
-        localState.cleanScreenZoom = Math.max(0.85, Number((localState.cleanScreenZoom - 0.15).toFixed(2)));
-        render();
-      };
-    }
-    const pauseClean = hostEl.querySelector('#klyraCleanPauseBtn');
-    if (pauseClean) {
-      pauseClean.onclick = () => {
-        localState.cleanScreenPaused = !localState.cleanScreenPaused;
-        render();
-      };
-    }
+    // Ranking
+    hostEl.querySelectorAll('[data-kl-rank-type]').forEach((b) => {
+      b.onclick = () => { state.rankingType = b.dataset.klRankType; persistKlyraPrefs(); loadRouteData('ranking'); };
+    });
+    hostEl.querySelectorAll('[data-kl-rank-period]').forEach((b) => {
+      b.onclick = () => { state.rankingPeriod = b.dataset.klRankPeriod; persistKlyraPrefs(); loadRouteData('ranking'); };
+    });
 
-    hostEl.querySelectorAll('[data-klyra-open-modal]').forEach((btn) => {
-      btn.onclick = () => {
-        const target = btn.dataset.klyraOpenModal;
-        if (target === 'orbs' && localState.activeThread?.orbs) {
-          localState.orbsDraft = { ...DEFAULT_ORBS, ...localState.activeThread.orbs };
-        }
-        localState.activeChatModal = target;
-        render();
+    // Tasks / Check-in
+    const checkinBtn = hostEl.querySelector('[data-kl-do-checkin]');
+    if (checkinBtn) {
+      checkinBtn.onclick = async () => {
+        try {
+          const res = await apiPost('daily_checkin');
+          if (!state.usageSummary) state.usageSummary = {};
+          state.usageSummary.checkIn = res.checkIn;
+          notify(res.alreadyCheckedIn ? 'Você já fez check-in hoje.' : `Check-in concluído! +${res.reward} pts.`);
+          render();
+        } catch (err) { notify(err.message); }
+      };
+    }
+    hostEl.querySelectorAll('[data-kl-copy-text]').forEach((b) => {
+      b.onclick = async () => {
+        try { await navigator.clipboard.writeText(b.dataset.klCopyText); notify(tr('copied')); }
+        catch { notify('Não foi possível copiar automaticamente.'); }
       };
     });
 
-    const loadMoreBtn = hostEl.querySelector('#klyraLoadMoreMsgsBtn');
-    if (loadMoreBtn && localState.activeThread && localState.activeCharacter) {
-      loadMoreBtn.onclick = async () => {
-        const nextCount = Math.min(100, Number(localState.activeThread.messagesToLoad || 40) + 20);
-        try {
-          const res = await apiPost('update_thread_settings', {
-            characterId: localState.activeCharacter.id,
-            settings: { messagesToLoad: nextCount },
-          });
-          localState.activeThread = res.thread;
-          render();
-        } catch (err) {
-          notify(err.message);
+    // Chat
+    const chatForm = hostEl.querySelector('[data-kl-chat-form]');
+    const chatInput = hostEl.querySelector('#kl-chat-input');
+    if (chatInput) {
+      chatInput.oninput = () => {
+        state.chatDraft = chatInput.value;
+        if (state.activeChar?.id) {
+          if (!state.chatDraftsByChar) state.chatDraftsByChar = {};
+          if (chatInput.value.trim()) state.chatDraftsByChar[state.activeChar.id] = chatInput.value;
+          else delete state.chatDraftsByChar[state.activeChar.id];
+          persistKlyraPrefs();
         }
       };
-    }
-
-    // Chat composer & streaming actions
-    const chatForm = hostEl.querySelector('#klyraChatForm');
-    const chatInput = hostEl.querySelector('#klyraChatInput');
-    if (chatInput && chatForm) {
       chatInput.onkeydown = (e) => {
-        if (e.key === 'Enter' && !e.shiftKey && localState.userSettings?.enterToSend !== false) {
-          e.preventDefault();
-          chatForm.requestSubmit();
-        }
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); chatForm?.requestSubmit(); }
       };
     }
-    const insertActionBtn = hostEl.querySelector('#klyraInsertActionBtn');
-    if (insertActionBtn && chatInput) {
-      insertActionBtn.onclick = () => {
-        const cur = chatInput.value || '';
-        chatInput.value = cur ? `${cur.trim()} * *` : '*sorrio devagar e me aproximo* ';
-        chatInput.focus();
+    const openVaultBtn = hostEl.querySelector('[data-kl-open-vault]');
+    if (openVaultBtn) {
+      openVaultBtn.onclick = () => {
+        if (hostCtx && typeof hostCtx.onExit === 'function') hostCtx.onExit();
+        window.location.hash = '#accounts';
+        notify('Abra a aba "Cofre de IA" para ativar o provedor 18+ explícito.');
       };
     }
-    const insertSpeechBtn = hostEl.querySelector('#klyraInsertSpeechBtn');
-    if (insertSpeechBtn && chatInput) {
-      insertSpeechBtn.onclick = () => {
-        const cur = chatInput.value || '';
-        chatInput.value = cur ? `${cur.trim()} ""` : '"';
-        chatInput.focus();
+    const runChatSend = async (text) => {
+      if (!text || state.chatStreaming) return;
+      state.chatDraft = '';
+      if (state.activeChar?.id && state.chatDraftsByChar) {
+        delete state.chatDraftsByChar[state.activeChar.id];
+        persistKlyraPrefs();
+      }
+      state.lastChatError = '';
+      state.lastChatPayload = { kind: 'send', text };
+      state.chatStreaming = true;
+      state.chatStreamText = '';
+      state.activeThread.messages = [...(state.activeThread.messages || []), { id: `tmp_${Date.now()}`, role: 'user', text, createdAt: Date.now() }];
+      render();
+      scrollChatBottom();
+      try {
+        const done = await apiStream('send_message', { characterId: state.activeChar.id, text }, {
+          onDelta: (_d, full) => {
+            state.chatStreamText = full;
+            const live = hostEl.querySelector('[data-kl-streaming-msg="1"] .kl-msg-text');
+            if (live) live.innerHTML = formatRoleplayHtml(full, state.activeChar.name, 'Você');
+            const badge = hostEl.querySelector('[data-kl-streaming-msg="1"] .kl-stream-badge');
+            if (badge && !badge.dataset.active) { badge.dataset.active = '1'; badge.innerHTML = '<span class="kl-stream-dot"></span> Respondendo'; }
+            scrollChatBottom();
+          },
+        });
+        if (done.thread) state.activeThread = done.thread;
+        state.lastChatPayload = null;
+      } catch (err) {
+        state.lastChatError = err.message || 'Falha ao obter resposta da IA.';
+        notify(state.lastChatError);
+      } finally {
+        state.chatStreaming = false;
+        state.chatStreamText = '';
+        render();
+        scrollChatBottom();
+      }
+    };
+    if (chatForm) {
+      chatForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const text = (chatInput?.value || state.chatDraft || '').trim();
+        await runChatSend(text);
       };
     }
-    const quickAutoVoice = hostEl.querySelector('#klyraQuickAutoVoiceBtn');
-    if (quickAutoVoice && localState.activeThread && localState.activeCharacter) {
-      quickAutoVoice.onclick = async () => {
+    hostEl.querySelectorAll('[data-kl-dismiss-npc]').forEach((b) => {
+      b.onclick = async () => {
+        if (!state.activeChar) return;
         try {
-          const res = await apiPost('update_thread_settings', {
-            characterId: localState.activeCharacter.id,
-            settings: { autoVoice: !localState.activeThread.autoVoice },
+          const res = await apiPost('dismiss_supporting_character', {
+            characterId: state.activeChar.id,
+            supportingKey: b.dataset.klDismissNpc,
           });
-          localState.activeThread = res.thread;
+          if (res.thread) state.activeThread = res.thread;
+          notify('Personagem secundário removido da cena.');
           render();
-        } catch (err) {
-          notify(err.message);
+        } catch (err) { notify(err.message); }
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-swap-scene]').forEach((b) => {
+      b.onclick = () => { state.chatToolsOpen = !state.chatToolsOpen; render(); };
+    });
+    hostEl.querySelectorAll('[data-kl-inspire-reply]').forEach((b) => {
+      b.onclick = () => {
+        const ideas = [
+          '*Chego mais perto e olho direto nos seus olhos* "Me conta o que você realmente está pensando agora."',
+          '*Dou um meio sorriso curioso* "Você sempre faz isso quando tenta esconder alguma coisa?"',
+          '*Fico em silêncio por um segundo antes de responder* "Ok, agora você tem minha atenção total."',
+          '*Sento ao seu lado com calma* "E se a gente fugisse um pouco do roteiro hoje?"',
+        ];
+        const pick = ideas[Math.floor(Math.random() * ideas.length)];
+        state.chatDraft = pick;
+        const inp = hostEl.querySelector('#kl-chat-input');
+        if (inp) { inp.value = pick; inp.focus(); }
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-speak-msg]').forEach((b) => {
+      b.onclick = () => {
+        const msg = (state.activeThread?.messages || []).find((m) => m.id === b.dataset.klSpeakMsg);
+        if (!msg?.text || typeof speechSynthesis === 'undefined') return;
+        try {
+          speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance(String(msg.text).replace(/\*[^*]+\*/g, '').replace(/"/g, '').trim());
+          u.lang = state.lang || 'pt-BR';
+          speechSynthesis.speak(u);
+        } catch {}
+      };
+    });
+    const retryChatBtn = hostEl.querySelector('[data-kl-retry-chat]');
+    if (retryChatBtn) {
+      retryChatBtn.onclick = async () => {
+        const p = state.lastChatPayload;
+        state.lastChatError = '';
+        if (p?.kind === 'send' && p.text) {
+          await runChatSend(p.text);
+        } else if (p?.kind === 'continue') {
+          hostEl.querySelector('[data-kl-continue]')?.click();
+        } else if (p?.kind === 'regen' && p.messageId) {
+          hostEl.querySelector(`[data-kl-regen="${p.messageId}"]`)?.click();
+        } else {
+          render();
         }
       };
     }
+    hostEl.querySelectorAll('[data-kl-regen]').forEach((b) => {
+      b.onclick = async () => {
+        if (state.chatStreaming) return;
+        const messageId = b.dataset.klRegen;
+        state.lastChatError = '';
+        state.lastChatPayload = { kind: 'regen', messageId };
+        state.chatStreaming = true;
+        state.chatStreamText = '';
+        render();
+        scrollChatBottom();
+        try {
+          const done = await apiStream('regenerate_message', { characterId: state.activeChar.id, messageId }, {
+            onDelta: (_d, full) => {
+              state.chatStreamText = full;
+              const live = hostEl.querySelector('[data-kl-streaming-msg="1"] .kl-msg-text');
+              if (live) live.innerHTML = formatRoleplayHtml(full, state.activeChar.name, 'Você');
+              const badge = hostEl.querySelector('[data-kl-streaming-msg="1"] .kl-stream-badge');
+              if (badge && !badge.dataset.active) { badge.dataset.active = '1'; badge.innerHTML = '<span class="kl-stream-dot"></span> Respondendo'; }
+              scrollChatBottom();
+            },
+          });
+          if (done.thread) state.activeThread = done.thread;
+          state.lastChatPayload = null;
+        } catch (err) {
+          state.lastChatError = err.message || 'Falha ao regerar resposta.';
+          notify(state.lastChatError);
+        } finally {
+          state.chatStreaming = false;
+          state.chatStreamText = '';
+          render();
+          scrollChatBottom();
+        }
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-continue]').forEach((b) => {
+      b.onclick = async () => {
+        state.chatToolsOpen = false;
+        if (state.chatStreaming) return;
+        state.lastChatError = '';
+        state.lastChatPayload = { kind: 'continue' };
+        state.chatStreaming = true;
+        state.chatStreamText = '';
+        render();
+        scrollChatBottom();
+        try {
+          const done = await apiStream('continue_message', { characterId: state.activeChar.id, appendInline: false }, {
+            onDelta: (_d, full) => {
+              state.chatStreamText = full;
+              const live = hostEl.querySelector('[data-kl-streaming-msg="1"] .kl-msg-text');
+              if (live) live.innerHTML = formatRoleplayHtml(full, state.activeChar.name, 'Você');
+              const badge = hostEl.querySelector('[data-kl-streaming-msg="1"] .kl-stream-badge');
+              if (badge && !badge.dataset.active) { badge.dataset.active = '1'; badge.innerHTML = '<span class="kl-stream-dot"></span> Respondendo'; }
+              scrollChatBottom();
+            },
+          });
+          if (done.thread) state.activeThread = done.thread;
+          state.lastChatPayload = null;
+        } catch (err) {
+          state.lastChatError = err.message || 'Falha ao continuar cena.';
+          notify(state.lastChatError);
+        } finally {
+          state.chatStreaming = false;
+          state.chatStreamText = '';
+          render();
+          scrollChatBottom();
+        }
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-dislike]').forEach((b) => {
+      b.onclick = async () => {
+        try {
+          await apiPost('record_rejection', { characterId: state.activeChar.id, reason: 'user_dislike' });
+          notify('Feedback registrado para melhorar as respostas.');
+        } catch (err) { notify(err.message); }
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-del-msg]').forEach((b) => {
+      b.onclick = async () => {
+        try {
+          const res = await apiPost('delete_message', { characterId: state.activeChar.id, messageId: b.dataset.klDelMsg });
+          if (res.thread) state.activeThread = res.thread;
+          render();
+        } catch (err) { notify(err.message); }
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-toggle-chat-intro]').forEach((b) => { b.onclick = () => { state.chatIntroOpen = !state.chatIntroOpen; persistKlyraPrefs(); render(); }; });
+    hostEl.querySelectorAll('[data-kl-chat-drawer]').forEach((b) => { b.onclick = () => { state.chatDrawerOpen = !state.chatDrawerOpen; state.chatToolsOpen = false; render(); }; });
+    hostEl.querySelectorAll('[data-kl-chat-tools]').forEach((b) => { b.onclick = () => { state.chatToolsOpen = !state.chatToolsOpen; render(); }; });
+    hostEl.querySelectorAll('[data-kl-toggle-memories]').forEach((b) => { b.onclick = () => { state.chatMemoriesOpen = !state.chatMemoriesOpen; state.chatToolsOpen = false; render(); }; });
+    const saveMem = hostEl.querySelector('[data-kl-save-memories]');
+    if (saveMem) saveMem.onclick = async () => {
+      const lines = (hostEl.querySelector('#kl-memories-text')?.value || '').split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 12);
+      try {
+        const res = await apiPost('update_memories', { characterId: state.activeChar.id, memories: lines });
+        state.activeThread = res.thread || state.activeThread;
+        state.chatMemoriesOpen = false;
+        notify('Memórias salvas.');
+        render();
+      } catch (err) { notify(err.message); }
+    };
+    const clearThread = hostEl.querySelector('[data-kl-clear-thread]');
+    if (clearThread) clearThread.onclick = async () => {
+      try {
+        const res = await apiPost('clear_thread', { characterId: state.activeChar.id, carryoverMode: 'fresh' });
+        state.activeThread = res.thread;
+        state.chatDrawerOpen = false;
+        notify('Nova conversa iniciada.');
+        render();
+      } catch (err) { notify(err.message); }
+    };
+    const bgFileInput = hostEl.querySelector('#kl-bg-file');
+    if (bgFileInput) bgFileInput.onchange = async () => {
+      const file = bgFileInput.files?.[0];
+      if (!file) return;
+      if (file.size > 300 * 1024 * 1024) { notify('O fundo animado deve ter no máximo 300 MB.'); return; }
+      try {
+        state.uploadProgress = 0;
+        render();
+        const res = await uploadMediaStream(file, 'chat_bg', {
+          onProgress: (pct) => {
+            state.uploadProgress = pct;
+            const bar = hostEl.querySelector('.kl-upload-fill');
+            const lbl = hostEl.querySelector('.kl-upload-progress span');
+            if (bar) bar.style.width = `${pct}%`;
+            if (lbl) lbl.textContent = `${pct}%`;
+          },
+        });
+        state.uploadProgress = null;
+        const r = await apiPost('update_thread_settings', { characterId: state.activeChar.id, settings: { chatBackgroundUrl: res.url } });
+        state.activeThread = r.thread || state.activeThread;
+        notify(res.deduplicated ? 'Fundo reaproveitado via deduplicação!' : 'Fundo animado aplicado!');
+        render();
+      } catch (err) {
+        state.uploadProgress = null;
+        notify(err.message);
+        render();
+      }
+    };
+    const saveChatSet = hostEl.querySelector('[data-kl-save-chat-settings]');
+    if (saveChatSet) saveChatSet.onclick = async () => {
+      try {
+        const userName = hostEl.querySelector('#kl-set-user-name')?.value || '';
+        const gender = hostEl.querySelector('#kl-set-user-gender')?.value || '';
+        const writingMode = hostEl.querySelector('#kl-set-writing')?.value || 'chat';
+        const autoVoice = Boolean(hostEl.querySelector('#kl-set-autovoice')?.checked);
+        const chatBackgroundUrl = hostEl.querySelector('#kl-bg-url')?.value?.trim() || '';
+        const chatCustomization = {
+          animateBg: Boolean(hostEl.querySelector('#kl-cust-anim')?.checked),
+          fullscreen: Boolean(hostEl.querySelector('#kl-cust-full')?.checked),
+          sceneOpacity: Number(hostEl.querySelector('#kl-cust-scene-op')?.value || 72),
+          bubbleOpacity: Number(hostEl.querySelector('#kl-cust-bubble-op')?.value || 94),
+          chatStyle: hostEl.querySelector('#kl-cust-style')?.value || 'adaptive',
+        };
+        const r1 = await apiPost('update_thread_settings', { characterId: state.activeChar.id, settings: { writingMode, autoVoice, userPersona: { name: userName }, chatBackgroundUrl } });
+        const r2 = await apiPost('update_user_settings', { settings: { gender, chatCustomization } });
+        state.activeThread = r1.thread || state.activeThread;
+        state.userSettings = r2.userSettings || state.userSettings;
+        state.chatDrawerOpen = false;
+        notify('Configurações aplicadas.');
+        render();
+      } catch (err) { notify(err.message); }
+    };
+    hostEl.querySelectorAll('[data-kl-scroll-chat]').forEach((b) => {
+      b.onclick = () => {
+        const box = hostEl.querySelector('.kl-chat-messages');
+        if (!box) return;
+        box.scrollTo({ top: b.dataset.klScrollChat === 'top' ? 0 : box.scrollHeight, behavior: 'smooth' });
+      };
+    });
 
-    const handleContinueTrigger = () => {
-      if (localState.chatBusy || !localState.activeCharacter) return;
-      if (localState.activeThread?.confirmBeforeContinue) {
-        localState.activeChatModal = 'confirm_continue';
+    // Group Chat
+    hostEl.querySelectorAll('[data-kl-open-group]').forEach((b) => { b.onclick = () => navigate('group', { id: b.dataset.klOpenGroup }); });
+    const createGrp = hostEl.querySelector('[data-kl-create-group]');
+    if (createGrp) createGrp.onclick = async () => {
+      const ids = Array.from(hostEl.querySelectorAll('input[name="kl-grp-char"]:checked')).map((el) => el.value);
+      try {
+        const res = await apiPost('create_group_thread', {
+          title: hostEl.querySelector('#kl-grp-title')?.value || '',
+          scenario: hostEl.querySelector('#kl-grp-scenario')?.value || '',
+          characterIds: ids,
+        });
+        state.groupThreads = [res.group, ...state.groupThreads];
+        state.modal = null;
+        navigate('group', { id: res.group.id });
+      } catch (err) { notify(err.message); }
+    };
+    const grpForm = hostEl.querySelector('[data-kl-group-form]');
+    if (grpForm) grpForm.onsubmit = async (e) => {
+      e.preventDefault();
+      const text = hostEl.querySelector('#kl-group-input')?.value?.trim();
+      if (!text || state.groupSending) return;
+      state.groupSending = true; render();
+      try {
+        const res = await apiPost('send_group_message', { groupId: state.activeGroup.id, text });
+        state.activeGroup = res.group;
+        state.groupDraft = '';
+      } catch (err) { notify(err.message); }
+      finally { state.groupSending = false; render(); }
+    };
+
+    // Create Hub & Import
+    hostEl.querySelectorAll('[data-kl-hub]').forEach((b) => {
+      b.onclick = () => {
+        const a = b.dataset.klHub;
+        if (a === 'editor') navigate('editor', {});
+        else if (a === 'story-new') { state.storyForm = { title: '', world: '', description: '', scenario: '', objectives: '', chapters: [{ title: 'Capítulo 1', content: '' }] }; navigate('story-editor'); }
+        else if (a === 'lore-new') { state.loreForm = { title: '', world: '', description: '', entries: [{ title: '', keywords: [], content: '', priority: 100 }] }; navigate('lore-editor'); }
+        else if (a === 'import') { state.importPreview = null; state.importError = ''; state.modal = { type: 'import' }; render(); }
+      };
+    });
+    const importFile = hostEl.querySelector('#kl-import-file');
+    if (importFile) importFile.onchange = async () => {
+      const files = Array.from(importFile.files || []);
+      if (!files.length) return;
+      state.importError = '';
+      state.importBatchItems = [];
+      state.importPreview = null;
+      try {
+        const collected = [];
+        for (const file of files) {
+          if (file.name.toLowerCase().endsWith('.png')) {
+            const parsed = KData().readPngCharaChunk(await file.arrayBuffer());
+            if (parsed) collected.push(parsed);
+          } else {
+            const json = JSON.parse(await file.text());
+            if (Array.isArray(json)) collected.push(...json);
+            else if (Array.isArray(json?.characters)) collected.push(...json.characters);
+            else if (json) collected.push(json);
+          }
+        }
+        if (!collected.length) throw new Error('Nenhum cartão válido encontrado nos arquivos selecionados.');
+        state.importBatchItems = collected;
+        if (collected.length === 1) {
+          const res = await apiPost('import_character', { card: collected[0], confirm: false });
+          state.importPreview = res.preview;
+        }
+        render();
+      } catch (err) { state.importError = err.message; render(); }
+    };
+    const confirmImport = hostEl.querySelector('[data-kl-confirm-import]');
+    if (confirmImport) confirmImport.onclick = async () => {
+      try {
+        const res = await apiPost('import_character', { card: state.importPreview, confirm: true });
+        state.modal = null; state.importPreview = null; state.importBatchItems = [];
+        notify('Personagem importado!');
+        await loadOverview();
+        navigate('character', { id: res.character.id });
+      } catch (err) { notify(err.message); }
+    };
+    const confirmBatchImport = hostEl.querySelector('[data-kl-confirm-batch-import]');
+    if (confirmBatchImport) confirmBatchImport.onclick = async () => {
+      try {
+        const res = await apiPost('batch_import_characters', { items: state.importBatchItems, visibility: 'public' });
+        state.modal = null; state.importBatchItems = []; state.importPreview = null;
+        notify(`Importados ${res.importedCount || 0} (${res.skippedCount || 0} duplicados/ignorados).`);
+        await loadOverview();
+      } catch (err) { notify(err.message); }
+    };
+
+    // Videos 18+ TikTok Feed Events
+    hostEl.querySelectorAll('[data-kl-v18-tab]').forEach((b) => {
+      b.onclick = () => { state.videos18Tab = b.dataset.klV18Tab; loadRouteData('videos18'); };
+    });
+    hostEl.querySelectorAll('[data-kl-v18-open-publish]').forEach((b) => {
+      b.onclick = () => {
+        state.videos18PublishError = '';
+        state.videos18PublishProgress = null;
+        state.videos18PublishFile = null;
+        state.videos18PublishForm = { title: '', caption: '', tags: '', url: '', mode: 'file', durationSec: 0 };
+        state.modal = { type: 'publish-video18' };
+        render();
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-v18-mode]').forEach((b) => {
+      b.onclick = () => { state.videos18PublishForm.mode = b.dataset.klV18Mode; render(); };
+    });
+    const v18File = hostEl.querySelector('#kl-v18-file');
+    if (v18File) v18File.onchange = async () => {
+      const f = v18File.files?.[0];
+      if (!f) return;
+      state.videos18PublishError = '';
+      if (f.size > 10 * 1024 * 1024 * 1024) {
+        state.videos18PublishError = 'Vídeo excede o limite máximo de 10 GB.';
         render();
         return;
       }
-      executeContinueTurn();
+      const dur = await getVideoDurationSec(f);
+      if (dur > 1020.5) {
+        state.videos18PublishError = `Vídeo com ${Math.round(dur)}s excede o limite de 17 minutos (1020s).`;
+        render();
+        return;
+      }
+      state.videos18PublishFile = f;
+      state.videos18PublishForm.durationSec = dur;
+      if (!state.videos18PublishForm.title) {
+        state.videos18PublishForm.title = f.name.replace(/\.[^.]+$/, '').slice(0, 60);
+      }
+      render();
     };
+    const v18Pub = hostEl.querySelector('[data-kl-v18-publish]');
+    if (v18Pub) v18Pub.onclick = async () => {
+      const pf = state.videos18PublishForm;
+      pf.title = hostEl.querySelector('#kl-v18-title')?.value?.trim() || pf.title;
+      pf.caption = hostEl.querySelector('#kl-v18-caption')?.value?.trim() || '';
+      pf.tags = hostEl.querySelector('#kl-v18-tags')?.value?.trim() || '';
+      if (!pf.title) { state.videos18PublishError = 'Informe um título.'; render(); return; }
+      try {
+        state.videos18PublishError = '';
+        if (pf.mode === 'url') {
+          const url = hostEl.querySelector('#kl-v18-url')?.value?.trim() || '';
+          if (!/^https:\/\//i.test(url)) { state.videos18PublishError = 'Informe um link HTTPS válido.'; render(); return; }
+          const res = await mediaPost('publish_video', {
+            title: pf.title, caption: pf.caption, tags: pf.tags.split(',').map((s) => s.trim()).filter(Boolean), url,
+          });
+          notify(res.moderation?.status === 'pending_review' ? 'Vídeo enviado para revisão.' : 'Vídeo publicado!');
+        } else {
+          if (!state.videos18PublishFile) { state.videos18PublishError = 'Selecione um vídeo para enviar.'; render(); return; }
+          state.videos18PublishProgress = 0;
+          render();
+          const up = await uploadMediaStream(state.videos18PublishFile, 'video_18', {
+            durationSec: pf.durationSec,
+            title: pf.title,
+            caption: pf.caption,
+            tags: pf.tags,
+            onProgress: (pct) => {
+              state.videos18PublishProgress = pct;
+              const bar = hostEl.querySelector('.kl-upload-fill');
+              const lbl = hostEl.querySelector('.kl-upload-progress span');
+              if (bar) bar.style.width = `${pct}%`;
+              if (lbl) lbl.textContent = `Enviando... ${pct}%`;
+            },
+          });
+          await mediaPost('publish_video', {
+            title: pf.title,
+            caption: pf.caption,
+            tags: pf.tags.split(',').map((s) => s.trim()).filter(Boolean),
+            url: up.url,
+            hash: up.hash,
+            bytes: up.bytes,
+            mime: up.mime,
+            durationSec: pf.durationSec,
+          });
+          notify(up.deduplicated ? 'Vídeo publicado (arquivo deduplicado)!' : 'Vídeo publicado no feed 18+!');
+        }
+        state.modal = null;
+        state.videos18PublishProgress = null;
+        state.videos18PublishFile = null;
+        loadRouteData('videos18');
+      } catch (err) {
+        state.videos18PublishProgress = null;
+        state.videos18PublishError = err.message;
+        render();
+      }
+    };
+    hostEl.querySelectorAll('[data-kl-v18-toggle-play]').forEach((vid) => {
+      vid.onclick = () => { if (vid.paused) vid.play().catch(() => {}); else vid.pause(); };
+    });
+    hostEl.querySelectorAll('[data-kl-v18-mute]').forEach((b) => {
+      b.onclick = () => {
+        state.videos18Muted = !state.videos18Muted;
+        hostEl.querySelectorAll('.kl-v18-player').forEach((v) => { v.muted = state.videos18Muted; });
+        render();
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-v18-like]').forEach((b) => {
+      b.onclick = async () => {
+        try {
+          const res = await mediaPost('toggle_video_like', { videoId: b.dataset.klV18Like });
+          const target = state.videos18.find((x) => x.id === b.dataset.klV18Like);
+          if (target) { target.likedByMe = res.liked; target.likes = res.likes; }
+          render();
+        } catch (err) { notify(err.message); }
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-v18-save]').forEach((b) => {
+      b.onclick = async () => {
+        try {
+          const res = await mediaPost('toggle_video_save', { videoId: b.dataset.klV18Save });
+          const target = state.videos18.find((x) => x.id === b.dataset.klV18Save);
+          if (target) target.savedByMe = res.saved;
+          notify(res.saved ? 'Vídeo salvo.' : 'Removido dos salvos.');
+          render();
+        } catch (err) { notify(err.message); }
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-v18-comments]').forEach((b) => {
+      b.onclick = async () => {
+        const videoId = b.dataset.klV18Comments;
+        state.videos18CommentsFor = videoId;
+        try {
+          const res = await mediaGet('video_comments', { videoId });
+          state.videos18Comments = res.comments || [];
+        } catch { state.videos18Comments = []; }
+        render();
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-v18-close-comments]').forEach((b) => {
+      b.onclick = (e) => { if (b.classList.contains('kl-sheet-backdrop') && e.target !== b) return; state.videos18CommentsFor = null; render(); };
+    });
+    const v18CommentForm = hostEl.querySelector('[data-kl-v18-comment-form]');
+    if (v18CommentForm) v18CommentForm.onsubmit = async (e) => {
+      e.preventDefault();
+      const text = hostEl.querySelector('#kl-v18-comment-input')?.value?.trim();
+      if (!text || !state.videos18CommentsFor) return;
+      try {
+        const res = await mediaPost('post_video_comment', { videoId: state.videos18CommentsFor, text });
+        state.videos18Comments = res.comments || [];
+        const target = state.videos18.find((x) => x.id === state.videos18CommentsFor);
+        if (target) target.commentsCount = res.commentCount;
+        render();
+      } catch (err) { notify(err.message); }
+    };
+    hostEl.querySelectorAll('[data-kl-v18-del-comment]').forEach((b) => {
+      b.onclick = async () => {
+        try {
+          const res = await mediaPost('delete_video_comment', { videoId: state.videos18CommentsFor, commentId: b.dataset.klV18DelComment });
+          state.videos18Comments = res.comments || [];
+          render();
+        } catch (err) { notify(err.message); }
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-v18-delete]').forEach((b) => {
+      b.onclick = async () => {
+        try {
+          await mediaPost('delete_video', { videoId: b.dataset.klV18Delete });
+          notify('Vídeo movido para a lixeira (retenção de 30 dias).');
+          loadRouteData('videos18');
+        } catch (err) { notify(err.message); }
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-v18-restore]').forEach((b) => {
+      b.onclick = async () => {
+        try {
+          await mediaPost('restore_video', { videoId: b.dataset.klV18Restore });
+          notify('Vídeo restaurado!');
+          loadRouteData('videos18');
+        } catch (err) { notify(err.message); }
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-v18-report]').forEach((b) => {
+      b.onclick = () => { state.modal = { type: 'report-video18', data: { videoId: b.dataset.klV18Report } }; render(); };
+    });
+    hostEl.querySelectorAll('[data-kl-v18-submit-report]').forEach((b) => {
+      b.onclick = async () => {
+        try {
+          await mediaPost('report_video', {
+            videoId: b.dataset.klV18SubmitReport,
+            reason: hostEl.querySelector('#kl-v18-rep-reason')?.value || 'Outro',
+            details: hostEl.querySelector('#kl-v18-rep-details')?.value || '',
+          });
+          state.modal = null;
+          notify('Denúncia enviada para revisão humana.');
+          render();
+        } catch (err) { notify(err.message); }
+      };
+    });
 
-    const quickContinueBtn = hostEl.querySelector('#klyraQuickContinueBtn');
-    if (quickContinueBtn) {
-      quickContinueBtn.onclick = handleContinueTrigger;
-    }
-
-    if (chatForm && localState.activeCharacter) {
-      chatForm.onsubmit = async (e) => {
-        e.preventDefault();
-        const text = (chatInput?.value || '').trim();
-        if (!text || localState.chatBusy) return;
-        root.NexusUnlockAudio?.();
-        localState.chatBusy = true;
-        localState.streamText = '';
-        localState.chatError = '';
-        localState.lastFallbackNotice = '';
-        localState.activeThread.messages.push({
-          id: `temp_${Date.now()}`,
-          role: 'user',
-          text,
-          createdAt: Date.now(),
+    // Character Editor
+    const syncEdFromDom = () => {
+      const f = state.editorForm;
+      const g = (id) => hostEl.querySelector(id);
+      if (g('#kl-ed-name')) f.name = g('#kl-ed-name').value;
+      if (g('#kl-ed-age')) f.age = g('#kl-ed-age').value;
+      if (g('#kl-ed-gender')) f.gender = g('#kl-ed-gender').value;
+      if (g('#kl-ed-category')) f.category = g('#kl-ed-category').value;
+      if (g('#kl-ed-short')) f.shortDescription = g('#kl-ed-short').value;
+      if (g('#kl-ed-bio')) f.bio = g('#kl-ed-bio').value;
+      if (g('#kl-ed-persona')) f.persona = g('#kl-ed-persona').value;
+      if (g('#kl-ed-scenario')) f.scenario = g('#kl-ed-scenario').value;
+      if (g('#kl-ed-examples')) f.exampleDialogues = g('#kl-ed-examples').value;
+      if (g('#kl-ed-avatar-url')) f.avatarUrl = g('#kl-ed-avatar-url').value;
+      if (g('#kl-ed-model')) f.recommendedModel = g('#kl-ed-model').value;
+      if (g('#kl-ed-vis')) f.visibility = g('#kl-ed-vis').value;
+      if (g('#kl-ed-3rd')) f.thirdPersonEnabled = g('#kl-ed-3rd').checked;
+      if (g('#kl-ed-orig')) f.originalityConfirmed = g('#kl-ed-orig').checked;
+      hostEl.querySelectorAll('[data-kl-greeting-idx]').forEach((el) => {
+        f.greetings[Number(el.dataset.klGreetingIdx)] = el.value;
+      });
+      saveEditorDraft();
+    };
+    hostEl.querySelectorAll('[data-kl-editor-tab]').forEach((b) => {
+      b.onclick = () => { syncEdFromDom(); state.editorTab = b.dataset.klEditorTab; render(); };
+    });
+    const edAvatarFile = hostEl.querySelector('#kl-ed-avatar-file');
+    if (edAvatarFile) edAvatarFile.onchange = async () => {
+      syncEdFromDom();
+      const file = edAvatarFile.files?.[0];
+      if (!file) return;
+      if (file.size > 77 * 1024 * 1024) { notify('A imagem deve ter no máximo 77 MB.'); return; }
+      try {
+        state.uploadProgress = 0;
+        render();
+        const res = await uploadMediaStream(file, 'photo', {
+          onProgress: (pct) => {
+            state.uploadProgress = pct;
+            const bar = hostEl.querySelector('.kl-upload-fill');
+            const lbl = hostEl.querySelector('.kl-upload-progress span');
+            if (bar) bar.style.width = `${pct}%`;
+            if (lbl) lbl.textContent = `${pct}%`;
+          },
         });
+        state.uploadProgress = null;
+        state.editorForm.avatarUrl = res.url;
+        saveEditorDraft();
+        notify(res.deduplicated ? 'Imagem reaproveitada via deduplicação!' : 'Imagem enviada com sucesso!');
         render();
-        scrollChatToBottom();
-        try {
-          const data = await apiStream('send_message', {
-            characterId: localState.activeCharacter.id,
-            text,
-          }, {
-            onDelta: (_, acc) => {
-              localState.streamText = acc;
-              updateLiveStreamingBubble(acc);
-            },
-          });
-          localState.activeThread = data.thread;
-          if (data.character) localState.activeCharacter = data.character;
-          localState.activeMoodState = data.moodState || data.thread?.moodState || localState.activeMoodState;
-          localState.lastFallbackNotice = data.fallbackNotice || '';
-          speakIfAllowed(data.reply?.text);
-        } catch (err) {
-          localState.chatError = err.message || 'Erro ao gerar resposta.';
-        } finally {
-          localState.chatBusy = false;
-          localState.streamText = '';
-          render();
-          scrollChatToBottom();
+      } catch (err) {
+        state.uploadProgress = null;
+        if (file.size <= 2 * 1024 * 1024) {
+          try { state.editorForm.avatarUrl = await readImageAsDataUrl(file, 2); render(); return; } catch {}
         }
-      };
-    }
-
-    // Per-message tools
-    hostEl.querySelectorAll('[data-klyra-speak-msg]').forEach((btn) => {
-      btn.onclick = () => {
-        const msg = (localState.activeThread?.messages || []).find((m) => m.id === btn.dataset.klyraSpeakMsg);
-        if (!msg?.text) return;
-        speakIfAllowed(msg.text, true);
-      };
-    });
-    hostEl.querySelectorAll('[data-klyra-media-msg]').forEach((btn) => {
-      btn.onclick = () => {
-        localState.mediaTargetMsgId = btn.dataset.klyraMediaMsg;
-        localState.activeChatModal = 'media_picker';
+        notify(err.message);
         render();
-      };
-    });
-    hostEl.querySelectorAll('[data-klyra-export-story]').forEach((btn) => {
-      btn.onclick = exportStoryTxt;
-    });
-    hostEl.querySelectorAll('[data-klyra-del-msg]').forEach((btn) => {
-      btn.onclick = async () => {
-        if (!localState.activeCharacter || localState.chatBusy) return;
-        try {
-          const res = await apiPost('delete_message', {
-            characterId: localState.activeCharacter.id,
-            messageId: btn.dataset.klyraDelMsg,
-          });
-          localState.activeThread = res.thread;
-          render();
-        } catch (err) {
-          notify(err.message);
-        }
-      };
-    });
-    hostEl.querySelectorAll('[data-klyra-edit-msg]').forEach((btn) => {
-      btn.onclick = () => {
-        localState.editingMsgId = btn.dataset.klyraEditMsg;
-        render();
-      };
-    });
-    hostEl.querySelectorAll('[data-klyra-cancel-edit]').forEach((btn) => {
-      btn.onclick = () => {
-        localState.editingMsgId = null;
-        render();
-      };
-    });
-    hostEl.querySelectorAll('[data-klyra-edit-form]').forEach((form) => {
-      form.onsubmit = async (e) => {
-        e.preventDefault();
-        const msgId = form.dataset.klyraEditForm;
-        const newText = (form.querySelector('textarea')?.value || '').trim();
-        if (!newText || !localState.activeCharacter) return;
-        try {
-          const data = await apiPost('edit_message', {
-            characterId: localState.activeCharacter.id,
-            messageId: msgId,
-            text: newText,
-          });
-          localState.activeThread = data.thread;
-          localState.editingMsgId = null;
-          render();
-        } catch (err) {
-          notify(err.message);
-        }
-      };
-    });
-    hostEl.querySelectorAll('[data-klyra-regen-msg]').forEach((btn) => {
-      btn.onclick = async () => {
-        if (localState.chatBusy || !localState.activeCharacter) return;
-        root.NexusUnlockAudio?.();
-        localState.chatBusy = true;
-        localState.streamText = '';
-        localState.chatError = '';
-        localState.lastFallbackNotice = '';
-        render();
-        scrollChatToBottom();
-        try {
-          const data = await apiStream('regenerate_message', {
-            characterId: localState.activeCharacter.id,
-            messageId: btn.dataset.klyraRegenMsg,
-          }, {
-            onDelta: (_, acc) => {
-              localState.streamText = acc;
-              updateLiveStreamingBubble(acc);
-            },
-          });
-          localState.activeThread = data.thread;
-          if (data.character) localState.activeCharacter = data.character;
-          localState.activeMoodState = data.moodState || data.thread?.moodState || localState.activeMoodState;
-          localState.lastFallbackNotice = data.fallbackNotice || '';
-          speakIfAllowed(data.reply?.text);
-        } catch (err) {
-          localState.chatError = err.message;
-        } finally {
-          localState.chatBusy = false;
-          localState.streamText = '';
-          render();
-          scrollChatToBottom();
-        }
-      };
-    });
-    hostEl.querySelectorAll('[data-klyra-cont-msg]').forEach((btn) => {
-      btn.onclick = handleContinueTrigger;
-    });
-
-    // Chat Modals bindings
-    const modalBackdrop = hostEl.querySelector('#klyraChatModalBackdrop');
-    if (modalBackdrop) {
-      modalBackdrop.onclick = (e) => {
-        if (e.target === modalBackdrop) {
-          localState.activeChatModal = null;
-          render();
-        }
-      };
-    }
-    const closeModal = hostEl.querySelector('#klyraCloseChatModal');
-    const closeModalBtn = hostEl.querySelector('#klyraCloseChatModalBtn');
-    if (closeModal) closeModal.onclick = () => { localState.activeChatModal = null; render(); };
-    if (closeModalBtn) closeModalBtn.onclick = () => { localState.activeChatModal = null; render(); };
-
-    // Cards modal
-    hostEl.querySelectorAll('[data-klyra-activate-card]').forEach((btn) => {
-      btn.onclick = async () => {
-        if (!localState.activeCharacter) return;
-        try {
-          const res = await apiPost('update_thread_settings', {
-            characterId: localState.activeCharacter.id,
-            settings: {
-              activeCardId: btn.dataset.klyraActivateCard,
-              chatBackgroundUrl: btn.dataset.cardImg || '',
-            },
-          });
-          localState.activeThread = res.thread;
-          localState.activeChatModal = null;
-          notify('Carta de cenário ativada!');
-          render();
-        } catch (err) {
-          notify(err.message);
-        }
-      };
-    });
-
-    // Orbs modal
-    hostEl.querySelectorAll('[data-klyra-orb-range]').forEach((inp) => {
-      inp.oninput = () => {
-        const key = inp.dataset.klyraOrbRange;
-        localState.orbsDraft[key] = Number(inp.value);
-        const lbl = hostEl.querySelector(`#klyraOrbVal_${key}`);
-        if (lbl) lbl.textContent = `${localState.orbsDraft[key]}%`;
-      };
-    });
-    hostEl.querySelectorAll('[data-klyra-orb-step]').forEach((btn) => {
-      btn.onclick = () => {
-        const key = btn.dataset.klyraOrbStep;
-        const delta = Number(btn.dataset.delta || 0);
-        const next = Math.max(0, Math.min(100, Number(localState.orbsDraft[key] ?? 40) + delta));
-        localState.orbsDraft[key] = next;
-        render();
-      };
-    });
-    const resetOrbsBtn = hostEl.querySelector('#klyraResetOrbsBtn');
-    if (resetOrbsBtn) {
-      resetOrbsBtn.onclick = () => {
-        localState.orbsDraft = { ...DEFAULT_ORBS };
-        render();
-      };
-    }
-    const saveOrbsBtn = hostEl.querySelector('#klyraSaveOrbsBtn');
-    if (saveOrbsBtn && localState.activeCharacter) {
-      saveOrbsBtn.onclick = async () => {
-        try {
-          const res = await apiPost('save_orbs', {
-            characterId: localState.activeCharacter.id,
-            orbs: localState.orbsDraft,
-          });
-          localState.activeThread = res.thread;
-          localState.activeChatModal = null;
-          notify('Orbs de personalidade aplicados!');
-          render();
-        } catch (err) {
-          notify(err.message);
-        }
-      };
-    }
-
-    // Styles modal
-    hostEl.querySelectorAll('[data-klyra-writing-mode]').forEach((btn) => {
-      btn.onclick = () => {
-        if (localState.activeThread) {
-          localState.activeThread.writingMode = btn.dataset.klyraWritingMode;
-          render();
-        }
-      };
-    });
-    hostEl.querySelectorAll('[data-klyra-narrative-style]').forEach((btn) => {
-      btn.onclick = () => {
-        if (localState.activeThread) {
-          localState.activeThread.narrativeStyle = btn.dataset.klyraNarrativeStyle;
-          render();
-        }
-      };
-    });
-    const roundsRange = hostEl.querySelector('#klyraRoundsRange');
-    if (roundsRange && localState.activeThread) {
-      roundsRange.oninput = () => {
-        localState.activeThread.maxRememberedRounds = Number(roundsRange.value);
-        const badge = hostEl.querySelector('#klyraRoundsBadge');
-        if (badge) badge.textContent = `${roundsRange.value}R (20R–100R)`;
-      };
-    }
-    const saveStylesBtn = hostEl.querySelector('#klyraSaveStylesBtn');
-    if (saveStylesBtn && localState.activeThread && localState.activeCharacter) {
-      saveStylesBtn.onclick = async () => {
-        try {
-          const res = await apiPost('update_thread_settings', {
-            characterId: localState.activeCharacter.id,
-            settings: {
-              writingMode: localState.activeThread.writingMode,
-              narrativeStyle: localState.activeThread.narrativeStyle,
-              maxRememberedRounds: localState.activeThread.maxRememberedRounds,
-            },
-          });
-          localState.activeThread = res.thread;
-          localState.activeChatModal = null;
-          notify('Estilo narrativo salvo!');
-          render();
-        } catch (err) {
-          notify(err.message);
-        }
-      };
-    }
-
-    // Memory Permanent Modal
-    hostEl.querySelectorAll('[data-klyra-mem-tab]').forEach((btn) => {
-      btn.onclick = () => {
-        localState.memoryTab = btn.dataset.klyraMemTab;
-        render();
-      };
-    });
-    const addMemForm = hostEl.querySelector('#klyraAddMemoryForm');
-    if (addMemForm && localState.activeCharacter) {
-      addMemForm.onsubmit = async (e) => {
-        e.preventDefault();
-        const inp = hostEl.querySelector('#klyraNewMemoryInput');
-        const val = (inp?.value || '').trim();
-        if (!val) return;
-        const nextMems = [...(localState.activeThread?.memories || []), { text: val, enabled: true, locked: false }];
-        try {
-          const data = await apiPost('update_memories', {
-            characterId: localState.activeCharacter.id,
-            memories: nextMems,
-          });
-          localState.activeThread = data.thread;
-          render();
-        } catch (err) {
-          notify(err.message);
-        }
-      };
-    }
-    const toggleAllMemBtn = hostEl.querySelector('#klyraToggleAllMemBtn');
-    if (toggleAllMemBtn && localState.activeCharacter && localState.activeThread) {
-      toggleAllMemBtn.onclick = async () => {
-        const cur = [...(localState.activeThread.memories || [])];
-        const allOn = cur.length > 0 && cur.every((x) => x.enabled !== false);
-        const next = cur.map((x) => ({ ...x, enabled: !allOn }));
-        try {
-          const data = await apiPost('update_memories', {
-            characterId: localState.activeCharacter.id,
-            memories: next,
-          });
-          localState.activeThread = data.thread;
-          render();
-        } catch (err) {
-          notify(err.message);
-        }
-      };
-    }
-    hostEl.querySelectorAll('[data-klyra-toggle-mem]').forEach((btn) => {
-      btn.onclick = async () => {
-        const idx = Number(btn.dataset.klyraToggleMem);
-        const cur = [...(localState.activeThread?.memories || [])];
-        if (!cur[idx]) return;
-        cur[idx] = { ...cur[idx], enabled: cur[idx].enabled === false };
-        try {
-          const data = await apiPost('update_memories', { characterId: localState.activeCharacter.id, memories: cur });
-          localState.activeThread = data.thread;
-          render();
-        } catch (err) {
-          notify(err.message);
-        }
-      };
-    });
-    hostEl.querySelectorAll('[data-klyra-lock-mem]').forEach((btn) => {
-      btn.onclick = async () => {
-        const idx = Number(btn.dataset.klyraLockMem);
-        const cur = [...(localState.activeThread?.memories || [])];
-        if (!cur[idx]) return;
-        cur[idx] = { ...cur[idx], locked: !cur[idx].locked };
-        try {
-          const data = await apiPost('update_memories', { characterId: localState.activeCharacter.id, memories: cur });
-          localState.activeThread = data.thread;
-          render();
-        } catch (err) {
-          notify(err.message);
-        }
-      };
-    });
-    hostEl.querySelectorAll('[data-klyra-del-mem]').forEach((btn) => {
-      btn.onclick = async () => {
-        const idx = Number(btn.dataset.klyraDelMem);
-        const cur = [...(localState.activeThread?.memories || [])];
-        cur.splice(idx, 1);
-        try {
-          const data = await apiPost('update_memories', { characterId: localState.activeCharacter.id, memories: cur });
-          localState.activeThread = data.thread;
-          render();
-        } catch (err) {
-          notify(err.message);
-        }
-      };
-    });
-    const permBondForm = hostEl.querySelector('#klyraPermBondForm');
-    if (permBondForm && localState.activeCharacter) {
-      permBondForm.onsubmit = async (e) => {
-        e.preventDefault();
-        try {
-          const data = await apiPost('update_permanent_memory', {
-            characterId: localState.activeCharacter.id,
-            permanentMemory: {
-              bond: {
-                events: hostEl.querySelector('#klyraPmEvents')?.value || '',
-                agreements: hostEl.querySelector('#klyraPmAgreements')?.value || '',
-                items: hostEl.querySelector('#klyraPmItems')?.value || '',
-              },
-            },
-          });
-          localState.activeThread = data.thread;
-          notify('Ligação e acordos salvos!');
-          render();
-        } catch (err) {
-          notify(err.message);
-        }
-      };
-    }
-    const permSheetsForm = hostEl.querySelector('#klyraPermSheetsForm');
-    if (permSheetsForm && localState.activeCharacter) {
-      permSheetsForm.onsubmit = async (e) => {
-        e.preventDefault();
-        try {
-          const data = await apiPost('update_permanent_memory', {
-            characterId: localState.activeCharacter.id,
-            permanentMemory: {
-              characterSheet: hostEl.querySelector('#klyraPmCharSheet')?.value || '',
-              userSheet: hostEl.querySelector('#klyraPmUserSheet')?.value || '',
-            },
-          });
-          localState.activeThread = data.thread;
-          notify('Fichas permanentes salvas!');
-          render();
-        } catch (err) {
-          notify(err.message);
-        }
-      };
-    }
-
-    // Affection Reset
-    const resetAffBtn = hostEl.querySelector('#klyraResetAffectionBtn');
-    if (resetAffBtn && localState.activeCharacter) {
-      resetAffBtn.onclick = async () => {
-        try {
-          const res = await apiPost('reset_affection', { characterId: localState.activeCharacter.id });
-          localState.activeThread = res.thread;
-          notify('Afeição redefinida para Nível 1.');
-          render();
-        } catch (err) {
-          notify(err.message);
-        }
-      };
-    }
-
-    // Chat Settings Modal
-    hostEl.querySelectorAll('[data-klyra-pick-bg]').forEach((btn) => {
-      btn.onclick = () => {
-        const bgInp = hostEl.querySelector('#klyraSetBgUrl');
-        if (bgInp) bgInp.value = btn.dataset.klyraPickBg;
-      };
-    });
-    const msgMinus = hostEl.querySelector('#klyraMsgLoadMinus');
-    const msgPlus = hostEl.querySelector('#klyraMsgLoadPlus');
-    const msgLoadInp = hostEl.querySelector('#klyraSetMsgLoad');
-    if (msgMinus && msgLoadInp) {
-      msgMinus.onclick = () => { msgLoadInp.value = Math.max(5, Number(msgLoadInp.value || 40) - 5); };
-    }
-    if (msgPlus && msgLoadInp) {
-      msgPlus.onclick = () => { msgLoadInp.value = Math.min(100, Number(msgLoadInp.value || 40) + 5); };
-    }
-    const chatSettingsForm = hostEl.querySelector('#klyraChatSettingsForm');
-    if (chatSettingsForm && localState.activeCharacter) {
-      chatSettingsForm.onsubmit = async (e) => {
-        e.preventDefault();
-        try {
-          const res = await apiPost('update_thread_settings', {
-            characterId: localState.activeCharacter.id,
-            settings: {
-              userPersona: {
-                name: hostEl.querySelector('#klyraSetPersonaName')?.value || '',
-                traits: hostEl.querySelector('#klyraSetPersonaTraits')?.value || '',
-              },
-              formOfAddress: {
-                callName: hostEl.querySelector('#klyraSetCallName')?.value || '',
-                dictionaryNote: hostEl.querySelector('#klyraSetDictNote')?.value || '',
-              },
-              decorationPreset: hostEl.querySelector('#klyraSetDecor')?.value || 'obsidian',
-              chatBackgroundUrl: hostEl.querySelector('#klyraSetBgUrl')?.value || '',
-              voiceModelMode: hostEl.querySelector('#klyraSetVoiceMode')?.value || 'nexus_clone',
-              voicePresetId: hostEl.querySelector('#klyraSetVoicePreset')?.value || '',
-              carryoverMode: hostEl.querySelector('#klyraSetCarryover')?.value || 'keep_card',
-              messagesToLoad: Number(hostEl.querySelector('#klyraSetMsgLoad')?.value || 40),
-              confirmBeforeContinue: Boolean(hostEl.querySelector('#klyraSetConfirmContinue')?.checked),
-              showContinueButton: Boolean(hostEl.querySelector('#klyraSetShowContinue')?.checked),
-              autoVoice: Boolean(hostEl.querySelector('#klyraSetAutoVoice')?.checked),
-              additionalInstructions: {
-                common: hostEl.querySelector('#klyraSetAddCommon')?.value || '',
-                character: hostEl.querySelector('#klyraSetAddChar')?.value || '',
-              },
-            },
-          });
-          localState.activeThread = res.thread;
-          localState.activeChatModal = null;
-          notify('Configurações de bate-papo salvas!');
-          render();
-        } catch (err) {
-          notify(err.message);
-        }
-      };
-    }
-    const settingsResetThreadBtn = hostEl.querySelector('#klyraSettingsResetThreadBtn');
-    if (settingsResetThreadBtn && localState.activeCharacter) {
-      settingsResetThreadBtn.onclick = async () => {
-        const carryover = hostEl.querySelector('#klyraSetCarryover')?.value || 'keep_card';
-        try {
-          const data = await apiPost('clear_thread', {
-            characterId: localState.activeCharacter.id,
-            carryoverMode: carryover,
-          });
-          localState.activeThread = data.thread;
-          localState.activeChatModal = null;
-          notify('Conversa reiniciada conforme modo escolhido.');
-          render();
-        } catch (err) {
-          notify(err.message);
-        }
-      };
-    }
-    const openReportBtn = hostEl.querySelector('#klyraOpenReportBtn');
-    if (openReportBtn) {
-      openReportBtn.onclick = () => {
-        localState.activeChatModal = 'report';
-        render();
-      };
-    }
-
-    // Confirm Continue & Report & Media Picker
-    const confirmContinueYes = hostEl.querySelector('#klyraConfirmContinueYes');
-    if (confirmContinueYes) {
-      confirmContinueYes.onclick = executeContinueTurn;
-    }
-    hostEl.querySelectorAll('[data-klyra-attach-media]').forEach((btn) => {
-      btn.onclick = async () => {
-        if (!localState.activeCharacter || !localState.mediaTargetMsgId) return;
-        try {
-          const res = await apiPost('attach_message_media', {
-            characterId: localState.activeCharacter.id,
-            messageId: localState.mediaTargetMsgId,
-            imageUrl: btn.dataset.klyraAttachMedia,
-          });
-          localState.activeThread = res.thread;
-          localState.activeChatModal = null;
-          localState.mediaTargetMsgId = null;
-          notify('Cena anexada à mensagem!');
-          render();
-        } catch (err) {
-          notify(err.message);
-        }
-      };
-    });
-    const attachMediaForm = hostEl.querySelector('#klyraAttachMediaForm');
-    if (attachMediaForm && localState.activeCharacter && localState.mediaTargetMsgId) {
-      attachMediaForm.onsubmit = async (e) => {
-        e.preventDefault();
-        const urlVal = (hostEl.querySelector('#klyraAttachMediaUrl')?.value || '').trim();
-        if (!urlVal) return;
-        try {
-          const res = await apiPost('attach_message_media', {
-            characterId: localState.activeCharacter.id,
-            messageId: localState.mediaTargetMsgId,
-            imageUrl: urlVal,
-          });
-          localState.activeThread = res.thread;
-          localState.activeChatModal = null;
-          localState.mediaTargetMsgId = null;
-          notify('Foto/GIF anexada!');
-          render();
-        } catch (err) {
-          notify(err.message);
-        }
-      };
-    }
-    const reportForm = hostEl.querySelector('#klyraReportForm');
-    if (reportForm && localState.activeCharacter) {
-      reportForm.onsubmit = async (e) => {
-        e.preventDefault();
-        try {
-          await apiPost('report_character', {
-            characterId: localState.activeCharacter.id,
-            reason: hostEl.querySelector('#klyraReportReason')?.value || 'Bug',
-            details: hostEl.querySelector('#klyraReportDetails')?.value || '',
-          });
-          localState.activeChatModal = null;
-          notify('Relatório registrado com sucesso.');
-          render();
-        } catch (err) {
-          notify(err.message);
-        }
-      };
-    }
-
-    // User Settings Form in Profile Tab
-    const usForm = hostEl.querySelector('#klyraUserSettingsForm');
-    if (usForm) {
-      usForm.onsubmit = async (e) => {
-        e.preventDefault();
-        try {
-          const res = await apiPost('update_user_settings', {
-            settings: {
-              language: hostEl.querySelector('#klyraUsLanguage')?.value || 'pt-BR',
-              fontSize: hostEl.querySelector('#klyraUsFontSize')?.value || 'medium',
-              personaName: hostEl.querySelector('#klyraUsPersonaName')?.value || '',
-              personaBio: hostEl.querySelector('#klyraUsPersonaBio')?.value || '',
-              enterToSend: Boolean(hostEl.querySelector('#klyraUsEnterToSend')?.checked),
-              pureMode: Boolean(hostEl.querySelector('#klyraUsPureMode')?.checked),
-              parentalControl: Boolean(hostEl.querySelector('#klyraUsParental')?.checked),
-            },
-          });
-          localState.userSettings = res.userSettings;
-          notify('Preferências do perfil salvas!');
-          await loadOverview();
-        } catch (err) {
-          notify(err.message);
-        }
-      };
-    }
-
-    // Criar Hub sub-tabs & Voice Presets
-    hostEl.querySelectorAll('[data-klyra-hub-tab]').forEach((btn) => {
-      btn.onclick = () => {
-        localState.criarHubTab = btn.dataset.klyraHubTab;
-        render();
-      };
-    });
-    hostEl.querySelectorAll('[data-klyra-hub-art]').forEach((btn) => {
-      btn.onclick = () => {
-        const item = localState.gallery.find((g) => g.id === btn.dataset.klyraHubArt);
-        if (item) {
-          localState.lightboxItem = item;
-          localState.tab = 'gallery';
-          render();
-        }
-      };
-    });
-    const vpForm = hostEl.querySelector('#klyraVoicePresetForm');
-    if (vpForm) {
-      vpForm.onsubmit = async (e) => {
-        e.preventDefault();
-        const name = (hostEl.querySelector('#klyraVpName')?.value || '').trim();
-        const engine = hostEl.querySelector('#klyraVpEngine')?.value || 'nexus_clone';
-        const speed = Number(hostEl.querySelector('#klyraVpSpeed')?.value || 1);
-        const voiceHint = (hostEl.querySelector('#klyraVpHint')?.value || '').trim();
-        if (!name) return;
-        const curList = Array.isArray(localState.userSettings?.voicePresets) ? localState.userSettings.voicePresets : [];
-        const nextList = [
-          { id: `vp_${Date.now().toString(36)}`, name, engine, speed, voiceHint },
-          ...curList,
-        ].slice(0, 24);
-        try {
-          const res = await apiPost('update_user_settings', {
-            settings: { voicePresets: nextList },
-          });
-          localState.userSettings = res.userSettings;
-          notify(`Preset de voz "${name}" salvo no Criar Hub!`);
-          render();
-        } catch (err) {
-          notify(err.message);
-        }
-      };
-    }
-    hostEl.querySelectorAll('[data-klyra-del-vp]').forEach((btn) => {
-      btn.onclick = async () => {
-        const targetId = btn.dataset.klyraDelVp;
-        const curList = Array.isArray(localState.userSettings?.voicePresets) ? localState.userSettings.voicePresets : [];
-        const nextList = curList.filter((v) => v.id !== targetId);
-        try {
-          const res = await apiPost('update_user_settings', {
-            settings: { voicePresets: nextList },
-          });
-          localState.userSettings = res.userSettings;
-          notify('Preset de voz removido.');
-          render();
-        } catch (err) {
-          notify(err.message);
-        }
-      };
-    });
-
-    // Character Editor controls
-    const openAuthBtn = hostEl.querySelector('#klyraEditorOpenAuthBtn');
-    if (openAuthBtn) openAuthBtn.onclick = () => hostCtx?.openAuth?.();
-
-    const syncDraftInputs = () => {
-      const n = hostEl.querySelector('#klyraFormName');
-      const c = hostEl.querySelector('#klyraFormCategory');
-      const nsfwEl = hostEl.querySelector('#klyraFormNsfw');
-      const t = hostEl.querySelector('#klyraFormTags');
-      const rel = hostEl.querySelector('#klyraFormRelationship');
-      const sci = hostEl.querySelector('#klyraFormSceneIntro');
-      const bio = hostEl.querySelector('#klyraFormBio');
-      const d = hostEl.querySelector('#klyraFormShortDesc');
-      const p = hostEl.querySelector('#klyraFormPersona');
-      const g = hostEl.querySelector('#klyraFormGreeting');
-      const v = hostEl.querySelector('#klyraFormVisibility');
-      if (n) localState.draftForm.name = n.value;
-      if (c) localState.draftForm.category = c.value;
-      if (nsfwEl) localState.draftForm.nsfw = Boolean(nsfwEl.checked || (c && c.value === 'NSFW +18'));
-      if (t) localState.draftForm.tags = t.value;
-      if (rel) localState.draftForm.relationshipToUser = rel.value;
-      if (sci) localState.draftForm.sceneIntro = sci.value;
-      if (bio) localState.draftForm.bio = bio.value;
-      if (d) localState.draftForm.shortDescription = d.value;
-      if (p) localState.draftForm.persona = p.value;
-      if (g) localState.draftForm.greeting = g.value;
-      if (v) localState.draftForm.visibility = v.value;
-
-      const pn = hostEl.querySelector('#klyraPreviewName');
-      const pc = hostEl.querySelector('#klyraPreviewCat');
-      const pd = hostEl.querySelector('#klyraPreviewDesc');
-      const pt = hostEl.querySelector('#klyraPreviewTags');
-      const pnsfw = hostEl.querySelector('#klyraPreviewNsfw');
-      if (pn) pn.textContent = localState.draftForm.name || 'Novo Personagem';
-      if (pc) pc.textContent = localState.draftForm.category || 'Mulheres';
-      if (pnsfw) pnsfw.style.display = (localState.draftForm.nsfw || localState.draftForm.category === 'NSFW +18') ? '' : 'none';
-      if (pd) pd.textContent = localState.draftForm.shortDescription || 'Sua descrição curta aparecerá aqui...';
-      if (pt) {
-        const list = String(localState.draftForm.tags || '')
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean)
-          .slice(0, 3);
-        pt.textContent = list.length ? list.join(' · ') : localState.draftForm.category;
       }
     };
-
-    ['#klyraFormName', '#klyraFormCategory', '#klyraFormNsfw', '#klyraFormTags', '#klyraFormRelationship', '#klyraFormSceneIntro', '#klyraFormBio', '#klyraFormShortDesc', '#klyraFormPersona', '#klyraFormGreeting', '#klyraFormVisibility'].forEach((sel) => {
-      const el = hostEl.querySelector(sel);
-      if (el) {
-        el.oninput = syncDraftInputs;
-        el.onchange = syncDraftInputs;
-      }
+    hostEl.querySelectorAll('[data-kl-ed-preset]').forEach((b) => {
+      b.onclick = () => { syncEdFromDom(); state.editorForm.avatarUrl = b.dataset.klEdPreset; render(); };
     });
-
-    const avatarUrlInput = hostEl.querySelector('#klyraFormAvatarUrl');
-    if (avatarUrlInput) {
-      avatarUrlInput.oninput = () => {
-        const val = avatarUrlInput.value.trim();
-        if (/^https:\/\/[^\s"'<>]{8,}$/i.test(val)) {
-          localState.draftForm.avatarUrl = val;
-          const prevImg = hostEl.querySelector('#klyraPreviewImg');
-          if (prevImg) prevImg.src = val;
-        }
-      };
-    }
-
-    hostEl.querySelectorAll('[data-klyra-pick-avatar]').forEach((btn) => {
-      btn.onclick = () => {
-        syncDraftInputs();
-        localState.draftForm.avatarUrl = btn.dataset.klyraPickAvatar;
+    hostEl.querySelectorAll('[data-kl-ed-tag]').forEach((b) => {
+      b.onclick = () => {
+        syncEdFromDom();
+        const t = b.dataset.klEdTag;
+        state.editorForm.tags = state.editorForm.tags.includes(t) ? state.editorForm.tags.filter((x) => x !== t) : [...state.editorForm.tags, t].slice(0, 12);
         render();
       };
     });
-
-    const avatarUpload = hostEl.querySelector('#klyraFormAvatarUpload');
-    if (avatarUpload) {
-      avatarUpload.onchange = async (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        syncDraftInputs();
+    hostEl.querySelectorAll('[data-kl-ed-lore]').forEach((b) => {
+      b.onclick = () => {
+        syncEdFromDom();
+        const id = b.dataset.klEdLore;
+        const list = state.editorForm.lorebookIds || [];
+        state.editorForm.lorebookIds = list.includes(id) ? list.filter((x) => x !== id) : (list.length < 3 ? [...list, id] : list);
+        render();
+      };
+    });
+    const addGr = hostEl.querySelector('[data-kl-add-greeting]');
+    if (addGr) addGr.onclick = () => { syncEdFromDom(); if (state.editorForm.greetings.length < 20) state.editorForm.greetings.push(''); render(); };
+    hostEl.querySelectorAll('[data-kl-rm-greeting]').forEach((b) => {
+      b.onclick = () => { syncEdFromDom(); state.editorForm.greetings.splice(Number(b.dataset.klRmGreeting), 1); render(); };
+    });
+    hostEl.querySelectorAll('[data-kl-move-greeting]').forEach((b) => {
+      b.onclick = () => {
+        syncEdFromDom();
+        const [idx, dir] = b.dataset.klMoveGreeting.split(':').map(Number);
+        const target = idx + dir;
+        const arr = state.editorForm.greetings;
+        if (target < 0 || target >= arr.length) return;
+        [arr[idx], arr[target]] = [arr[target], arr[idx]];
+        render();
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-insert-var]').forEach((b) => {
+      b.onclick = () => {
+        syncEdFromDom();
+        const first = hostEl.querySelector('[data-kl-greeting-idx="0"]');
+        if (first) { first.value += ` ${b.dataset.klInsertVar}`; state.editorForm.greetings[0] = first.value; saveEditorDraft(); }
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-optimize]').forEach((b) => {
+      b.onclick = async () => {
+        syncEdFromDom();
+        const kind = b.dataset.klOptimize;
+        const src = kind === 'persona' ? state.editorForm.persona : state.editorForm.bio;
         try {
-          localState.draftForm.avatarUrl = await resizeUploadToDataUrl(file, 960);
+          notify('Otimizando texto com IA...');
+          const res = await apiPost('optimize_bio', { kind, text: src, name: state.editorForm.name });
+          state.editorOptimizePreview = { kind, text: res.optimizedText };
           render();
-        } catch (err) {
-          notify(err.message);
-        }
+        } catch (err) { notify(err.message); }
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-opt-close]').forEach((b) => { b.onclick = () => { state.editorOptimizePreview = null; render(); }; });
+    const optApply = hostEl.querySelector('[data-kl-opt-apply]');
+    if (optApply) optApply.onclick = () => {
+      const p = state.editorOptimizePreview;
+      if (p) state.editorForm[p.kind === 'persona' ? 'persona' : 'bio'] = p.text;
+      state.editorOptimizePreview = null;
+      saveEditorDraft();
+      notify('Texto aplicado!');
+      render();
+    };
+    const saveCharacter = async (asDraft) => {
+      syncEdFromDom();
+      const f = state.editorForm;
+      if (!asDraft && !f.originalityConfirmed) { notify('Confirme o aviso de originalidade antes de publicar.'); return; }
+      state.editorSaving = true; render();
+      try {
+        const res = await apiPost('save_character', {
+          character: { ...f, greeting: f.greetings[0] || '', isDraft: asDraft, visibility: asDraft ? 'private' : f.visibility },
+        });
+        try { localStorage.removeItem(DRAFT_KEY); } catch {}
+        notify(asDraft ? 'Rascunho salvo.' : 'Personagem publicado!');
+        await loadOverview();
+        navigate('character', { id: res.character.id });
+      } catch (err) { notify(err.message); }
+      finally { state.editorSaving = false; render(); }
+    };
+    const edForm = hostEl.querySelector('[data-kl-editor-form]');
+    if (edForm) {
+      edForm.oninput = syncEdFromDom;
+      edForm.onsubmit = (e) => { e.preventDefault(); saveCharacter(false); };
+    }
+    const saveDraftBtn = hostEl.querySelector('[data-kl-save-draft]');
+    if (saveDraftBtn) saveDraftBtn.onclick = () => saveCharacter(true);
+
+    // Guide
+    const guideSel = hostEl.querySelector('#kl-guide-select');
+    if (guideSel) guideSel.onchange = () => { state.guideChapterIdx = Number(guideSel.value); render(); };
+    hostEl.querySelectorAll('[data-kl-guide-step]').forEach((b) => {
+      b.onclick = () => { state.guideChapterIdx = Math.max(0, Math.min(7, state.guideChapterIdx + Number(b.dataset.klGuideStep))); render(); };
+    });
+    hostEl.querySelectorAll('[data-kl-guide-check]').forEach((b) => {
+      b.onchange = () => {
+        state.guideChecklist[b.dataset.klGuideCheck] = b.checked;
+        safeStorageSet(CHECKLIST_KEY, JSON.stringify(state.guideChecklist));
+      };
+    });
+    const copyTpl = hostEl.querySelector('[data-kl-copy-template]');
+    if (copyTpl) copyTpl.onclick = async () => {
+      try { await navigator.clipboard.writeText(KData().COPYABLE_TEMPLATE); notify('Modelo copiado!'); }
+      catch { notify('Copie manualmente no quadro abaixo.'); }
+    };
+
+    // Stories
+    hostEl.querySelectorAll('[data-kl-new-story]').forEach((b) => {
+      b.onclick = () => { state.storyForm = { title: '', world: '', description: '', scenario: '', objectives: '', chapters: [{ title: 'Capítulo 1', content: '' }] }; navigate('story-editor'); };
+    });
+    hostEl.querySelectorAll('[data-kl-edit-story]').forEach((b) => {
+      b.onclick = () => {
+        const s = state.stories.find((x) => x.id === b.dataset.klEditStory);
+        if (s) { state.storyForm = JSON.parse(JSON.stringify(s)); navigate('story-editor'); }
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-del-story]').forEach((b) => {
+      b.onclick = async () => {
+        try { await apiPost('delete_story', { storyId: b.dataset.klDelStory }); notify('História removida.'); loadOverview(); }
+        catch (err) { notify(err.message); }
+      };
+    });
+    const addChap = hostEl.querySelector('[data-kl-add-chapter]');
+    if (addChap) addChap.onclick = () => {
+      state.storyForm.chapters = [...(state.storyForm.chapters || []), { title: `Capítulo ${(state.storyForm.chapters || []).length + 1}`, content: '' }];
+      render();
+    };
+    const storyForm = hostEl.querySelector('[data-kl-story-form]');
+    if (storyForm) storyForm.onsubmit = async (e) => {
+      e.preventDefault();
+      const chs = Array.from(hostEl.querySelectorAll('[data-kl-ch-title]')).map((el, i) => ({
+        title: el.value,
+        content: hostEl.querySelector(`[data-kl-ch-content="${i}"]`)?.value || '',
+      }));
+      try {
+        await apiPost('save_story', {
+          story: {
+            id: state.storyForm?.id || undefined,
+            title: hostEl.querySelector('#kl-st-title')?.value || '',
+            world: hostEl.querySelector('#kl-st-world')?.value || '',
+            description: hostEl.querySelector('#kl-st-desc')?.value || '',
+            scenario: hostEl.querySelector('#kl-st-scen')?.value || '',
+            objectives: hostEl.querySelector('#kl-st-obj')?.value || '',
+            chapters: chs,
+          },
+        });
+        notify('História salva!');
+        await loadOverview();
+        state.discoverTab = 'stories';
+        navigate('discover');
+      } catch (err) { notify(err.message); }
+    };
+
+    // Lorebooks
+    hostEl.querySelectorAll('[data-kl-new-lore]').forEach((b) => {
+      b.onclick = () => { state.loreForm = { title: '', world: '', description: '', entries: [{ title: '', keywords: [], content: '', priority: 100 }] }; navigate('lore-editor'); };
+    });
+    hostEl.querySelectorAll('[data-kl-edit-lore]').forEach((b) => {
+      b.onclick = () => {
+        const lb = state.lorebooks.find((x) => x.id === b.dataset.klEditLore);
+        if (lb) { state.loreForm = JSON.parse(JSON.stringify(lb)); navigate('lore-editor'); }
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-del-lore]').forEach((b) => {
+      b.onclick = async () => {
+        try { await apiPost('delete_lorebook', { lorebookId: b.dataset.klDelLore }); notify('Lorebook removido.'); loadOverview(); }
+        catch (err) { notify(err.message); }
+      };
+    });
+    const addLe = hostEl.querySelector('[data-kl-add-lore-entry]');
+    if (addLe) addLe.onclick = () => {
+      state.loreForm.entries = [...(state.loreForm.entries || []), { title: '', keywords: [], content: '', priority: 100 }];
+      render();
+    };
+    const loreTest = hostEl.querySelector('#kl-lore-test');
+    if (loreTest) loreTest.oninput = () => { state.loreTestText = loreTest.value; render(); };
+    const loreForm = hostEl.querySelector('[data-kl-lore-form]');
+    if (loreForm) loreForm.onsubmit = async (e) => {
+      e.preventDefault();
+      const entries = Array.from(hostEl.querySelectorAll('[data-kl-le-title]')).map((el, i) => ({
+        title: el.value,
+        keywords: (hostEl.querySelector(`[data-kl-le-kw="${i}"]`)?.value || '').split(',').map((s) => s.trim()).filter(Boolean),
+        content: hostEl.querySelector(`[data-kl-le-content="${i}"]`)?.value || '',
+      }));
+      try {
+        await apiPost('save_lorebook', {
+          lorebook: {
+            id: state.loreForm?.id || undefined,
+            title: hostEl.querySelector('#kl-lb-title')?.value || '',
+            world: hostEl.querySelector('#kl-lb-world')?.value || '',
+            description: hostEl.querySelector('#kl-lb-desc')?.value || '',
+            entries,
+          },
+        });
+        notify('Lorebook salvo!');
+        await loadOverview();
+        state.discoverTab = 'lorebooks';
+        navigate('discover');
+      } catch (err) { notify(err.message); }
+    };
+
+    // User profile, Settings & Personal Info
+    hostEl.querySelectorAll('[data-kl-up-tab]').forEach((b) => { b.onclick = () => { state.userProfileTab = b.dataset.klUpTab; render(); }; });
+    const upSearch = hostEl.querySelector('#kl-up-search');
+    if (upSearch) upSearch.oninput = () => { state.userProfileSearch = upSearch.value; render(); };
+    hostEl.querySelectorAll('[data-kl-setting-toggle]').forEach((b) => {
+      b.onclick = async () => {
+        const key = b.dataset.klSettingToggle;
+        const cur = state.userSettings || {};
+        const nextVal = !(key === 'enterToSend' || key === 'nexusEmotionLearning' ? cur[key] !== false : Boolean(cur[key]));
+        const patch = { [key]: nextVal };
+        state.userSettings = { ...cur, ...patch };
+        render();
+        try {
+          const res = await apiPost('update_settings', patch);
+          if (res.settings) state.userSettings = res.settings;
+          persistKlyraPrefs(true);
+          if (key === 'pureMode' || key === 'parentalControl') await loadOverview();
+          else render();
+        } catch (err) { notify(err.message); }
+      };
+    });
+    const pName = hostEl.querySelector('#kl-pinfo-name');
+    if (pName) {
+      pName.oninput = () => {
+        const cnt = hostEl.querySelector('#kl-pinfo-count');
+        if (cnt) cnt.textContent = `${pName.value.length}/25`;
       };
     }
-
-    const newCharResetBtn = hostEl.querySelector('#klyraNewCharResetBtn');
-    if (newCharResetBtn) {
-      newCharResetBtn.onclick = () => {
-        localState.editingCharacterId = null;
-        localState.draftForm = {
-          name: '',
-          category: 'Mulheres',
-          nsfw: false,
-          tags: '',
-          relationshipToUser: '',
-          sceneIntro: '',
-          bio: '',
-          shortDescription: '',
-          persona: '',
-          greeting: '',
-          avatarUrl: STARTER_AVATAR_PRESETS[0].url,
-          visibility: 'public',
+    hostEl.querySelectorAll('[data-kl-pick-gender]').forEach((b) => {
+      b.onclick = () => {
+        hostEl.querySelectorAll('[data-kl-pick-gender]').forEach((x) => x.classList.remove('is-active'));
+        b.classList.add('is-active');
+        const h = hostEl.querySelector('#kl-pinfo-gender-val');
+        if (h) h.value = b.dataset.klPickGender;
+      };
+    });
+    const pAvaFile = hostEl.querySelector('#kl-pinfo-ava-file');
+    if (pAvaFile) {
+      pAvaFile.onchange = () => {
+        const f = pAvaFile.files?.[0];
+        if (!f) return;
+        const reader = new FileReader();
+        reader.onload = async () => {
+          const dataUrl = String(reader.result || '');
+          if (!dataUrl.startsWith('data:image/')) return;
+          state.userSettings = { ...(state.userSettings || {}), avatarUrl: dataUrl };
+          render();
         };
-        render();
+        reader.readAsDataURL(f);
       };
     }
-
-    const charForm = hostEl.querySelector('#klyraCharForm');
-    if (charForm) {
-      charForm.onsubmit = async (e) => {
+    const pForm = hostEl.querySelector('[data-kl-pinfo-form]');
+    if (pForm) {
+      pForm.onsubmit = async (e) => {
         e.preventDefault();
-        syncDraftInputs();
+        const displayName = String(hostEl.querySelector('#kl-pinfo-name')?.value || '').trim().slice(0, 25);
+        const gender = String(hostEl.querySelector('#kl-pinfo-gender-val')?.value || '');
+        const publicGender = Boolean(hostEl.querySelector('#kl-pinfo-pub-gender')?.checked);
+        const birthDate = String(hostEl.querySelector('#kl-pinfo-birth')?.value || '');
+        const bio = String(hostEl.querySelector('#kl-pinfo-bio')?.value || '');
+        const avatarUrl = state.userSettings?.avatarUrl || '';
         try {
-          const data = await apiPost('save_character', {
-            character: {
-              id: localState.editingCharacterId || undefined,
-              ...localState.draftForm,
-            },
-          });
-          localState.editingCharacterId = null;
-          notify(`Personagem "${data.character.name}" salvo!`);
-          await loadOverview();
-          localState.tab = 'discover';
-          render();
-        } catch (err) {
-          notify(err.message);
-        }
+          const res = await apiPost('update_settings', { displayName, gender, publicGender, birthDate, bio, avatarUrl });
+          if (res.settings) state.userSettings = res.settings;
+          persistKlyraPrefs(true);
+          notify('Informações salvas!');
+          navigate('profile');
+        } catch (err) { notify(err.message); }
       };
     }
-
-    const delCharBtn = hostEl.querySelector('#klyraDeleteEditingCharBtn');
-    if (delCharBtn && localState.editingCharacterId) {
-      delCharBtn.onclick = async () => {
-        try {
-          await apiPost('delete_character', { characterId: localState.editingCharacterId });
-          localState.editingCharacterId = null;
-          notify('Personagem excluído.');
-          await loadOverview();
-          localState.tab = 'discover';
-          render();
-        } catch (err) {
-          notify(err.message);
-        }
-      };
-    }
-
-    // Real Photo / GIF Gallery controls
-    const galUrlForm = hostEl.querySelector('#klyraGalleryUrlForm');
-    if (galUrlForm) {
-      galUrlForm.onsubmit = async (e) => {
+    const ageEditForm = hostEl.querySelector('[data-kl-age-edit-form]');
+    if (ageEditForm) {
+      ageEditForm.onsubmit = async (e) => {
         e.preventDefault();
-        const urlVal = (hostEl.querySelector('#klyraGalUrlInput')?.value || '').trim();
-        const titleVal = (hostEl.querySelector('#klyraGalTitleInput')?.value || '').trim();
-        const charId = hostEl.querySelector('#klyraGalCharSelect')?.value || '';
-        const charObj = localState.characters.find((c) => c.id === charId);
-        if (!urlVal) return;
+        const birthDate = String(hostEl.querySelector('#kl-age-edit-birth')?.value || '').trim();
+        const acceptedTerms = Boolean(hostEl.querySelector('#kl-age-edit-terms')?.checked);
+        if (!birthDate) { notify('Informe sua data de nascimento.'); return; }
+        if (!acceptedTerms) { notify('Confirme a política de conteúdo para salvar.'); return; }
         try {
-          await apiPost('save_gallery_image', {
-            characterId: charId,
-            characterName: charObj?.name || 'Acervo KlyraTalk',
-            title: titleVal || (isGifAsset(urlVal) ? 'Capa GIF Real' : 'Foto Importada'),
-            style: isGifAsset(urlVal) ? 'GIF Animado' : 'Foto Real',
-            imageUrl: urlVal,
+          const res = await apiPost('verify_age', {
+            birthDate,
+            preferredCategories: state.userSettings?.preferredCategories || [],
+            acceptedTerms: true,
           });
-          notify('Mídia adicionada à galeria!');
-          await loadOverview();
-        } catch (err) {
-          notify(err.message);
-        }
+          if (res.settings) state.userSettings = res.settings;
+          if (!res.isAdult) state.includeNsfw = false;
+          persistKlyraPrefs(true);
+          state.modal = null;
+          notify(res.isAdult ? 'Verificação +18 confirmada!' : 'Conta mantida no modo seguro (SFW).');
+          await loadOverview(false);
+        } catch (err) { notify(err.message); }
       };
     }
+    const doClearChats = hostEl.querySelector('[data-kl-do-clear-chats]');
+    if (doClearChats) doClearChats.onclick = async () => {
+      try { await apiPost('clear_recent_chats', { confirm: true }); state.modal = null; notify('Conversas limpas.'); loadOverview(); }
+      catch (err) { notify(err.message); }
+    };
+    const doDelAcc = hostEl.querySelector('[data-kl-do-delete-account]');
+    if (doDelAcc) doDelAcc.onclick = async () => {
+      try { await apiPost('delete_account_klyra', { confirm: true }); state.modal = null; notify('Dados do KlyraTalk apagados.'); loadOverview(); }
+      catch (err) { notify(err.message); }
+    };
 
-    const galUpload = hostEl.querySelector('#klyraGalleryUpload');
-    if (galUpload) {
-      galUpload.onchange = async (e) => {
-        const files = Array.from(e.target.files || []);
-        if (!files.length) return;
-        const selectedCharId = hostEl.querySelector('#klyraGalCharSelect')?.value || '';
-        const selectedChar = localState.characters.find((c) => c.id === selectedCharId);
-        let uploadedCount = 0;
+    // Studios
+    hostEl.querySelectorAll('[data-kl-studio-tab]').forEach((b) => {
+      b.onclick = () => {
+        const inp = hostEl.querySelector('#kl-studio-prompt');
+        if (inp) { if (state.studioTab === 'positive') state.studioPromptPos = inp.value; else state.studioPromptNeg = inp.value; }
+        state.studioTab = b.dataset.klStudioTab;
+        render();
+      };
+    });
+    const studioRun = hostEl.querySelector('[data-kl-studio-run]');
+    if (studioRun) studioRun.onclick = async () => {
+      try {
+        await apiPost(studioRun.dataset.klStudioRun === 'image' ? 'generate_image_safe' : 'generate_video_safe', {
+          prompt: state.studioPromptPos, negativePrompt: state.studioPromptNeg,
+        });
+      } catch (err) { state.studioStatusMsg = err.message; render(); }
+    };
+
+    // Notifications
+    const readAll = hostEl.querySelector('[data-kl-read-all]');
+    if (readAll) readAll.onclick = async () => {
+      try { await apiPost('mark_all_notifications_read'); state.unreadNotifications = 0; state.notifications.forEach((n) => { n.read = true; }); render(); }
+      catch (err) { notify(err.message); }
+    };
+    hostEl.querySelectorAll('[data-kl-read-notif]').forEach((b) => {
+      b.onclick = async () => {
+        try { await apiPost('mark_notification_read', { notificationId: b.dataset.klReadNotif }); } catch {}
+        navigate(b.dataset.klNotifRoute || 'discover');
+      };
+    });
+
+    // Events Admin
+    hostEl.querySelectorAll('[data-kl-new-event]').forEach((b) => {
+      b.onclick = () => { state.eventForm = { title: '', description: '', ctaLabel: 'Ver evento', status: 'active' }; state.modal = { type: 'event-editor' }; render(); };
+    });
+    hostEl.querySelectorAll('[data-kl-edit-event]').forEach((b) => {
+      b.onclick = () => {
+        const ev = state.events.find((e) => e.id === b.dataset.klEditEvent);
+        if (ev) { state.eventForm = { ...ev }; state.modal = { type: 'event-editor' }; render(); }
+      };
+    });
+    const saveEv = hostEl.querySelector('[data-kl-save-event]');
+    if (saveEv) saveEv.onclick = async () => {
+      try {
+        const res = await apiPost('save_event', {
+          event: {
+            id: state.eventForm?.id,
+            title: hostEl.querySelector('#kl-ev-title')?.value || '',
+            description: hostEl.querySelector('#kl-ev-desc')?.value || '',
+            ctaLabel: hostEl.querySelector('#kl-ev-cta')?.value || 'Ver evento',
+          },
+        });
+        state.events = res.events || state.events;
+        state.modal = null;
+        notify('Evento salvo.');
+        render();
+      } catch (err) { notify(err.message); }
+    };
+    hostEl.querySelectorAll('[data-kl-del-event]').forEach((b) => {
+      b.onclick = async () => {
         try {
-          for (const file of files) {
-            const imageUrl = await resizeUploadToDataUrl(file, 1024);
-            const isGif = file.type === 'image/gif' || /\.gif$/i.test(file.name || '');
-            await apiPost('save_gallery_image', {
-              characterId: selectedCharId,
-              title: file.name.replace(/\.[^.]+$/, '').slice(0, 60) || (isGif ? 'GIF Importado' : 'Foto Importada'),
-              characterName: selectedChar?.name || 'Klyra Acervo',
-              style: isGif ? 'GIF Animado' : 'Foto Real',
-              imageUrl,
-            });
-            uploadedCount += 1;
-          }
-          notify(`${uploadedCount} ${uploadedCount === 1 ? 'arquivo adicionado' : 'arquivos adicionados'} à galeria!`);
-          await loadOverview();
-        } catch (err) {
-          if (uploadedCount > 0) {
-            notify(`${uploadedCount} enviados antes do erro: ${err.message}`);
-            await loadOverview();
-          } else {
-            notify(err.message);
-          }
-        } finally {
-          e.target.value = '';
-        }
-      };
-    }
-
-    hostEl.querySelectorAll('[data-klyra-gal-filter]').forEach((btn) => {
-      btn.onclick = () => {
-        localState.galleryFilterChar = btn.dataset.klyraGalFilter;
-        render();
-      };
-    });
-
-    hostEl.querySelectorAll('[data-klyra-lightbox]').forEach((btn) => {
-      btn.onclick = () => {
-        localState.lightboxItem = localState.gallery.find((g) => g.id === btn.dataset.klyraLightbox) || null;
-        render();
-      };
-    });
-
-    const closeLightbox = hostEl.querySelector('#klyraCloseLightbox');
-    const lightboxBackdrop = hostEl.querySelector('#klyraLightboxBackdrop');
-    if (closeLightbox) {
-      closeLightbox.onclick = () => {
-        localState.lightboxItem = null;
-        render();
-      };
-    }
-    if (lightboxBackdrop) {
-      lightboxBackdrop.onclick = (e) => {
-        if (e.target === lightboxBackdrop) {
-          localState.lightboxItem = null;
+          const res = await apiPost('delete_event', { eventId: b.dataset.klDelEvent });
+          state.events = res.events || [];
+          notify('Evento excluído.');
           render();
-        }
+        } catch (err) { notify(err.message); }
       };
-    }
-    const useAsAvatarBtn = hostEl.querySelector('#klyraUseAsAvatarBtn');
-    if (useAsAvatarBtn && localState.lightboxItem) {
-      useAsAvatarBtn.onclick = () => {
-        localState.draftForm.avatarUrl = localState.lightboxItem.imageUrl;
-        localState.lightboxItem = null;
-        localState.tab = 'create';
-        render();
-      };
-    }
-    const delGalBtn = hostEl.querySelector('#klyraDeleteGalleryBtn');
-    if (delGalBtn && localState.lightboxItem) {
-      delGalBtn.onclick = async () => {
-        try {
-          await apiPost('delete_gallery_image', { galleryId: localState.lightboxItem.id });
-          localState.lightboxItem = null;
-          notify('Arte removida da galeria.');
-          await loadOverview();
-        } catch (err) {
-          notify(err.message);
-        }
-      };
-    }
+    });
 
-    // Creator-Only Global Rules controls
-    const ruleForm = hostEl.querySelector('#klyraGlobalRuleForm');
-    if (ruleForm && isCreatorUiAllowed()) {
-      ruleForm.onsubmit = async (e) => {
-        e.preventDefault();
-        const title = (hostEl.querySelector('#klyraRuleTitle')?.value || '').trim();
-        const priority = Number(hostEl.querySelector('#klyraRulePriority')?.value || 100);
-        const directive = (hostEl.querySelector('#klyraRuleDirective')?.value || '').trim();
-        const enabled = Boolean(hostEl.querySelector('#klyraRuleEnabled')?.checked);
+    // Global Rules Admin
+    const ruleForm = hostEl.querySelector('[data-kl-rule-form]');
+    if (ruleForm) ruleForm.onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const res = await apiPost('save_global_rule', {
+          rule: {
+            id: state.editingRuleId || undefined,
+            title: hostEl.querySelector('#kl-rule-title')?.value || '',
+            directive: hostEl.querySelector('#kl-rule-dir')?.value || '',
+            priority: 100,
+            enabled: true,
+          },
+        });
+        state.globalRules = res.globalRules || [];
+        state.editingRuleId = null;
+        state.ruleForm = { title: '', priority: 100, directive: '', enabled: true };
+        notify('Regra salva.');
+        render();
+      } catch (err) { notify(err.message); }
+    };
+    hostEl.querySelectorAll('[data-kl-toggle-rule]').forEach((b) => {
+      b.onclick = async () => {
+        const r = state.globalRules.find((x) => x.id === b.dataset.klToggleRule);
+        if (!r) return;
         try {
-          const data = await apiPost('save_global_rule', {
-            rule: {
-              id: localState.editingRuleId || undefined,
-              title,
-              priority,
-              directive,
-              enabled,
-            },
-          });
-          localState.globalRules = data.globalRules || [];
-          localState.editingRuleId = null;
-          localState.ruleForm = { title: '', priority: 100, directive: '', enabled: true };
-          notify('Regra global salva e aplicada a todas as conversas!');
+          const res = await apiPost('toggle_global_rule', { ruleId: r.id, enabled: !r.enabled });
+          state.globalRules = res.globalRules || [];
           render();
-        } catch (err) {
-          notify(err.message);
-        }
+        } catch (err) { notify(err.message); }
       };
-    }
-
-    const cancelRuleEdit = hostEl.querySelector('#klyraCancelRuleEdit');
-    if (cancelRuleEdit) {
-      cancelRuleEdit.onclick = () => {
-        localState.editingRuleId = null;
-        localState.ruleForm = { title: '', priority: 100, directive: '', enabled: true };
-        render();
-      };
-    }
-
-    hostEl.querySelectorAll('[data-klyra-toggle-rule]').forEach((btn) => {
-      btn.onclick = async () => {
-        const rule = localState.globalRules.find((r) => r.id === btn.dataset.klyraToggleRule);
-        if (!rule) return;
+    });
+    hostEl.querySelectorAll('[data-kl-del-rule]').forEach((b) => {
+      b.onclick = async () => {
         try {
-          const data = await apiPost('toggle_global_rule', { ruleId: rule.id, enabled: !rule.enabled });
-          localState.globalRules = data.globalRules || [];
+          const res = await apiPost('delete_global_rule', { ruleId: b.dataset.klDelRule });
+          state.globalRules = res.globalRules || [];
           render();
-        } catch (err) {
-          notify(err.message);
+        } catch (err) { notify(err.message); }
+      };
+    });
+    hostEl.querySelectorAll('[data-kl-open-persistence-audit]').forEach((b) => {
+      b.onclick = () => {
+        if (root.NerviyPersistenceUi?.openModal) {
+          root.NerviyPersistenceUi.openModal();
+        } else {
+          notify('Abra o painel Persistência no System Manager.');
         }
       };
     });
+  }
 
-    hostEl.querySelectorAll('[data-klyra-edit-rule]').forEach((btn) => {
-      btn.onclick = () => {
-        const rule = localState.globalRules.find((r) => r.id === btn.dataset.klyraEditRule);
-        if (!rule) return;
-        localState.editingRuleId = rule.id;
-        localState.ruleForm = {
-          title: rule.title,
-          priority: rule.priority,
-          directive: rule.directive,
-          enabled: Boolean(rule.enabled),
-        };
-        render();
-      };
-    });
-
-    hostEl.querySelectorAll('[data-klyra-del-rule]').forEach((btn) => {
-      btn.onclick = () => {
-        localState.confirmDeleteRuleId = btn.dataset.klyraDelRule;
-        render();
-      };
-    });
-    hostEl.querySelectorAll('[data-klyra-cancel-del-rule]').forEach((btn) => {
-      btn.onclick = () => {
-        localState.confirmDeleteRuleId = null;
-        render();
-      };
-    });
-    hostEl.querySelectorAll('[data-klyra-confirm-del-rule]').forEach((btn) => {
-      btn.onclick = async () => {
-        try {
-          const data = await apiPost('delete_global_rule', { ruleId: btn.dataset.klyraConfirmDelRule });
-          localState.globalRules = data.globalRules || [];
-          localState.confirmDeleteRuleId = null;
-          notify('Regra global removida.');
-          render();
-        } catch (err) {
-          notify(err.message);
-        }
-      };
-    });
+  function restoreFromHash() {
+    const h = String(window.location.hash || '');
+    const m = /^#klyra\/([a-z-]+)(?:\/([^/?#]+))?/.exec(h);
+    if (m) {
+      state.route = m[1];
+      state.routeParams = m[2] ? { id: decodeURIComponent(m[2]) } : {};
+    }
   }
 
   function mount(container, ctx = {}) {
     if (!container) return;
     hostEl = container;
     hostCtx = ctx;
+    if (!flushListenersBound && typeof window !== 'undefined') {
+      flushListenersBound = true;
+      window.addEventListener('pagehide', () => persistKlyraPrefs(true));
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'hidden') persistKlyraPrefs(true);
+        });
+      }
+    }
+    restoreFromHash();
     render();
-    loadOverview();
+    loadOverview().then(() => {
+      if (state.route && state.route !== 'discover') {
+        loadRouteData(state.route, state.routeParams);
+      }
+    });
   }
+
+  root.KlyraTalkPersist = {
+    getPrefsSnapshot: () => buildPrefsSnapshot(),
+    getUserSettings: () => ({ ...(state.userSettings || {}) }),
+    forceSync: () => persistKlyraPrefs(true),
+    applyBackup: async (klyraWorkspace) => {
+      if (!klyraWorkspace || typeof klyraWorkspace !== 'object') return false;
+      applyRestoredPrefs(klyraWorkspace);
+      persistKlyraPrefs(true);
+      if (klyraWorkspace.userSettingsSnapshot) {
+        try {
+          const res = await apiPost('update_settings', klyraWorkspace.userSettingsSnapshot);
+          if (res?.settings) state.userSettings = res.settings;
+        } catch {}
+      }
+      if (hostEl) render();
+      return true;
+    },
+  };
 
   root.NexusKlyraTalk = { mount };
 }(typeof window !== 'undefined' ? window : globalThis));

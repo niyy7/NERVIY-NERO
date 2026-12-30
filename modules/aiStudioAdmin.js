@@ -165,6 +165,12 @@
                     </label>
                   ` : ''}
 
+                  ${p.kind !== 'voice' ? `
+                    <label style="font-size:11.5px;display:flex;align-items:center;gap:6px;min-height:32px;color:#f5d0fe;">
+                      <input type="checkbox" data-pol-adult18="${esc(p.id)}" ${pol.adultRoleplayEnabled ? 'checked' : ''}> Usar como rota prioritária 18+ explícito no KlyraTalk
+                    </label>
+                  ` : ''}
+
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:2px;">
                     <span class="tabular-nums" style="font-size:11px;color:#94a3b8;">Uso mês: ${Number(p.totals?.tokensUsed || 0).toLocaleString('pt-BR')} tks · ${Number(p.totals?.requestsCount || 0)} req · ${Number(p.totals?.activeUsers || 0)} usuário(s)</span>
                     <div style="display:flex;gap:6px;">
@@ -437,6 +443,7 @@
           const customBaseUrlEl = containerEl.querySelector(`[data-pol-baseurl="${pid}"]`);
           const siteUrlEl = containerEl.querySelector(`[data-pol-siteurl="${pid}"]`);
           const urlBridgeEl = containerEl.querySelector(`[data-pol-urlbridge="${pid}"]`);
+          const adult18El = containerEl.querySelector(`[data-pol-adult18="${pid}"]`);
           btn.disabled = true;
           try {
             const res = await apiJson(apiFetchFn, '/api/chat', {
@@ -456,6 +463,7 @@
                   ...(customBaseUrlEl ? { customBaseUrl: customBaseUrlEl.value.trim() } : {}),
                   ...(siteUrlEl ? { siteUrl: siteUrlEl.value.trim() } : {}),
                   ...(urlBridgeEl ? { urlBridgeOnly: Boolean(urlBridgeEl.checked) } : {}),
+                  ...(adult18El ? { adultRoleplayEnabled: Boolean(adult18El.checked) } : {}),
                 },
               }),
             });

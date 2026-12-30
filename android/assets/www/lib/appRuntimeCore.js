@@ -241,11 +241,14 @@
     if (typeof rawUrl !== 'string') return '';
     const trimmed = rawUrl.trim();
     if (!trimmed) return '';
-    if (!/^https?:\/\//i.test(trimmed)) return '';
+    if (!/^https:\/\//i.test(trimmed)) return '';
     try {
       const parsed = new URL(trimmed);
-      if (!parsed.hostname || isUnreachablePlaceholderHost(parsed.hostname)) return '';
-      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return '';
+      const host = String(parsed.hostname || '').toLowerCase();
+      if (!host || isUnreachablePlaceholderHost(host)) return '';
+      if (parsed.protocol !== 'https:') return '';
+      if (/^ais-(?:dev|pre)-/i.test(host) || /(?:^|\.)run\.app$/i.test(host)) return '';
+      if (host === 'localhost' || host === '127.0.0.1' || host === '0.0.0.0' || host === '::1' || isPrivateLanHostClient(host)) return '';
       return parsed.toString();
     } catch {
       return '';

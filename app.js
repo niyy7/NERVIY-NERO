@@ -1,7 +1,7 @@
 (function () {
   try {
     if (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
-      // Keep the last authenticated profile snapshot for safe recovery after an app update.
+      localStorage.removeItem('nexus_saved_user');
       sessionStorage.removeItem('nexus_guest_mode');
     }
   } catch {}
@@ -23,7 +23,6 @@
   };
 
   const STORAGE_KEY = 'nexus-orion-state-v3';
-  const STORAGE_BACKUP_KEY = 'nexus-orion-state-v3-backup-v1';
   const LEGACY_CONV_KEY = 'nexus-orion-conversations-v2';
   const LEGACY_MEM_KEY = 'nexus-orion-memory-v1';
   const ACCESS_KEY = 'nexus-orion-access-code';
@@ -309,26 +308,15 @@
 
   function loadState() {
     try {
-      let saved = null;
-      for (const storageKey of [STORAGE_KEY, STORAGE_BACKUP_KEY]) {
-        try {
-          const candidate = JSON.parse(localStorage.getItem(storageKey) || 'null');
-          if (candidate && typeof candidate === 'object' && !Array.isArray(candidate)) {
-            saved = candidate;
-            if (storageKey === STORAGE_BACKUP_KEY) {
-              try { localStorage.setItem(STORAGE_KEY, JSON.stringify(candidate)); } catch {}
-            }
-            break;
-          }
-        } catch {}
-      }
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
       if (saved && typeof saved === 'object') {
         const keys = [
           'workspaceProfile', 'conversations', 'activeId', 'drafts', 'memoryEnabled', 'voiceEnabled', 'voiceConfig',
           'memory', 'projects', 'activeProjectId', 'missions', 'milestones', 'archive', 'cards',
           'flows', 'constellation', 'holoElements', 'customCommands', 'customDeck', 'favoriteSkills',
           'disabledModules', 'signals', 'errorLogs', 'activityLogs', 'checksRun', 'lastBackupAt',
-          'hudConfig', 'graphicsConfig', 'valkyrieConfig', 'photoStyleConfig', 'launcherIconConfig', 'interfaceMode', 'creatorPhoto', 'brandEmblemUrl', 'brandThemePreset', 'appDisplayName', 'chatAssistantName', 'chatAssistantAvatarUrl', 'aiAvatars', 'references', 'weatherCity', 'autoHeal7ms', 'latencyRegionMode', 'effortAnimStyle',
+          'hudConfig', 'graphicsConfig', 'valkyrieConfig', 'photoStyleConfig', 'interfaceMode', 'creatorPhoto', 'appDisplayName', 'chatAssistantName', 'chatAssistantAvatarUrl', 'aiAvatars', 'references', 'weatherCity', 'autoHeal7ms',
+          'latencyRegionMode', 'effortAnimStyle', 'activeModel', 'effortLevel', 'activeAgent', 'jarvisMode', 'clientUpdatedMs',
         ];
         for (const k of keys) {
           if (saved[k] !== undefined) state[k] = saved[k];
@@ -462,17 +450,11 @@
         ? { ...state.valkyrieConfig, customUrl: '' }
         : state.valkyrieConfig,
       photoStyleConfig: state.photoStyleConfig,
-      launcherIconConfig: stripHeavyMedia && String(state.launcherIconConfig?.url || '').startsWith('data:')
-        ? { ...state.launcherIconConfig, url: '' }
-        : state.launcherIconConfig,
       interfaceMode: state.interfaceMode || 'nexus',
-      brandEmblemUrl: state.brandEmblemUrl || '',
-      brandThemePreset: state.brandThemePreset || 'original',
-      aiAvatars: state.aiAvatars || {},
       creatorPhoto: stripHeavyMedia && String(state.creatorPhoto || '').startsWith('data:')
         ? ''
         : (state.creatorPhoto || ''),
-      appDisplayName: state.appDisplayName || 'NEXUS AXIOM',
+      appDisplayName: state.appDisplayName || 'NERVIY-NERO',
       chatAssistantName: state.chatAssistantName || 'ORIO',
       chatAssistantAvatarUrl: stripHeavyMedia && String(state.chatAssistantAvatarUrl || '').startsWith('data:')
         ? ''
@@ -482,23 +464,80 @@
       autoHeal7ms: state.autoHeal7ms !== false,
       latencyRegionMode: state.latencyRegionMode || 'both',
       effortAnimStyle: state.effortAnimStyle || 'matrix',
+      activeModel: $('aiPowerMode')?.value || state.activeModel || 'nexus-neural-free',
+      effortLevel: state.effortLevel || 'default',
+      activeAgent: state.activeAgent || 'auto',
+      jarvisMode: Boolean(state.jarvisMode),
+      clientUpdatedMs: Date.now(),
     });
 
+    const fullPayload = buildPayload(false);
     try {
-      const fullPayload = JSON.stringify(buildPayload(false));
-      localStorage.setItem(STORAGE_KEY, fullPayload);
-      // A compact, media-light backup protects the last good state from partial writes or corrupt JSON.
-      try { localStorage.setItem(STORAGE_BACKUP_KEY, JSON.stringify(buildPayload(true))); } catch {}
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(fullPayload));
     } catch {
       try {
-        const compactPayload = JSON.stringify(buildPayload(true));
-        localStorage.setItem(STORAGE_KEY, compactPayload);
-        try { localStorage.setItem(STORAGE_BACKUP_KEY, compactPayload); } catch {}
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(buildPayload(true)));
       } catch {
-        showToast('Armazenamento local cheio. Não foi possível salvar uma nova cópia neste dispositivo.');
+        showToast('Armazenamento local cheio. Suas fotos e ajustes seguem salvos na sua conta.');
       }
     }
+    try {
+      window.NexusCloudSync?.saveAppSettings?.({
+        workspaceProfile: fullPayload.workspaceProfile,
+        appDisplayName: fullPayload.appDisplayName,
+        chatAssistantName: fullPayload.chatAssistantName,
+        milestones: (fullPayload.milestones || []).slice(0, 60),
+        archive: (fullPayload.archive || []).slice(0, 60),
+        cards: (fullPayload.cards || []).slice(0, 80),
+        flows: fullPayload.flows,
+        customDeck: fullPayload.customDeck,
+        lastBackupAt: fullPayload.lastBackupAt,
+        voiceEnabled: fullPayload.voiceEnabled,
+        voiceConfig: fullPayload.voiceConfig,
+        hudConfig: fullPayload.hudConfig,
+        graphicsConfig: fullPayload.graphicsConfig,
+        photoStyleConfig: fullPayload.photoStyleConfig,
+        interfaceMode: fullPayload.interfaceMode,
+        latencyRegionMode: fullPayload.latencyRegionMode,
+        effortAnimStyle: fullPayload.effortAnimStyle,
+        weatherCity: fullPayload.weatherCity,
+        autoHeal7ms: fullPayload.autoHeal7ms,
+        activeModel: fullPayload.activeModel,
+        effortLevel: fullPayload.effortLevel,
+        activeAgent: fullPayload.activeAgent,
+        jarvisMode: fullPayload.jarvisMode,
+        memoryEnabled: fullPayload.memoryEnabled,
+        memory: (fullPayload.memory || []).slice(0, 60),
+        projects: (fullPayload.projects || []).slice(0, 40),
+        activeProjectId: fullPayload.activeProjectId,
+        missions: (fullPayload.missions || []).slice(0, 40),
+        favoriteSkills: fullPayload.favoriteSkills || [],
+        disabledModules: fullPayload.disabledModules || [],
+        customCommands: (fullPayload.customCommands || []).slice(0, 20),
+        drafts: fullPayload.drafts || { chat: '' },
+        activeId: fullPayload.activeId,
+        conversations: (fullPayload.conversations || []).slice(0, 12).map((c) => ({
+          ...c,
+          messages: (c.messages || []).slice(-30).map(({ image, images, ...m }) => ({ ...m, imageOmitted: Boolean(image || images || m.imageOmitted) })),
+        })),
+        clientUpdatedMs: fullPayload.clientUpdatedMs,
+      });
+    } catch {}
   }
+
+  // Universal auto-save guarantee when closing, switching tabs or updating the app on mobile
+  try {
+    window.addEventListener('pagehide', () => {
+      try { saveState(); } catch {}
+      try { window.NexusCloudSync?.flushWorkspaceToCloud?.(); } catch {}
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        try { saveState(); } catch {}
+        try { window.NexusCloudSync?.flushWorkspaceToCloud?.(); } catch {}
+      }
+    });
+  } catch {}
 
   let prefSyncTimer = null;
   async function syncPreferencesToServer(immediate = false) {
@@ -510,9 +549,16 @@
           hudConfig: state.hudConfig,
           graphicsConfig: state.graphicsConfig,
           voiceConfig: { ...(state.voiceConfig || {}), enabled: Boolean(state.voiceEnabled) },
+          voiceEnabled: Boolean(state.voiceEnabled),
           interfaceMode: state.interfaceMode || 'nexus',
           latencyRegionMode: state.latencyRegionMode || 'both',
           effortAnimStyle: state.effortAnimStyle || 'matrix',
+          weatherCity: state.weatherCity || '',
+          autoHeal7ms: state.autoHeal7ms !== false,
+          activeModel: $('aiPowerMode')?.value || state.activeModel || 'nexus-neural-free',
+          effortLevel: state.effortLevel || 'default',
+          activeAgent: state.activeAgent || 'auto',
+          jarvisMode: Boolean(state.jarvisMode),
         };
         if (isCreator) {
           prefsPayload.valkyrieConfig = state.valkyrieConfig;
@@ -650,8 +696,31 @@
     if (['matrix', 'slider', 'dial'].includes(prefs.effortAnimStyle)) {
       state.effortAnimStyle = prefs.effortAnimStyle;
     }
+    if (prefs.voiceEnabled !== undefined) {
+      state.voiceEnabled = Boolean(prefs.voiceEnabled);
+    }
+    if (typeof prefs.weatherCity === 'string') {
+      state.weatherCity = prefs.weatherCity.slice(0, 80);
+    }
+    if (prefs.autoHeal7ms !== undefined) {
+      state.autoHeal7ms = Boolean(prefs.autoHeal7ms);
+    }
+    if (typeof prefs.activeModel === 'string' && prefs.activeModel) {
+      state.activeModel = prefs.activeModel;
+      if ($('aiPowerMode')) $('aiPowerMode').value = prefs.activeModel;
+    }
+    if (typeof prefs.effortLevel === 'string' && prefs.effortLevel) {
+      state.effortLevel = prefs.effortLevel;
+    }
+    if (typeof prefs.activeAgent === 'string' && prefs.activeAgent) {
+      state.activeAgent = prefs.activeAgent;
+    }
+    if (prefs.jarvisMode !== undefined) {
+      state.jarvisMode = Boolean(prefs.jarvisMode);
+    }
     applyHudConfig();
     applyGraphicsConfig();
+    if (typeof syncVoiceControlsUi === 'function') syncVoiceControlsUi();
     saveState();
   }
 
@@ -1676,20 +1745,10 @@
     return '';
   }
 
-  function resolveServerAssetUrl(rawUrl) {
-    const value = String(rawUrl || '').trim();
-    if (/^https?:\/\//i.test(value)) return value;
-    const clean = value.startsWith('/') ? value : '/' + value;
-    if (clean.startsWith('//')) return '';
-    const base = getApiBaseUrl();
-    return base ? base + clean : clean;
-  }
-
   async function apiFetch(path, options = {}) {
     const base = getApiBaseUrl();
     const cleanPath = path.startsWith('/') ? path : '/' + path;
     const url = base ? base + cleanPath : cleanPath;
-    const loopback = window.NexusAndroid?.getLocalLoopbackUrl?.()?.replace(/\/+$/, '') || '';
     const opts = {
       credentials: 'include',
       ...options,
@@ -1698,12 +1757,15 @@
         ...getAuthHeaders(),
       },
     };
+    const loopback = window.NexusAndroid?.getLocalLoopbackUrl?.()?.replace(/\/+$/, '') || '';
     try {
       const res = await fetch(url, opts);
       if (base && !res.ok) {
         const ct = String(res.headers?.get?.('content-type') || '');
         if (!ct.includes('application/json')) {
-          if (loopback && base !== loopback) return fetch(loopback + cleanPath, opts);
+          if (loopback && base !== loopback) {
+            return fetch(loopback + cleanPath, opts);
+          }
           if (!window.NexusRuntime?.isBundledApp?.() && !window.NexusAndroid) {
             return fetch(cleanPath, opts);
           }
@@ -1802,7 +1864,7 @@
       let data = await parseJsonSafe(res);
       if (!data && !window.NexusRuntime?.isBundledApp?.()) {
         try {
-          res = await apiFetch('/api/auth', {
+          res = await fetch('/api/auth', {
             method: 'POST',
             credentials: 'include',
             headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
@@ -1853,7 +1915,7 @@
       let data = await parseJsonSafe(res);
       if (!data && !window.NexusRuntime?.isBundledApp?.()) {
         try {
-          res = await apiFetch('/api/auth', {
+          res = await fetch('/api/auth', {
             method: 'POST',
             credentials: 'include',
             headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
@@ -2277,9 +2339,11 @@
           exitFlock: () => setInterfaceMode('nexus'),
         });
       } else if (state.activeView === 'klyra' && window.NexusKlyraTalk) {
+        document.body.dataset.immersiveModule = '1';
         window.NexusKlyraTalk.mount($('view-klyra'), {
           ...ctx,
           showToast,
+          exitKlyra: () => navigate('central'),
         });
       } else if (state.activeView === 'settings') {
         mountSettingsPanels();
@@ -2365,12 +2429,45 @@
         try { sessionStorage.removeItem(GUEST_MODE_KEY); } catch {}
       }
 
+      // Auto-restore 90-day server session silently from verified Firebase Auth Google account after container restart
+      if (!data.userAuthenticated && window.NexusCloudSync?.getIdToken) {
+        try {
+          const idToken = await window.NexusCloudSync.getIdToken(false);
+          if (idToken) {
+            const restoreResp = await apiFetch('/api/auth', {
+              method: 'POST',
+              body: JSON.stringify({ action: 'firebase_restore', idToken }),
+            });
+            if (restoreResp.ok) {
+              const restoredData = await restoreResp.json().catch(() => null);
+              if (restoredData?.userAuthenticated && restoredData?.user) {
+                data.userAuthenticated = true;
+                data.authenticated = true;
+                data.user = restoredData.user;
+                data.sessionTtlDays = restoredData.sessionTtlDays || 90;
+                data.sessionExpiresAt = restoredData.sessionExpiresAt || 0;
+                if (restoredData.creatorDeviceToken) {
+                  data.creatorDeviceToken = restoredData.creatorDeviceToken;
+                  data.creatorDeviceTrusted = true;
+                }
+              }
+            }
+          }
+        } catch {}
+      }
+
+      if (data.creatorDeviceToken) {
+        try { localStorage.setItem(CREATOR_DEVICE_KEY, data.creatorDeviceToken); } catch {}
+      }
+
       state.auth = {
         closedBeta,
         required: Boolean(data.required),
         authenticated: Boolean(data.authenticated),
         userAuthenticated: Boolean(data.userAuthenticated),
         creatorDeviceTrusted: Boolean(data.creatorDeviceTrusted),
+        sessionTtlDays: Number(data.sessionTtlDays || 90),
+        sessionExpiresAt: Number(data.sessionExpiresAt || 0),
         user: data.user || null,
         oauthProviders: data.oauthProviders || {},
         redirectUris: data.redirectUris || {},
@@ -2388,10 +2485,13 @@
               if (rec.user) {
                 state.auth.user = rec.user;
               }
+              if (rec.workspace && typeof rec.workspace === 'object') {
+                applyWorkspaceSnapshotToState(rec.workspace);
+              }
               if (rec.rules && window.NexusAppRulesEditorUi?.fetchAppRules) {
                 window.NexusAppRulesEditorUi.fetchAppRules(apiFetch).catch(() => {});
               }
-              showToast('☁ Perfil, nome, foto e regras restaurados automaticamente!');
+              showToast('☁ Perfil, configurações e dados do app restaurados da nuvem!');
             }
           }
           writeSavedUserSafely(state.auth.user);
@@ -2600,7 +2700,7 @@
   async function syncStateToServer(notify = false) {
     const token = stateObserver?.beginRequest({ source: 'system-sync', kind: 'busy' });
     try {
-      const r = await apiFetch('/api/system?action=state', {
+      const r = await fetch('/api/system?action=state', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({
@@ -2947,7 +3047,7 @@
         || (channel === 'pwa' && isStandalone);
       if (ota.active && Number(ota.timestamp) > lastOtaSeen && (forceShow || channelMatches)) {
         if ($('otaUpdateModal')) {
-          if ($('otaModalVersion')) $('otaModalVersion').textContent = ota.buildVersion || '2.0.2';
+          if ($('otaModalVersion')) $('otaModalVersion').textContent = ota.buildVersion || '1.0.9';
           if ($('otaModalMessage') && ota.message) $('otaModalMessage').textContent = ota.message;
           if ($('otaDownloadBtn')) $('otaDownloadBtn').hidden = !window.NexusAndroid;
           $('otaUpdateModal').hidden = false;
@@ -2963,10 +3063,9 @@
   }
 
   function triggerApkDownload(url = '/download/nexus', filename = 'nerviy-nero-latest.apk') {
-    const resolvedUrl = resolveServerAssetUrl(url) || '/download/nexus';
     try {
       const a = document.createElement('a');
-      a.href = resolvedUrl;
+      a.href = url;
       a.download = filename;
       a.rel = 'noopener noreferrer';
       a.style.display = 'none';
@@ -2977,7 +3076,7 @@
       }, 400);
       showToast('⬇ Download do APK iniciado! Confira as notificações ou a pasta Downloads para instalar.');
     } catch {
-      window.location.href = resolvedUrl;
+      window.location.href = url;
     }
   }
 
@@ -3322,45 +3421,9 @@
       });
     };
 
-    const renderPhoneRustudioStatus = () => {
-      const status = $('rustudioBridgeStatus');
-      const badge = $('rustudioInstallBadge');
-      const packageLine = $('rustudioPackageLine');
-      const openBtn = $('rustudioOpenBtn');
-      const importBtn = $('rustudioSelectProjectBtn');
-      const core = window.NexusRustudioBridgeCore;
-      const native = Boolean(window.NexusAndroid && typeof window.NexusAndroid.isAndroidNative === 'function'
-        && window.NexusAndroid.isAndroidNative());
-      let installed = false;
-      try {
-        installed = native && typeof window.NexusAndroid.isRustudioInstalled === 'function'
-          ? Boolean(window.NexusAndroid.isRustudioInstalled())
-          : false;
-      } catch {}
-
-      if (packageLine) packageLine.textContent = core?.PACKAGE_NAME || 'io.github.rippelz.rustudio';
-      if (badge) {
-        badge.className = `badge-chip ${installed ? 'tone-ok' : (native ? 'tone-muted' : 'tone-cyan')}`;
-        badge.textContent = installed ? 'Instalado' : (native ? 'Não instalado' : 'Abrir no Android');
-      }
-      if (status) {
-        status.style.color = installed ? '#6ee7b7' : (native ? '#fbbf24' : '#7dd3fc');
-        status.textContent = installed
-          ? '✅ Rustudio detectado neste aparelho. Você pode abrir o editor ou importar um projeto Roblox compatível.'
-          : (native
-            ? 'Rustudio não foi encontrado neste aparelho. Instale a versão oficial e toque em Reverificar.'
-            : 'A importação direta exige o APK do NERVIY. No navegador, você pode abrir a versão Web do Rustudio.');
-      }
-      if (openBtn) openBtn.disabled = false;
-      if (importBtn) importBtn.disabled = !installed || !native
-        || typeof window.NexusAndroid?.shareProjectToRustudio !== 'function';
-      return { native, installed };
-    };
-
     window.NexusRefreshDeviceBridgeLists = () => {
       renderPhoneAiBridgeList();
       renderPhoneBlenderScanList();
-      renderPhoneRustudioStatus();
     };
 
     const loadLanHostStatus = async () => {
@@ -3405,7 +3468,7 @@
           } catch {}
         }
         if (!d) {
-          const res = await apiFetch('/api/system?action=lan_status', { cache: 'no-store' });
+          const res = await fetch('/api/system?action=lan_status', { headers: getAuthHeaders(), cache: 'no-store' });
           if (res.status === 401 || res.status === 403) {
             if (adminBox) adminBox.hidden = true;
             return;
@@ -3501,7 +3564,7 @@
         return;
       }
       try {
-        const res = await apiFetch('/api/system?action=app_links', { cache: 'no-store' });
+        const res = await fetch('/api/system?action=app_links', { headers: getAuthHeaders(), cache: 'no-store' });
         const d = await res.json().catch(() => null);
         if (d?.mediafireApkUrl) {
           mfBtn.href = d.mediafireApkUrl;
@@ -3529,7 +3592,6 @@
       if ($('installTabPaneWifi')) $('installTabPaneWifi').hidden = next !== 'wifi';
       if ($('installTabPaneAis')) $('installTabPaneAis').hidden = next !== 'ais';
       if ($('installTabPaneBlender')) $('installTabPaneBlender').hidden = next !== 'blender';
-      if ($('installTabPaneRustudio')) $('installTabPaneRustudio').hidden = next !== 'rustudio';
       if ($('installTabPaneOta')) $('installTabPaneOta').hidden = next !== 'ota' || !isCreator;
 
       if (next === 'wifi') loadLanHostStatus();
@@ -3538,7 +3600,6 @@
         window.NexusMcpActions?.syncMeta?.();
       }
       if (next === 'blender') renderPhoneBlenderScanList();
-      if (next === 'rustudio') renderPhoneRustudioStatus();
       if (next === 'install') syncMediafireHubLink();
       if (next === 'ota' && isCreator) loadOtaPublishedStatus();
     };
@@ -3547,7 +3608,7 @@
       const noticeEl = $('installApkBuildNotice');
       const apkBtn = $('installModalApkBtn');
       try {
-        const res = await apiFetch('/api/system?action=apk_status', { cache: 'no-store' });
+        const res = await fetch('/api/system?action=apk_status', { cache: 'no-store', headers: getAuthHeaders() });
         const data = await res.json().catch(() => null);
         cachedApkStatus = data && data.exists ? data : null;
       } catch {
@@ -3565,12 +3626,12 @@
         apkBtn.textContent = stale
           ? `⬇ Abrir Central de Download (APK v${cachedApkStatus.versionName} desatualizado)`
           : `⬇ Baixar APK Android (v${cachedApkStatus.versionName} Build ${buildNum} · ${cachedApkStatus.sizeLabel})`;
-        apkBtn.href = resolveServerAssetUrl(stale ? '/download/nexus' : (cachedApkStatus.downloadUrl || '/download/nexus')) || '/download/nexus';
+        apkBtn.href = stale ? '/download/nexus' : (cachedApkStatus.downloadUrl || '/download/nexus');
       } else {
         noticeEl.style.color = '#94a3b8';
         noticeEl.textContent = 'Nenhum APK local disponível neste ambiente. Abra a Central de Download ou Releases do repositório privado niyy7/NERVIY-NERO.';
         apkBtn.textContent = '⬇ Abrir Central de Download (NERVIY-NERO)';
-        apkBtn.href = resolveServerAssetUrl(cachedApkStatus?.downloadUrl || '/download/nexus') || '/download/nexus';
+        apkBtn.href = cachedApkStatus?.downloadUrl || '/download/nexus';
       }
     };
 
@@ -3578,7 +3639,7 @@
       const box = $('installOtaStatusBox');
       if (!box) return;
       try {
-        const res = await apiFetch('/api/accounts?action=check_ota_update', { cache: 'no-store' });
+        const res = await fetch('/api/accounts?action=check_ota_update', { cache: 'no-store', headers: getAuthHeaders() });
         const d = await res.json().catch(() => ({}));
         const ota = d?.otaState;
         if (!ota || !ota.active) {
@@ -3586,7 +3647,7 @@
           return;
         }
         const when = ota.timestamp ? new Date(Number(ota.timestamp)).toLocaleString('pt-BR') : 'Agora';
-        box.innerHTML = `<strong>Última enviada:</strong> v${esc(ota.buildVersion || '2.0.2')} · Canal: ${esc(ota.channel || 'all')} · ${esc(when)}<br><span style="color:#94a3b8;">${esc(ota.message || '')}</span>`;
+        box.innerHTML = `<strong>Última enviada:</strong> v${esc(ota.buildVersion || '1.0.9')} · Canal: ${esc(ota.channel || 'all')} · ${esc(when)}<br><span style="color:#94a3b8;">${esc(ota.message || '')}</span>`;
       } catch {
         box.textContent = 'Não foi possível consultar o último envio OTA.';
       }
@@ -3639,7 +3700,6 @@
       if (activeInstallTab === 'wifi') loadLanHostStatus();
       if (activeInstallTab === 'ais') renderPhoneAiBridgeList();
       if (activeInstallTab === 'blender') renderPhoneBlenderScanList();
-      if (activeInstallTab === 'rustudio') renderPhoneRustudioStatus();
       if (activeInstallTab === 'install') syncMediafireHubLink();
       if (activeInstallTab === 'ota' && state.auth?.user?.isCreator) loadOtaPublishedStatus();
     };
@@ -3718,118 +3778,6 @@
         });
       };
     }
-    if ($('rustudioRefreshBtn')) {
-      $('rustudioRefreshBtn').onclick = () => {
-        const result = renderPhoneRustudioStatus();
-        showToast(result.installed ? '✅ Rustudio detectado.' : 'Rustudio ainda não está disponível neste aparelho.');
-      };
-    }
-
-    if ($('rustudioOpenBtn')) {
-      $('rustudioOpenBtn').onclick = () => {
-        const core = window.NexusRustudioBridgeCore;
-        const status = $('rustudioBridgeStatus');
-        const result = renderPhoneRustudioStatus();
-        if (!result.native) {
-          window.open(core?.OFFICIAL_WEB_URL || 'https://web.rustudio.org', '_blank', 'noopener,noreferrer');
-          return;
-        }
-        if (!result.installed) {
-          window.open(core?.OFFICIAL_MOBILE_URL || 'https://web.rustudio.org/mobile', '_blank', 'noopener,noreferrer');
-          return;
-        }
-        try {
-          const opened = Boolean(window.NexusAndroid.openRustudio?.());
-          if (status) {
-            status.style.color = opened ? '#6ee7b7' : '#fca5a5';
-            status.textContent = opened
-              ? '✅ Rustudio aberto. Volte ao NERVIY para importar um projeto quando precisar.'
-              : 'Não foi possível abrir Rustudio. Verifique se ele continua instalado.';
-          }
-          showToast(opened ? 'Rustudio aberto.' : 'Falha ao abrir Rustudio.');
-        } catch {
-          showToast('Não foi possível abrir Rustudio neste momento.');
-        }
-      };
-    }
-
-    if ($('rustudioSelectProjectBtn')) {
-      $('rustudioSelectProjectBtn').onclick = () => {
-        const state = renderPhoneRustudioStatus();
-        const input = $('rustudioProjectFileInput');
-        if (!state.installed || !state.native) {
-          showToast('Abra esta central pelo APK e confirme que Rustudio está instalado.');
-          return;
-        }
-        if (input) input.click();
-      };
-    }
-
-    if ($('rustudioProjectFileInput')) {
-      $('rustudioProjectFileInput').addEventListener('change', async (event) => {
-        const input = event.currentTarget;
-        const file = input?.files?.[0];
-        const status = $('rustudioBridgeStatus');
-        if (!file) return;
-        const core = window.NexusRustudioBridgeCore;
-        const check = core?.validateProjectFile
-          ? core.validateProjectFile(file.name, file.size)
-          : { ok: false, error: 'Validador de projeto Rustudio indisponível nesta versão.' };
-        if (!check.ok) {
-          if (status) {
-            status.style.color = '#fca5a5';
-            status.textContent = check.error;
-          }
-          showToast(check.error);
-          input.value = '';
-          return;
-        }
-
-        const button = $('rustudioSelectProjectBtn');
-        if (button) {
-          button.disabled = true;
-          button.textContent = 'Preparando projeto…';
-        }
-        if (status) {
-          status.style.color = '#7dd3fc';
-          status.textContent = `Lendo ${file.name} localmente (${(file.size / 1024 / 1024).toFixed(1)} MB)…`;
-        }
-        try {
-          const dataUrl = await new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onerror = () => reject(new Error('Falha ao ler o arquivo selecionado.'));
-            reader.onload = () => resolve(String(reader.result || ''));
-            reader.readAsDataURL(file);
-          });
-          const base64 = String(dataUrl).split(',')[1] || '';
-          if (!base64) throw new Error('Não foi possível preparar o arquivo para transferência.');
-          const raw = window.NexusAndroid.shareProjectToRustudio(file.name, base64);
-          const result = core.parseImportResult(raw);
-          if (!result.ok) throw new Error(result.error || 'Rustudio recusou o projeto.');
-          if (status) {
-            status.style.color = '#6ee7b7';
-            status.textContent = result.fallbackChooser
-              ? `Arquivo ${file.name} preparado. Escolha Rustudio no seletor do Android para continuar.`
-              : `✅ Android encaminhou ${file.name} ao Rustudio (${Math.max(1, Math.round(file.size / 1024))} KB).`;
-          }
-          showToast(result.fallbackChooser ? 'Escolha Rustudio no seletor do Android.' : 'Projeto encaminhado ao Rustudio.');
-        } catch (error) {
-          const message = error?.message || 'Não foi possível encaminhar o projeto ao Rustudio.';
-          if (status) {
-            status.style.color = '#fca5a5';
-            status.textContent = message;
-          }
-          showToast(message);
-        } finally {
-          input.value = '';
-          if (button) {
-            button.disabled = !renderPhoneRustudioStatus().installed;
-            button.textContent = '📂 Importar projeto Roblox';
-          }
-        }
-      });
-    }
-
     if ($('hubRescanBlenderBtn')) {
       $('hubRescanBlenderBtn').onclick = () => {
         renderPhoneBlenderScanList();
@@ -4148,14 +4096,6 @@
       if (document.hidden || !pane || pane.hidden || (modal && modal.hidden)) return;
       runBlenderLocalProbe(true).catch(() => {});
     };
-    const maybeRefreshRustudio = () => {
-      const pane = $('installTabPaneRustudio');
-      const modal = $('installAppModal');
-      if (document.hidden || !pane || pane.hidden || (modal && modal.hidden)) return;
-      renderPhoneRustudioStatus();
-    };
-    window.addEventListener('focus', maybeRefreshRustudio);
-    document.addEventListener('visibilitychange', maybeRefreshRustudio);
     window.addEventListener('focus', maybeAutoReprobeBlender);
     document.addEventListener('visibilitychange', maybeAutoReprobeBlender);
 
@@ -4303,7 +4243,7 @@
         e.preventDefault();
         await syncApkStatusNotice();
         if (!cachedApkStatus || !cachedApkStatus.exists || cachedApkStatus.apkBinaryStale || cachedApkStatus.bundleStale) {
-          window.location.href = resolveServerAssetUrl('/download/nexus') || '/download/nexus';
+          window.location.href = '/download/nexus';
           return;
         }
         triggerApkDownload(cachedApkStatus.downloadUrl || '/download/nexus', 'nerviy-nero-latest.apk');
@@ -4337,7 +4277,7 @@
           showToast(patch.rotateCode ? '🔄 Novo PIN Wi-Fi gerado!' : 'Configuração Wi-Fi do celular atualizada!');
           return;
         }
-        const res = await apiFetch('/api/system?action=lan_config', {
+        const res = await fetch('/api/system?action=lan_config', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
           body: JSON.stringify(patch),
@@ -4381,7 +4321,7 @@
     if ($('installModalTriggerOtaBtn')) {
       $('installModalTriggerOtaBtn').onclick = async () => {
         const btn = $('installModalTriggerOtaBtn');
-        const buildVersion = $('installOtaVersionInput')?.value?.trim() || '2.0.2';
+        const buildVersion = $('installOtaVersionInput')?.value?.trim() || '1.0.9';
         const message = $('installOtaMessageInput')?.value?.trim() || '⚡ Nova atualização do NEXUS AXIOM disponível!';
         const channel = $('installOtaChannelSelect')?.value || 'all';
         if (btn) {
@@ -4389,9 +4329,9 @@
           btn.textContent = 'Enviando atualização…';
         }
         try {
-          const res = await apiFetch('/api/accounts?action=trigger_ota_update', {
+          const res = await fetch('/api/accounts?action=trigger_ota_update', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
             body: JSON.stringify({ buildVersion, message, channel, timestamp: Date.now() }),
           });
           const data = await res.json().catch(() => ({}));
@@ -4424,7 +4364,7 @@
         if (errEl) errEl.textContent = '';
         if (btn) btn.disabled = true;
         try {
-          const res = await apiFetch('/api/system?action=lan_pair', {
+          const res = await fetch('/api/system?action=lan_pair', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
             body: JSON.stringify({ code: pin }),
@@ -4703,14 +4643,14 @@
       $('otaDownloadBtn').onclick = async () => {
         let dlUrl = '/download/nexus';
         try {
-          const r = await apiFetch('/api/system?action=apk_status', { cache: 'no-store' });
+          const r = await fetch('/api/system?action=apk_status', { cache: 'no-store' });
           const d = await r.json().catch(() => null);
           if (d?.exists && !d.apkBinaryStale && !d.bundleStale && d.downloadUrl) {
             dlUrl = d.downloadUrl;
           }
         } catch {}
         if (dlUrl === '/download/nexus') {
-          window.location.href = resolveServerAssetUrl('/download/nexus') || '/download/nexus';
+          window.location.href = '/download/nexus';
         } else {
           triggerApkDownload(dlUrl, 'nerviy-nero-latest.apk');
         }
@@ -4872,6 +4812,69 @@
     about: 'SOBRE O NERVIY-NERO',
   };
 
+  const IMMERSIVE_VIEWS = new Set([
+    'klyra', 'flock', 'blender-studio', 'arvion', 'music', 'skills', 'system',
+    'earth-live', 'solar', 'maps', 'infinall', 'mine-pc', 'projects', 'missions',
+    'neural', 'references', 'olho', 'screen', 'integrations', 'releases',
+    'leaderboard', 'memory',
+  ]);
+  const SELF_EXIT_VIEWS = new Set(['klyra', 'flock']);
+  const MODULE_SETTINGS_MAP = {
+    chat: { title: 'Configurações do Chat & Voz', eyebrow: 'CHAT · VOZ & PROVEDORES IA', panels: ['voice', 'ai'] },
+    infinall: { title: 'Configurações do Infinall & IAs', eyebrow: 'INFINALL · COFRE & MODELOS', panels: ['ai'] },
+    arvion: { title: 'Configurações de IAs (Arvion)', eyebrow: 'ARVION · PROVEDORES & COTAS', panels: ['ai'] },
+    integrations: { title: 'Configurações de IAs & Integrações', eyebrow: 'INTEGRAÇÕES · ROTEADOR', panels: ['ai'] },
+    system: { title: 'Gráficos 8K, FPS & Cache 28 GB', eyebrow: 'SYSTEM MANAGER · DESEMPENHO', panels: ['graphics'] },
+    'blender-studio': { title: 'Gráficos 8K & Renderização 3D', eyebrow: 'BLENDER STUDIO · GRÁFICOS', panels: ['graphics'] },
+    'earth-live': { title: 'Gráficos 8K & Atmosfera 3D', eyebrow: 'EARTH LIVE · QUALIDADE VISUAL', panels: ['graphics'] },
+    solar: { title: 'Gráficos 8K & Simulação Orbital', eyebrow: 'SISTEMA SOLAR · GRÁFICOS', panels: ['graphics'] },
+    maps: { title: 'Gráficos & Fluidez de Mapas', eyebrow: 'MAPAS · QUALIDADE VISUAL', panels: ['graphics'] },
+    releases: { title: 'Cronogramas & Regras do App', eyebrow: 'RELEASES · ADMINISTRAÇÃO', panels: ['rules'] },
+  };
+  let activeReparentedPanels = [];
+
+  function closeModuleSettingsModal() {
+    const modal = $('moduleSettingsModal');
+    const body = $('moduleSettingsModalBody');
+    if (body && activeReparentedPanels.length) {
+      activeReparentedPanels.forEach(({ el, parent, nextSibling }) => {
+        el.hidden = true;
+        if (parent) {
+          if (nextSibling && nextSibling.parentNode === parent) parent.insertBefore(el, nextSibling);
+          else parent.appendChild(el);
+        }
+      });
+      activeReparentedPanels = [];
+    }
+    if (modal) modal.hidden = true;
+  }
+
+  function openModuleSettingsModal(viewId) {
+    const spec = MODULE_SETTINGS_MAP[viewId];
+    const modal = $('moduleSettingsModal');
+    const body = $('moduleSettingsModalBody');
+    if (!spec || !modal || !body) return;
+    closeModuleSettingsModal();
+    if ($('moduleSettingsModalTitle')) $('moduleSettingsModalTitle').textContent = spec.title;
+    if ($('moduleSettingsModalEyebrow')) $('moduleSettingsModalEyebrow').textContent = spec.eyebrow;
+    if (spec.panels.includes('ai') || spec.panels.includes('rules')) {
+      mountSettingsPanels();
+      checkHealth();
+    }
+    if (spec.panels.includes('voice') && typeof window.__nexusRefreshVoiceStatus === 'function') {
+      window.__nexusRefreshVoiceStatus();
+    }
+    spec.panels.forEach((key) => {
+      const el = document.querySelector(`[data-module-settings-panel="${key}"]`);
+      if (!el) return;
+      activeReparentedPanels.push({ el, parent: el.parentNode, nextSibling: el.nextSibling });
+      el.hidden = false;
+      body.appendChild(el);
+    });
+    modal.hidden = false;
+  }
+  window.NexusOpenModuleSettings = openModuleSettingsModal;
+
   function setInterfaceMode(mode, opts = {}) {
     const nextMode = mode === 'flock' ? 'flock' : 'nexus';
     state.interfaceMode = nextMode;
@@ -4971,8 +4974,15 @@
       p.classList.toggle('active', !p.hidden);
     });
     document.body.dataset.activeView = viewId;
+    const isImmersive = IMMERSIVE_VIEWS.has(viewId);
+    document.body.dataset.immersiveModule = isImmersive ? '1' : '0';
     document.body.classList.toggle('nerviy-chat-focus', viewId === 'chat');
     if (viewId !== 'chat') closeChatMemoriesDrawer();
+    closeModuleSettingsModal();
+    const exitBtn = $('nexusImmersiveExitBtn');
+    if (exitBtn) exitBtn.hidden = !(isImmersive && !SELF_EXIT_VIEWS.has(viewId));
+    const modCfgBtn = $('nexusModuleSettingsFab');
+    if (modCfgBtn) modCfgBtn.hidden = !MODULE_SETTINGS_MAP[viewId];
     document.querySelectorAll('.nav-item').forEach((n) => {
       n.classList.toggle('active', n.dataset.nav === viewId);
     });
@@ -5056,6 +5066,7 @@
       window.NexusKlyraTalk.mount($('view-klyra'), {
         ...getAccountUiContext(),
         showToast,
+        exitKlyra: () => navigate('central'),
       });
     } else if (viewId === 'settings') {
       mountSettingsPanels();
@@ -5472,14 +5483,22 @@
 
       if (selectEl) {
         const prevVal = cfg.voiceURI || '';
-        const opts = ['<option value="">Automático (Priorizar Voz Clonada / Natural)</option>'];
-        const list = pick.candidates && pick.candidates.length ? pick.candidates : voices.map((v) => ({ voice: v, name: v.name, lang: v.lang, voiceURI: v.voiceURI || v.name }));
-        list.forEach((c) => {
+        const opts = ['<option value="">Automático (Priorizar Voz Natural)</option>'];
+        const allList = voices.map((v) => ({ voice: v, name: v.name, lang: v.lang, voiceURI: v.voiceURI || v.name }));
+        const seenUris = new Set();
+        const combined = [];
+        for (const c of [...(pick.candidates || []), ...allList]) {
           const uri = c.voiceURI || c.voice?.voiceURI || c.name;
-          const label = `${c.name || uri} (${c.lang || 'pt-BR'})`;
-          opts.push(`<option value="${esc(uri)}" ${uri === prevVal ? 'selected' : ''}>${esc(label)}</option>`);
+          if (!uri || seenUris.has(uri)) continue;
+          seenUris.add(uri);
+          combined.push({ ...c, voiceURI: uri });
+        }
+        combined.forEach((c) => {
+          const label = `${c.name || c.voiceURI} (${c.lang || 'pt-BR'})`;
+          opts.push(`<option value="${esc(c.voiceURI)}" ${c.voiceURI === prevVal ? 'selected' : ''}>${esc(label)}</option>`);
         });
         selectEl.innerHTML = opts.join('');
+        selectEl.value = prevVal;
       }
     }
 
@@ -5495,11 +5514,15 @@
 
     if (cfg.voiceEngine === 'local') {
       if (badgeEl) {
-        badgeEl.textContent = 'Offline Local';
+        badgeEl.textContent = cfg.voiceLocked ? 'Offline Local (Travada)' : 'Offline Local';
         badgeEl.classList.remove('is-clone');
         badgeEl.classList.add('is-fallback');
       }
-      if (statusEl) statusEl.textContent = 'Modo offline do dispositivo ativo (não usa clonagem do servidor).';
+      if (statusEl) {
+        statusEl.textContent = cfg.voiceLocked
+          ? 'Voz local travada manualmente — nenhuma troca automática será feita.'
+          : 'Modo offline do dispositivo ativo (não usa clonagem do servidor).';
+      }
       return;
     }
 
@@ -5545,7 +5568,7 @@
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
       if (sessionId !== activeSpeechSession) return null;
       try {
-        const res = await apiFetch('/api/voice', {
+        const res = await fetch('/api/voice', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: reqBody,
@@ -5702,15 +5725,24 @@
     (async () => {
       const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
       const voices = synth && synth.getVoices ? synth.getVoices() : [];
+      const hasLockedVoiceURI = Boolean(cfg.voiceURI);
+      const lockedExactVoice = hasLockedVoiceURI
+        ? voices.find((v) => (v.voiceURI || v.name) === cfg.voiceURI || v.name === cfg.voiceURI)
+        : null;
       const nonGoogleVoices = voices.filter((v) => !/\bgoogle\b/i.test(String(v.name || '')));
-      const pool = nonGoogleVoices.length ? nonGoogleVoices : voices;
-      const pick = VoiceCore
-        ? VoiceCore.selectPreferredFemaleVoice(pool, cfg.voiceURI)
-        : { voice: pool.find((v) => /pt[-_]?br/i.test(v.lang)) || null };
+      const pool = hasLockedVoiceURI ? voices : (nonGoogleVoices.length ? nonGoogleVoices : voices);
+      const pick = lockedExactVoice
+        ? { voice: lockedExactVoice, hasPtBrFemale: true, reason: `Voz travada: ${lockedExactVoice.name}` }
+        : (VoiceCore
+          ? VoiceCore.selectPreferredFemaleVoice(pool, cfg.voiceURI)
+          : { voice: pool.find((v) => /pt[-_]?br/i.test(v.lang)) || null });
 
+      const lockedEnginePref = cfg.lockedEngine || stickyHumanVoiceEngine || '';
       const serverEnabled = cfg.voiceEngine !== 'local';
+      const strictVoiceLock = Boolean(cfg.voiceLocked && (cfg.voiceURI || (cfg.voiceEngine && cfg.voiceEngine !== 'auto')));
       let consecutiveServerFails = 0;
-      let nextBlobPromise = serverEnabled ? fetchClonedAudioBlob(chunks[0], cfg, sessionId, stickyHumanVoiceEngine) : null;
+      let lockWarned = false;
+      let nextBlobPromise = serverEnabled ? fetchClonedAudioBlob(chunks[0], cfg, sessionId, lockedEnginePref) : null;
       let anyPlayed = false;
 
       for (let i = 0; i < chunks.length; i += 1) {
@@ -5719,11 +5751,11 @@
         let playedChunk = false;
 
         if (serverEnabled && consecutiveServerFails < 3) {
-          const blob = nextBlobPromise ? await nextBlobPromise : await fetchClonedAudioBlob(chunkText, cfg, sessionId, stickyHumanVoiceEngine);
+          const blob = nextBlobPromise ? await nextBlobPromise : await fetchClonedAudioBlob(chunkText, cfg, sessionId, lockedEnginePref);
           if (sessionId !== activeSpeechSession) return;
 
           if (i + 1 < chunks.length) {
-            nextBlobPromise = fetchClonedAudioBlob(chunks[i + 1], cfg, sessionId, stickyHumanVoiceEngine);
+            nextBlobPromise = fetchClonedAudioBlob(chunks[i + 1], cfg, sessionId, lockedEnginePref);
           } else {
             nextBlobPromise = null;
           }
@@ -5732,7 +5764,6 @@
             consecutiveServerFails = 0;
             playedChunk = await playClonedAudioBlob(blob, cfg, sessionId);
           } else {
-            // Do NOT permanently kill server voice on one hiccup — fall back ONLY for this chunk.
             consecutiveServerFails += 1;
           }
           if (sessionId !== activeSpeechSession) return;
@@ -5741,6 +5772,13 @@
         }
 
         if (!playedChunk) {
+          if (strictVoiceLock && serverEnabled) {
+            if (!lockWarned) {
+              lockWarned = true;
+              showToast('A voz travada no servidor falhou neste momento. Mantendo trava (sem trocar para outra voz).');
+            }
+            break;
+          }
           if (window.NexusVoiceCore?.classifyVoiceEngineResponse) {
             applyVoiceDiagnosticUi(window.NexusVoiceCore.classifyVoiceEngineResponse('local', lastVoiceDiagnostic?.isClone ? 'Recuperando áudio humano no próximo trecho' : ''));
           }
@@ -6278,7 +6316,7 @@
             }
             applyBtn.disabled = true;
             try {
-              const res = await apiFetch('/api/accounts?action=apply_chat_proposal', {
+              const res = await fetch('/api/accounts?action=apply_chat_proposal', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
                 body: JSON.stringify({ changes: prop.changes }),
@@ -6398,7 +6436,7 @@
     if (state.sending) return;
     const rawText = overrideText !== null ? overrideText : $('messageInput').value;
     const text = String(rawText || '').trim();
-    const images = Array.isArray(overrideOpts.retryImages) ? overrideOpts.retryImages.slice() : [...state.attachments];
+    const images = [...state.attachments];
     const docs = [...state.docAttachments];
     if (!text && !images.length && !docs.length) return;
 
@@ -6456,20 +6494,13 @@
     let paidGateShown = false;
     try {
       const c = activeConversation();
-      const history = window.NexusChatRequestCore?.buildChatHistory
-        ? window.NexusChatRequestCore.buildChatHistory(c.messages, {
-            outgoingText: fullText,
-            images,
-            skipUserEcho: Boolean(overrideOpts.skipUserEcho),
-            limit: 20,
-          })
-        : c.messages.slice(-20).map((m, idx, arr) => ({
-            role: m.role,
-            content: [
-              { type: 'input_text', text: m.text || (m.imageOmitted ? '[Anexo visual previamente enviado]' : '') },
-              ...(m.role === 'user' && idx === arr.length - 1 ? images.map((image_url) => ({ type: 'input_image', image_url })) : []),
-            ].filter((part) => part.text || part.image_url),
-          }));
+      const history = c.messages.slice(-20).map((m, idx, arr) => ({
+        role: m.role,
+        content: [
+          { type: 'input_text', text: m.text || (m.imageOmitted ? '[Anexo visual previamente enviado]' : '') },
+          ...(m.role === 'user' && idx === arr.length - 1 ? images.map((image_url) => ({ type: 'input_image', image_url })) : []),
+        ].filter((part) => part.text || part.image_url),
+      }));
 
       const guestMode = isGuestSession();
       const activeProj = guestMode ? null : (state.projects.find((p) => p.id === state.activeProjectId) || null);
@@ -6547,51 +6578,40 @@
           $('messages').scrollTop = $('messages').scrollHeight;
         };
 
-        const parseStreamFrame = (frame) => {
-          const message = window.NexusSseParserCore?.parseSseFrame?.(frame);
-          if (!message?.data) return;
-          let parsed;
-          try { parsed = JSON.parse(message.data); } catch { return; }
-
-          if (message.event === 'nexus_event' && parsed?.type) {
-            streamedEvents.push(parsed);
-            const bubble = ensureStreamBubble();
-            const tLog = bubble?.querySelector('#streamThoughtLog');
-            const label = parsed.title || parsed.label || parsed.message || parsed.type;
-            liveThoughtLines.push(String(label).slice(0, 120));
-            if (tLog) tLog.textContent = liveThoughtLines.slice(-8).map((l) => `• ${l}`).join('\n');
-            renderStreamPreview(true);
-          } else if (message.event === 'delta' && typeof parsed.text === 'string') {
-            streamedText += parsed.text;
-            renderStreamPreview(false);
-          } else if (message.event === 'done') {
-            data = parsed;
-          } else if (message.event === 'error') {
-            throw new Error(parsed.error || 'Falha no streaming da IA.');
-          }
-        };
-
-        if (!window.NexusSseParserCore?.consumeSseFrames || !window.NexusSseParserCore?.parseSseFrame) {
-          throw new Error('O leitor de streaming do NERVIY não foi carregado. Atualize o app e tente novamente.');
-        }
-
         while (true) {
           const { done, value } = await reader.read();
-          if (done) {
-            const finalChunk = decoder.decode();
-            const finalResult = window.NexusSseParserCore.consumeSseFrames(buffer, finalChunk, true);
-            buffer = finalResult.remainder;
-            for (const frame of finalResult.frames) parseStreamFrame(frame);
-            break;
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split('\n\n');
+          buffer = frames.pop() || '';
+          for (const frame of frames) {
+            const lines = frame.split('\n');
+            let evName = 'message';
+            let evData = '';
+            for (const line of lines) {
+              if (line.startsWith('event:')) evName = line.slice(6).trim();
+              else if (line.startsWith('data:')) evData += line.slice(5).trim();
+            }
+            if (!evData) continue;
+            let parsed;
+            try { parsed = JSON.parse(evData); } catch { continue; }
+            if (evName === 'nexus_event' && parsed?.type) {
+              streamedEvents.push(parsed);
+              const tLog = streamBubble?.querySelector('#streamThoughtLog');
+              const label = parsed.title || parsed.label || parsed.message || parsed.type;
+              liveThoughtLines.push(String(label).slice(0, 120));
+              if (tLog) tLog.textContent = liveThoughtLines.slice(-8).map((l) => `• ${l}`).join('\n');
+              renderStreamPreview(true);
+            } else if (evName === 'delta' && parsed.text) {
+              streamedText += parsed.text;
+              renderStreamPreview(false);
+            } else if (evName === 'done') {
+              data = parsed;
+            } else if (evName === 'error') {
+              throw new Error(parsed.error || 'Falha no streaming da IA.');
+            }
           }
-
-          const decodedChunk = decoder.decode(value, { stream: true });
-          const parsedChunk = window.NexusSseParserCore.consumeSseFrames(buffer, decodedChunk, false);
-          buffer = parsedChunk.remainder;
-          for (const frame of parsedChunk.frames) parseStreamFrame(frame);
         }
-
-        renderStreamPreview(true);
         $('streamingIndicator')?.remove();
         if (!data.reply && streamedText.trim()) {
           data.reply = streamedText.trim();
@@ -6606,10 +6626,10 @@
             onUseFree: () => {
               const fallbackModel = data.freeAlternatives?.[0]?.id || 'openrouter/free';
               if ($('aiPowerMode')) $('aiPowerMode').value = fallbackModel;
-              sendMessage(fullText, selectedAgent, { skipUserEcho: true, forceModel: fallbackModel, retryImages: images });
+              sendMessage(fullText, selectedAgent, { skipUserEcho: true, forceModel: fallbackModel });
             },
             onConfirmPaid: () => {
-              sendMessage(fullText, selectedAgent, { skipUserEcho: true, paidConfirmed: true, allowPaidFallback: true, forceModel: requestedModel, retryImages: images });
+              sendMessage(fullText, selectedAgent, { skipUserEcho: true, paidConfirmed: true, allowPaidFallback: true, forceModel: requestedModel });
             },
           });
           return;
@@ -6683,7 +6703,7 @@
     const reqToken = stateObserver?.beginRequest({ source: 'askAiDirect', kind: 'processing', agentId });
     let explicitLatency = null;
     try {
-      const res = await apiFetch('/api/chat', {
+      const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({
@@ -7143,7 +7163,7 @@
           if (allDone) {
             addSignal('Missão Concluída', m.title, 'common');
             if (!wasCompleted && state.auth.userAuthenticated) {
-              apiFetch('/api/accounts?action=veyra_reward', {
+              fetch('/api/accounts?action=veyra_reward', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
                 body: JSON.stringify({ milestone: 'mission_completed', refId: m.id }),
@@ -7599,7 +7619,7 @@
   function exportBackupBundle(opts = { conversations: true, memory: true, projects: true, missions: true, archive: true }) {
     const bundle = {
       app: 'NERVIY-NERO',
-      version: '2.0.2',
+      version: '2.0.0',
       exportedAt: new Date().toISOString(),
     };
     if (opts.conversations) bundle.conversations = state.conversations;
@@ -7611,7 +7631,7 @@
     bundle.valkyrieConfig = state.valkyrieConfig;
     state.lastBackupAt = Date.now();
     saveState();
-    downloadJson(`nerviy-nero-backup-${Date.now()}.json`, bundle);
+    downloadJson(`nexus-orion-backup-${Date.now()}.json`, bundle);
     logActivity('Backup Protocol', 'Backup completo exportado.');
     showToast('Backup exportado!');
   }
@@ -7892,7 +7912,7 @@
     if (statusEl) statusEl.textContent = 'Consultando Open-Meteo…';
     try {
       const qs = new URLSearchParams(params);
-      const r = await apiFetch(`/api/weather?${qs.toString()}`, { headers: getAuthHeaders() });
+      const r = await fetch(`/api/weather?${qs.toString()}`, { headers: getAuthHeaders() });
       const data = await r.json();
       if (!r.ok || !data.ok) throw new Error(data.error || `HTTP ${r.status}`);
       state.weatherData = data;
@@ -9325,7 +9345,7 @@
         const code = ($('authCodeInput')?.value || '').trim();
         if ($('authError')) $('authError').textContent = '';
         try {
-          const res = await apiFetch('/api/auth', {
+          const res = await fetch('/api/auth', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ code }),
@@ -9346,7 +9366,7 @@
       $('saveAccess').onclick = async () => {
         const code = ($('accessCode')?.value || '').trim();
         try {
-          const res = await apiFetch('/api/auth', {
+          const res = await fetch('/api/auth', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ code }),
@@ -9367,7 +9387,7 @@
       $('forgetAccess').onclick = async () => {
         sessionStorage.removeItem(ACCESS_KEY);
         if ($('accessCode')) $('accessCode').value = '';
-        await apiFetch('/api/auth', { method: 'DELETE' }).catch(() => {});
+        await fetch('/api/auth', { method: 'DELETE' }).catch(() => {});
         if ($('accessStatus')) $('accessStatus').textContent = 'Sessão encerrada.';
         await accountAuthHandlers.logout?.().catch(() => {});
         getAccountUiContext().logout();
@@ -10391,6 +10411,7 @@
         if (!state.voiceEnabled) stopSpeaking();
         saveState();
         syncVoiceControlsUi();
+        syncPreferencesToServer(true);
         showToast(state.voiceEnabled ? 'Leitura automática ativada.' : 'Leitura automática desativada.');
       };
     }
@@ -10402,21 +10423,33 @@
         state.voiceConfig = {
           ...(state.voiceConfig || {}),
           preset: presetId,
+          voiceLocked: true,
           ...(preset ? { rate: preset.rate, pitch: preset.pitch, volume: preset.volume } : {}),
         };
         saveState();
         syncVoiceControlsUi();
-        showToast(`Perfil de voz atualizado: ${preset?.label || presetId}`);
+        syncPreferencesToServer(true);
+        showToast(`Perfil de voz travado: ${preset?.label || presetId}`);
       };
     }
 
     if ($('cfgVoiceEngine')) {
       $('cfgVoiceEngine').onchange = (e) => {
         lastVoiceDiagnostic = null;
-        state.voiceConfig = { ...(state.voiceConfig || {}), voiceEngine: e.target.value || 'auto' };
+        const val = e.target.value || 'auto';
+        stickyHumanVoiceEngine = val !== 'auto' ? val : '';
+        state.voiceConfig = {
+          ...(state.voiceConfig || {}),
+          voiceEngine: val,
+          lockedEngine: val !== 'auto' ? val : '',
+          voiceLocked: val !== 'auto' || Boolean(state.voiceConfig?.voiceURI),
+        };
         saveState();
         syncVoiceControlsUi();
-        showToast(`Motor selecionado: ${e.target.options[e.target.selectedIndex]?.text || e.target.value}`);
+        syncPreferencesToServer(true);
+        showToast(val === 'auto'
+          ? 'Motor automático liberado.'
+          : `Motor travado: ${e.target.options[e.target.selectedIndex]?.text || val}`);
       };
     }
 
@@ -10518,9 +10551,20 @@
 
     if ($('cfgVoiceSelect')) {
       $('cfgVoiceSelect').onchange = (e) => {
-        state.voiceConfig = { ...(state.voiceConfig || {}), voiceURI: e.target.value };
+        const chosen = e.target.value || '';
+        state.voiceConfig = {
+          ...(state.voiceConfig || {}),
+          voiceURI: chosen,
+          voiceLocked: Boolean(chosen),
+          ...(chosen ? { voiceEngine: 'local', lockedEngine: 'local' } : {}),
+        };
+        if (chosen) stickyHumanVoiceEngine = 'local';
         saveState();
         syncVoiceControlsUi();
+        syncPreferencesToServer(true);
+        showToast(chosen
+          ? 'Voz travada e salva no perfil (não troca sozinha).'
+          : 'Seleção automática de voz liberada.');
       };
     }
 
@@ -10531,6 +10575,7 @@
         state.voiceConfig = { ...(state.voiceConfig || {}), [key]: Number(e.target.value) };
         saveState();
         syncVoiceControlsUi();
+        syncPreferencesToServer();
       };
     };
     bindVoiceSlider('cfgVoiceRate', 'rate');
@@ -10677,11 +10722,24 @@
     if ($('cqOpenVaultSettingsBtn')) {
       $('cqOpenVaultSettingsBtn').onclick = () => {
         if ($('creatorQuotaSideMonitor')) $('creatorQuotaSideMonitor').hidden = true;
-        navigate('settings');
+        openModuleSettingsModal('chat');
         setTimeout(() => {
-          window.__nexusOpenSettingsTab?.('ias');
           $('settingsAiVaultMount')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }, 80);
+      };
+    }
+    if ($('nexusImmersiveExitBtn')) {
+      $('nexusImmersiveExitBtn').onclick = () => navigate('central');
+    }
+    if ($('nexusModuleSettingsFab')) {
+      $('nexusModuleSettingsFab').onclick = () => openModuleSettingsModal(state.activeView);
+    }
+    if ($('closeModuleSettingsModalBtn')) {
+      $('closeModuleSettingsModalBtn').onclick = () => closeModuleSettingsModal();
+    }
+    if ($('moduleSettingsModal')) {
+      $('moduleSettingsModal').onclick = (e) => {
+        if (e.target === $('moduleSettingsModal')) closeModuleSettingsModal();
       };
     }
 
@@ -11154,9 +11212,102 @@
     }
   }
 
+  function applyWorkspaceSnapshotToState(idbSettings) {
+    if (!idbSettings || typeof idbSettings !== 'object') return false;
+    const localTs = Number(state.clientUpdatedMs || 0);
+    const idbTs = Number(idbSettings.clientUpdatedMs || idbSettings.savedAt || 0);
+    if (localTs > 0 && idbTs <= localTs) return false;
+    if (idbSettings.voiceEnabled !== undefined) state.voiceEnabled = Boolean(idbSettings.voiceEnabled);
+    if (idbSettings.voiceConfig && typeof idbSettings.voiceConfig === 'object') {
+      state.voiceConfig = window.NexusVoiceCore?.normalizeVoiceConfig
+        ? window.NexusVoiceCore.normalizeVoiceConfig(idbSettings.voiceConfig)
+        : { ...state.voiceConfig, ...idbSettings.voiceConfig };
+    }
+    if (idbSettings.hudConfig && typeof idbSettings.hudConfig === 'object') {
+      state.hudConfig = { ...state.hudConfig, ...idbSettings.hudConfig };
+    }
+    if (idbSettings.graphicsConfig && typeof idbSettings.graphicsConfig === 'object') {
+      state.graphicsConfig = window.NexusGraphicsCore?.normalizeGraphicsConfig
+        ? window.NexusGraphicsCore.normalizeGraphicsConfig(idbSettings.graphicsConfig, state.hudConfig?.visualQuality)
+        : { ...state.graphicsConfig, ...idbSettings.graphicsConfig };
+    }
+    if (idbSettings.photoStyleConfig && typeof idbSettings.photoStyleConfig === 'object') {
+      state.photoStyleConfig = window.NexusGraphicsCore?.normalizePhotoStyle
+        ? window.NexusGraphicsCore.normalizePhotoStyle(idbSettings.photoStyleConfig)
+        : { ...state.photoStyleConfig, ...idbSettings.photoStyleConfig };
+    }
+    if (idbSettings.interfaceMode === 'flock' || idbSettings.interfaceMode === 'nexus') {
+      state.interfaceMode = idbSettings.interfaceMode;
+    }
+    if (['both', 'sp', 'us'].includes(idbSettings.latencyRegionMode)) state.latencyRegionMode = idbSettings.latencyRegionMode;
+    if (typeof idbSettings.effortAnimStyle === 'string') state.effortAnimStyle = idbSettings.effortAnimStyle;
+    if (typeof idbSettings.weatherCity === 'string') state.weatherCity = idbSettings.weatherCity;
+    if (idbSettings.autoHeal7ms !== undefined) state.autoHeal7ms = Boolean(idbSettings.autoHeal7ms);
+    if (typeof idbSettings.activeModel === 'string' && idbSettings.activeModel) {
+      state.activeModel = idbSettings.activeModel;
+      if ($('aiPowerMode')) $('aiPowerMode').value = idbSettings.activeModel;
+    }
+    if (typeof idbSettings.effortLevel === 'string') state.effortLevel = idbSettings.effortLevel;
+    if (typeof idbSettings.activeAgent === 'string') state.activeAgent = idbSettings.activeAgent;
+    if (idbSettings.jarvisMode !== undefined) state.jarvisMode = Boolean(idbSettings.jarvisMode);
+    if (idbSettings.memoryEnabled !== undefined) state.memoryEnabled = Boolean(idbSettings.memoryEnabled);
+    if (Array.isArray(idbSettings.memory) && idbSettings.memory.length) state.memory = idbSettings.memory;
+    if (Array.isArray(idbSettings.projects) && idbSettings.projects.length) state.projects = idbSettings.projects;
+    if (idbSettings.activeProjectId) state.activeProjectId = idbSettings.activeProjectId;
+    if (Array.isArray(idbSettings.missions) && idbSettings.missions.length) state.missions = idbSettings.missions;
+    if (Array.isArray(idbSettings.favoriteSkills)) state.favoriteSkills = idbSettings.favoriteSkills;
+    if (Array.isArray(idbSettings.disabledModules)) state.disabledModules = idbSettings.disabledModules;
+    if (Array.isArray(idbSettings.customCommands)) state.customCommands = idbSettings.customCommands;
+    if (idbSettings.drafts && typeof idbSettings.drafts === 'object') state.drafts = idbSettings.drafts;
+    if (Array.isArray(idbSettings.conversations) && idbSettings.conversations.length) {
+      state.conversations = idbSettings.conversations;
+      if (idbSettings.activeId) state.activeId = idbSettings.activeId;
+      renderConversationList();
+    }
+    if (idbSettings.workspaceProfile && typeof idbSettings.workspaceProfile === 'object') state.workspaceProfile = idbSettings.workspaceProfile;
+    if (typeof idbSettings.appDisplayName === 'string' && idbSettings.appDisplayName) state.appDisplayName = idbSettings.appDisplayName;
+    if (typeof idbSettings.chatAssistantName === 'string' && idbSettings.chatAssistantName) state.chatAssistantName = idbSettings.chatAssistantName;
+    if (Array.isArray(idbSettings.milestones) && idbSettings.milestones.length) state.milestones = idbSettings.milestones;
+    if (Array.isArray(idbSettings.archive) && idbSettings.archive.length) state.archive = idbSettings.archive;
+    if (Array.isArray(idbSettings.cards) && idbSettings.cards.length) state.cards = idbSettings.cards;
+    if (idbSettings.flows && typeof idbSettings.flows === 'object') state.flows = idbSettings.flows;
+    if (idbSettings.customDeck && typeof idbSettings.customDeck === 'object') state.customDeck = idbSettings.customDeck;
+    if (idbSettings.lastBackupAt) state.lastBackupAt = idbSettings.lastBackupAt;
+    if (idbTs > 0) state.clientUpdatedMs = idbTs;
+    applyHudConfig();
+    applyGraphicsConfig();
+    applyPhotoStudioStyles();
+    syncVoiceControlsUi();
+    return true;
+  }
+
+  if (typeof window !== 'undefined') {
+    window.NerviyPersistenceBridge = {
+      getState: () => state,
+      saveAll: () => { saveState(); return window.NexusCloudSync?.flushWorkspaceToCloud?.({ force: true }); },
+      applyWorkspaceBackup: (ws) => {
+        if (!ws || typeof ws !== 'object') return false;
+        applyWorkspaceSnapshotToState({ ...ws, clientUpdatedMs: Date.now() + 1000 });
+        saveState();
+        return true;
+      },
+      getSessionInfo: () => ({
+        userAuthenticated: Boolean(state.auth?.userAuthenticated),
+        creatorDeviceTrusted: Boolean(state.auth?.creatorDeviceTrusted),
+        sessionTtlDays: Number(state.auth?.sessionTtlDays || 90),
+        sessionExpiresAt: Number(state.auth?.sessionExpiresAt || 0),
+      }),
+    };
+  }
+
   // Init
   loadState();
   bindEvents();
+  if (typeof window !== 'undefined' && window.NexusCloudSync?.loadAppSettings) {
+    window.NexusCloudSync.loadAppSettings().then((idbSettings) => {
+      applyWorkspaceSnapshotToState(idbSettings);
+    }).catch(() => {});
+  }
   if ($('messageInput') && state.drafts?.chat) {
     $('messageInput').value = state.drafts.chat;
   }
@@ -11166,22 +11317,8 @@
   setEye(false);
   resizeTextarea();
 
-  const syncNerviyViewportHeight = () => {
-    const visualHeight = Number(window.visualViewport?.height || window.innerHeight || document.documentElement.clientHeight || 0);
-    if (visualHeight > 0) document.documentElement.style.setProperty('--nerviy-visual-height', String(Math.round(visualHeight)) + 'px');
-  };
-  syncNerviyViewportHeight();
-  window.addEventListener('resize', syncNerviyViewportHeight, { passive: true });
-  window.addEventListener('orientationchange', syncNerviyViewportHeight, { passive: true });
-  window.visualViewport?.addEventListener('resize', syncNerviyViewportHeight, { passive: true });
-  window.visualViewport?.addEventListener('scroll', syncNerviyViewportHeight, { passive: true });
-  window.addEventListener('pagehide', () => { try { saveState(); } catch {} });
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') { try { saveState(); } catch {} }
-    else syncNerviyViewportHeight();
-  });
-
-  try {    if (window.NexusEarthGlobe && $('earthGlobe')) {
+  try {
+    if (window.NexusEarthGlobe && $('earthGlobe')) {
       globe = new window.NexusEarthGlobe($('earthGlobe'), {
         onHubChange: (hub) => updateHubTooltipUi(hub),
         onOutageChange: (scenario) => updateOutageSimUi(scenario),
@@ -11394,64 +11531,9 @@
     });
 
   if ('serviceWorker' in navigator && !window.NexusRuntime?.isBundledApp?.()) {
-    let webUpdateRegistration = null;
-    let webUpdateReloadStarted = false;
-    const updateBanner = $('appUpdateBanner');
-    const updateButton = $('applyAppUpdateBtn');
-    const dismissUpdateButton = $('dismissAppUpdateBtn');
-
-    const showWebUpdatePrompt = (registration) => {
-      if (!registration?.waiting || !navigator.serviceWorker.controller || !updateBanner) return;
-      updateBanner.hidden = false;
-      if (updateButton) {
-        updateButton.disabled = false;
-        updateButton.textContent = '↻ Atualizar agora';
-      }
-    };
-
-    if (dismissUpdateButton) {
-      dismissUpdateButton.onclick = () => {
-        if (updateBanner) updateBanner.hidden = true;
-      };
-    }
-
-    if (updateButton) {
-      updateButton.onclick = () => {
-        const waitingWorker = webUpdateRegistration?.waiting;
-        if (!waitingWorker) {
-          webUpdateRegistration?.update?.().catch(() => {});
-          showWebUpdatePrompt(webUpdateRegistration);
-          return;
-        }
-        if (webUpdateReloadStarted) return;
-        updateButton.disabled = true;
-        updateButton.textContent = 'Aplicando atualização…';
-        navigator.serviceWorker.addEventListener('controllerchange', () => {
-          if (webUpdateReloadStarted) return;
-          webUpdateReloadStarted = true;
-          window.location.reload();
-        }, { once: true });
-        waitingWorker.postMessage({ type: 'NERVIY_SKIP_WAITING' });
-      };
-    }
-
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('/sw.js')
-        .then((reg) => {
-          webUpdateRegistration = reg;
-          showWebUpdatePrompt(reg);
-          reg.addEventListener('updatefound', () => {
-            const installingWorker = reg.installing;
-            if (!installingWorker) return;
-            installingWorker.addEventListener('statechange', () => {
-              if (installingWorker.state === 'installed') showWebUpdatePrompt(reg);
-            });
-          });
-          reg.update().catch(() => {});
-          document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'visible') reg.update().catch(() => {});
-          });
-        })
+        .then((reg) => reg.update().catch(() => {}))
         .catch(() => {});
     });
   }

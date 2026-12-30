@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>NERVIY-NERO · Baixar APK &amp; Release GitHub</title>
-  <meta name="description" content="Baixe o aplicativo Android APK do NERVIY-NERO, verifique o status ao vivo das Releases no GitHub ou instale a versão Web sempre atualizada.">
+  <title>NERVIY-NERO · Baixar APK &amp; Guia de Release</title>
+  <meta name="description" content="Baixe o aplicativo Android APK do NERVIY-NERO, acompanhe o checklist interativo de Release no GitHub e configure o link público direto com segurança.">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23060910'/><text x='50' y='68' font-size='55' font-weight='bold' fill='%2338bdf8' text-anchor='middle' font-family='sans-serif'>N</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -13,40 +13,49 @@
     :root {
       --bg: #060910;
       --surface: #0c121d;
-      --surface-2: #111827;
+      --surface-hover: #101826;
       --line: rgba(148, 163, 184, 0.14);
-      --line-strong: rgba(148, 163, 184, 0.24);
+      --line-strong: rgba(148, 163, 184, 0.26);
       --text: #f1f5f9;
       --text-secondary: #94a3b8;
       --text-muted: #64748b;
       --accent: #38bdf8;
       --accent-ink: #041019;
-      --ok: #22c55e;
-      --warn: #d97706;
-      --err: #ef4444;
+      --ok: #4ade80;
+      --warn: #fbbf24;
+      --err: #f87171;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
     [hidden] { display: none !important; }
-    html, body { background: var(--bg); color: var(--text); }
+    html, body { background: var(--bg); color: var(--text); scroll-behavior: smooth; }
     body {
       font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
       min-height: 100vh;
       display: flex;
       flex-direction: column;
-      line-height: 1.55;
+      line-height: 1.58;
       letter-spacing: 0.008em;
       overflow-x: hidden;
     }
+    code, .mono {
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 0.92em;
+    }
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
 
+    /* Top Bar Contract: 3 zones, single line */
     .topbar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 24px;
+      gap: 32px;
       padding: 18px 28px;
       border-bottom: 1px solid var(--line);
-      background: rgba(6, 9, 16, 0.92);
+      background: rgba(6, 9, 16, 0.94);
     }
     .wordmark {
       font-weight: 700;
@@ -60,7 +69,7 @@
     .top-nav {
       display: flex;
       align-items: center;
-      gap: 24px;
+      gap: 28px;
     }
     .top-nav a {
       font-size: 13.5px;
@@ -68,6 +77,7 @@
       color: var(--text-secondary);
       text-decoration: none;
       white-space: nowrap;
+      flex-shrink: 0;
       transition: color 160ms ease;
     }
     .top-nav a:hover { color: var(--text); }
@@ -94,13 +104,14 @@
       width: 100%;
       max-width: 980px;
       margin: 0 auto;
-      padding: 56px 28px 72px;
+      padding: 52px 28px 80px;
       flex: 1;
     }
 
+    /* Hero */
     .hero {
-      max-width: 680px;
-      margin-bottom: 44px;
+      max-width: 690px;
+      margin-bottom: 40px;
     }
     .meta-line {
       font-size: 12.5px;
@@ -114,7 +125,7 @@
     }
     .meta-sep { color: var(--text-muted); }
     h1 {
-      font-size: clamp(28px, 4.2vw, 42px);
+      font-size: clamp(28px, 4.1vw, 42px);
       font-weight: 700;
       line-height: 1.14;
       letter-spacing: -0.025em;
@@ -127,12 +138,13 @@
       max-width: 62ch;
     }
 
+    /* Primary Download Panel (single-level surface) */
     .primary-panel {
       background: var(--surface);
       border: 1px solid var(--line);
       border-radius: 12px;
       padding: 28px;
-      margin-bottom: 32px;
+      margin-bottom: 48px;
     }
     .panel-head {
       display: flex;
@@ -158,9 +170,9 @@
       color: var(--text-secondary);
       white-space: nowrap;
     }
-    .state-text.ok { color: #4ade80; }
-    .state-text.warn { color: #fbbf24; }
-    .state-text.err { color: #f87171; }
+    .state-text.ok { color: var(--ok); }
+    .state-text.warn { color: var(--warn); }
+    .state-text.err { color: var(--err); }
 
     .spec-grid {
       display: grid;
@@ -199,7 +211,7 @@
     .actions {
       display: flex;
       flex-wrap: wrap;
-      gap: 12px;
+      gap: 10px;
       align-items: center;
     }
     .btn {
@@ -207,11 +219,11 @@
       align-items: center;
       justify-content: center;
       gap: 8px;
-      min-height: 44px;
-      padding: 0 20px;
+      min-height: 42px;
+      padding: 0 15px;
       border-radius: 8px;
       font-family: inherit;
-      font-size: 13.5px;
+      font-size: 13px;
       font-weight: 600;
       text-decoration: none;
       cursor: pointer;
@@ -232,7 +244,7 @@
       border-color: var(--line-strong);
     }
     .btn-secondary:hover:not(:disabled) {
-      background: var(--surface-2);
+      background: var(--surface-hover);
       border-color: rgba(148, 163, 184, 0.42);
     }
     .btn-ghost {
@@ -241,41 +253,230 @@
       padding: 0 12px;
     }
     .btn-ghost:hover:not(:disabled) { color: var(--text); }
+    .btn-danger-ghost {
+      background: transparent;
+      color: #fca5a5;
+      border-color: rgba(248, 113, 113, 0.3);
+    }
+    .btn-danger-ghost:hover:not(:disabled) {
+      background: rgba(248, 113, 113, 0.08);
+    }
 
     .feedback {
-      margin-top: 16px;
+      margin-top: 14px;
       font-size: 13px;
       color: var(--text-secondary);
       min-height: 20px;
     }
-    .feedback.ok { color: #4ade80; }
-    .feedback.warn { color: #fbbf24; }
-    .feedback.err { color: #f87171; }
+    .feedback:empty { display: none; }
+    .feedback.ok { color: var(--ok); }
+    .feedback.warn { color: var(--warn); }
+    .feedback.err { color: var(--err); }
 
-    .section-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 28px;
-      padding-top: 28px;
+    .security-note {
+      margin-top: 10px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* Sections separated by whitespace + single hairline divider */
+    .section {
+      padding-top: 38px;
+      border-top: 1px solid var(--line);
+      margin-bottom: 48px;
+    }
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+      margin-bottom: 22px;
+    }
+    .section-head h2 {
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+    }
+    .progress-summary {
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .section-desc {
+      font-size: 14px;
+      color: var(--text-secondary);
+      max-width: 68ch;
+      margin-bottom: 22px;
+    }
+
+    /* Interactive Checklist (flat rows with hairline dividers, no card-in-card) */
+    .checklist {
       border-top: 1px solid var(--line);
     }
-    .info-block h2 {
+    .check-row {
+      display: grid;
+      grid-template-columns: 36px minmax(0, 1fr) auto;
+      gap: 16px;
+      padding: 20px 0;
+      border-bottom: 1px solid var(--line);
+      align-items: start;
+    }
+    .check-index {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      border: 1px solid var(--line-strong);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      background: transparent;
+      cursor: pointer;
+      transition: background 160ms ease, border-color 160ms ease, color 160ms ease;
+    }
+    .check-index:disabled {
+      cursor: default;
+    }
+    .check-row.is-done .check-index {
+      border-color: rgba(74, 222, 128, 0.55);
+      color: var(--ok);
+      background: rgba(74, 222, 128, 0.08);
+    }
+    .check-row.is-active .check-index {
+      border-color: rgba(56, 189, 248, 0.65);
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+    }
+    .check-body h3 {
       font-size: 15px;
       font-weight: 600;
-      margin-bottom: 10px;
       color: var(--text);
+      margin-bottom: 4px;
     }
-    .info-block p, .info-block li {
+    .check-body p {
       font-size: 13.5px;
       color: var(--text-secondary);
-      line-height: 1.65;
+      max-width: 62ch;
     }
-    .info-block ol {
-      padding-left: 18px;
+    .check-meta {
+      margin-top: 6px;
+      font-size: 12px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .check-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .check-status {
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 12px;
+      white-space: nowrap;
+      padding-top: 4px;
+      color: var(--text-muted);
+    }
+    .check-row.is-done .check-status { color: var(--ok); }
+    .check-row.is-active .check-status { color: var(--warn); }
+
+    .yaml-drawer {
+      margin-top: 14px;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 14px;
+    }
+    .yaml-drawer textarea {
+      width: 100%;
+      min-height: 220px;
+      background: transparent;
+      border: 0;
+      color: #cbd5e1;
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 12px;
+      line-height: 1.5;
+      resize: vertical;
+      outline: none;
+    }
+
+    /* Segmented Filter Controls (functional buttons) */
+    .segmented {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      margin-bottom: 20px;
+    }
+    .seg-btn {
+      min-height: 36px;
+      padding: 0 14px;
+      border-radius: 6px;
+      border: 0;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 160ms ease, color 160ms ease;
+    }
+    .seg-btn.active {
+      background: var(--surface-hover);
+      color: var(--text);
+    }
+    .seg-btn:hover:not(.active) { color: var(--text); }
+
+    .guide-list {
+      padding-left: 20px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 10px;
+      max-width: 68ch;
     }
+    .guide-list li {
+      font-size: 14px;
+      color: var(--text-secondary);
+      line-height: 1.62;
+    }
+    .guide-list strong { color: var(--text); }
+
+    /* Creator public link editor */
+    .creator-form {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-width: 680px;
+      margin-top: 16px;
+    }
+    .field-row {
+      display: flex;
+      gap: 10px;
+      align-items: stretch;
+    }
+    .url-input {
+      flex: 1;
+      min-width: 0;
+      min-height: 44px;
+      padding: 0 14px;
+      border-radius: 8px;
+      border: 1px solid var(--line-strong);
+      background: var(--bg);
+      color: var(--text);
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 12.5px;
+    }
+    .url-input::placeholder { color: var(--text-muted); }
 
     .footer {
       width: 100%;
@@ -295,14 +496,17 @@
     .footer a:hover { color: var(--text); }
 
     @media (max-width: 760px) {
-      .topbar { padding: 14px 18px; }
+      .topbar { padding: 14px 18px; gap: 16px; }
       .top-nav { display: none; }
-      .page { padding: 36px 18px 56px; }
+      .page { padding: 36px 18px 60px; }
       .primary-panel { padding: 20px; }
       .spec-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-      .section-grid { grid-template-columns: 1fr; gap: 24px; }
-      .actions { flex-direction: column; align-items: stretch; }
-      .btn { width: 100%; }
+      .actions, .check-actions, .field-row { flex-direction: column; align-items: stretch; }
+      .btn { width: 100%; min-height: 44px; }
+      .check-row { grid-template-columns: 32px minmax(0, 1fr); gap: 12px; }
+      .check-status { grid-column: 2; padding-top: 0; }
+      .segmented { width: 100%; }
+      .seg-btn { flex: 1; min-height: 40px; padding: 0 8px; font-size: 12.5px; }
       .footer { padding: 18px; }
     }
   </style>
@@ -311,9 +515,10 @@
   <header class="topbar">
     <a class="wordmark" href="/niy">NERVIY-NERO</a>
     <nav class="top-nav" aria-label="Navegação">
-      <a href="/niy">Abrir Web App</a>
-      <a id="navReleasesLink" href="https://github.com/niyy7/NERVIY-NERO/releases" target="_blank" rel="noopener noreferrer">Releases no GitHub</a>
-      <a id="navActionsLink" href="https://github.com/niyy7/NERVIY-NERO/actions/workflows/build-android-apk.yml" target="_blank" rel="noopener noreferrer">Build Android</a>
+      <a href="/niy">Web App</a>
+      <a href="#checklist">Checklist</a>
+      <a href="#distribuicao">Distribuição</a>
+      <a id="navReleasesLink" href="https://github.com/niyy7/NERVIY-NERO/releases" target="_blank" rel="noopener noreferrer">Releases</a>
     </nav>
     <a class="top-cta" href="/niy">Entrar no app</a>
   </header>
@@ -327,15 +532,38 @@
         <span class="meta-sep" aria-hidden="true">·</span>
         <span id="heroVersion">Verificando versão</span>
       </div>
-      <h1>Baixe o NERVIY-NERO sempre com integridade verificada.</h1>
-      <p class="lead">Esta central verifica ao vivo se existe um APK local atualizado ou uma Release publicada no GitHub. Binários APK nunca ficam salvos dentro do código-fonte — apenas nas Releases oficiais.</p>
+      <h1>Baixe o NERVIY para Android, PC ou use na Web.</h1>
+      <p class="lead">Escolha a versão certa para o seu dispositivo: app Android (prioridade Play Store API 35+), instalador leve para PC Windows (Tauri via GitHub Releases) ou versão Web separada no navegador com avisos claros do que exige dispositivo nativo.</p>
     </section>
 
-    <section class="primary-panel" aria-live="polite">
+    <section class="section" style="padding-top:0;border-top:0;margin-bottom:32px;" aria-label="As 3 versões oficiais do NERVIY">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;">
+        <article style="background:var(--surface);border:1px solid rgba(56,189,248,0.4);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:8px;">
+          <span class="state-text ok">1 · PRIORIDADE</span>
+          <h2 style="font-size:17px;font-weight:600;">Android (Play Store / APK)</h2>
+          <p style="font-size:13px;color:var(--text-secondary);flex:1;">Experiência principal de celular com navegação por polegar, voz, notificações e preparo para Google Play API 35+.</p>
+          <a href="#download-apk-panel" class="btn btn-primary">Ver APK Android</a>
+        </article>
+        <article style="background:var(--surface);border:1px solid var(--line-strong);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:8px;">
+          <span class="state-text">2 · DESKTOP</span>
+          <h2 style="font-size:17px;font-weight:600;">PC Windows (Tauri .exe)</h2>
+          <p style="font-size:13px;color:var(--text-secondary);flex:1;">App leve para computador com suporte real a janela nativa, arquivos locais e ponte direta para Blender (.py).</p>
+          <a href="https://github.com/niyy7/NERVIY-NERO/releases/tag/desktop-latest" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Baixar no GitHub</a>
+        </article>
+        <article style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:8px;">
+          <span class="state-text warn">3 · NAVEGADOR</span>
+          <h2 style="font-size:17px;font-weight:600;">Versão Web (PWA)</h2>
+          <p style="font-size:13px;color:var(--text-secondary);flex:1;">Acesso rápido sem instalar. Atalhos nativos, servidor LAN e ponte local Blender exigem Android ou PC.</p>
+          <a href="/niy" class="btn btn-secondary">Abrir Web App</a>
+        </article>
+      </div>
+    </section>
+
+    <section class="primary-panel" id="download-apk-panel" aria-live="polite">
       <div class="panel-head">
         <div>
           <div class="panel-title" id="dlFileName">nerviy-nero-latest.apk</div>
-          <p class="meta-line" style="margin:0;" id="dlSubline">Consultando status local e GitHub Releases…</p>
+          <p class="meta-line" style="margin:0;" id="dlSubline">Consultando status local, link público e GitHub Releases…</p>
         </div>
         <span class="state-text" id="dlStateText">Verificando…</span>
       </div>
@@ -363,39 +591,123 @@
 
       <div class="actions">
         <a id="primaryActionBtn" href="/niy" class="btn btn-primary">Abrir Web App</a>
-        <a id="releasesBtn" href="https://github.com/niyy7/NERVIY-NERO/releases" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Abrir Releases no GitHub</a>
-        <button id="publishReleaseBtn" type="button" class="btn btn-secondary">Publicar Release no GitHub</button>
+        <button id="refreshStatusBtn" type="button" class="btn btn-secondary">Verificar status agora</button>
         <a id="bridgeAddonBtn" href="/tools/blender-addon/nexus_blender_bridge.py" download="nexus_blender_bridge.py" class="btn btn-secondary">Add-on Blender (.py)</a>
-        <a id="mediafireDownloadBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" hidden>Link Oficial Externo</a>
+        <a id="releasesBtn" href="https://github.com/niyy7/NERVIY-NERO/releases" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Abrir Releases</a>
         <button id="copyLinkBtn" type="button" class="btn btn-ghost">Copiar link</button>
       </div>
 
       <p class="feedback" id="actionFeedback"></p>
-      <p style="margin-top:10px;font-size:12px;color:var(--text-muted);">Segurança: links temporários de preview nunca são publicados no GitHub nem copiados para compartilhamento externo. O link público oficial aponta sempre para <code>github.com/niyy7/NERVIY-NERO/releases/latest</code>.</p>
+      <p class="security-note">Segurança: links privados de preview nunca são copiados nem publicados no GitHub. Para compartilhar com outras pessoas, use um link HTTPS direto (MediaFire ou repositório público só de Releases).</p>
     </section>
 
-    <section class="section-grid">
-      <div class="info-block">
-        <h2>Como gerar a primeira Release no GitHub</h2>
-        <ol>
-          <li>Clique em <strong>Publicar Release no GitHub</strong> acima (requer sessão do Criador e token no servidor) ou abra o link do workflow no GitHub Actions.</li>
-          <li>No GitHub Actions, execute manualmente o workflow <strong>Build Android APK &amp; Publish Release</strong> na branch <code>main</code>. O processo não é iniciado por cada push.</li>
-          <li>Após o workflow manual terminar com sucesso, a Release da versão Android será publicada com o APK assinado, o add-on do Blender e o checksum SHA-256.</li>
-        </ol>
+    <section class="section" id="checklist">
+      <div class="section-head">
+        <h2>Checklist de publicação da Release</h2>
+        <span class="progress-summary" id="checklistSummary">0 de 4 etapas concluídas</span>
       </div>
-      <div class="info-block">
-        <h2>Instalação rápida e uso com Blender</h2>
-        <ol>
-          <li>Pelo navegador do celular, toque em <strong>Adicionar à tela inicial</strong> para usar o Web App sempre atualizado em tempo real.</li>
-          <li>Ao baixar o APK pela Release, habilite a instalação desta fonte e verifique o SHA-256 se desejar.</li>
-          <li>Para conectar o Blender Android 5.3.0, baixe o arquivo <code>nexus_blender_bridge.py</code> e ative em <em>Preferences → Add-ons</em>.</li>
-        </ol>
+      <p class="section-desc">Se o workflow ainda não apareceu na aba Actions do seu GitHub, use o botão <strong>Copiar workflow YAML</strong> na etapa 2 e crie o arquivo diretamente pelo navegador na branch <code>main</code> — leva menos de um minuto.</p>
+
+      <div class="checklist">
+        <article class="check-row" id="stepRow1">
+          <button type="button" class="check-index" id="stepToggle1" aria-label="Marcar etapa 1 como concluída">1</button>
+          <div class="check-body">
+            <h3>Código sincronizado na branch main</h3>
+            <p>Confirme que os arquivos mais recentes foram enviados pelo painel GitHub para a branch <code>main</code> de <code>niyy7/NERVIY-NERO</code>.</p>
+            <div class="check-meta">Confirmação manual · clique no número 1 ao concluir</div>
+          </div>
+          <span class="check-status" id="stepStatus1">Pendente</span>
+        </article>
+
+        <article class="check-row is-active" id="stepRow2">
+          <button type="button" class="check-index" id="stepToggle2" aria-label="Marcar etapa 2 como concluída">2</button>
+          <div class="check-body">
+            <h3>Adicionar o workflow Build Android APK no GitHub</h3>
+            <p>Quando a sincronização ignora arquivos ocultos em <code>.github/</code>, o workflow não aparece em Actions. Copie o YAML oficial abaixo, abra o editor do GitHub e faça commit em <code>main</code>.</p>
+            <div class="check-actions">
+              <button type="button" class="btn btn-secondary" id="copyWorkflowBtn">Copiar workflow YAML</button>
+              <a class="btn btn-secondary" id="createWorkflowLink" href="https://github.com/niyy7/NERVIY-NERO/new/main?filename=.github%2Fworkflows%2Fbuild-android-apk.yml" target="_blank" rel="noopener noreferrer">Abrir no GitHub (criar workflow)</a>
+              <button type="button" class="btn btn-ghost" id="toggleYamlPreviewBtn" aria-expanded="false">Ver YAML</button>
+            </div>
+            <div class="yaml-drawer" id="yamlPreviewBox" hidden>
+              <textarea id="yamlPreviewText" readonly aria-label="Conteúdo do arquivo build-android-apk.yml"></textarea>
+            </div>
+            <div class="check-meta">Confirmação manual · arquivo esperado: <code>.github/workflows/build-android-apk.yml</code></div>
+          </div>
+          <span class="check-status" id="stepStatus2">Pendente</span>
+        </article>
+
+        <article class="check-row" id="stepRow3">
+          <button type="button" class="check-index" id="stepToggle3" disabled aria-label="Etapa 3 verificada automaticamente">3</button>
+          <div class="check-body">
+            <h3>Executar o build no GitHub Actions e gerar a Release</h3>
+            <p>Depois de salvar o arquivo YAML na branch <code>main</code>, o Actions compila o APK em cerca de 2 a 4 minutos e cria a Release <code>latest</code> com checksum SHA-256. Se a aba Actions estiver desativada, ative em Settings.</p>
+            <div class="check-actions">
+              <button type="button" class="btn btn-secondary" id="publishReleaseBtn">Publicar via servidor</button>
+              <a class="btn btn-secondary" id="openActionsBtn" href="https://github.com/niyy7/NERVIY-NERO/actions/workflows/build-android-apk.yml" target="_blank" rel="noopener noreferrer">Abrir GitHub Actions</a>
+              <a class="btn btn-ghost" id="openActionsSettingsBtn" href="https://github.com/niyy7/NERVIY-NERO/settings/actions" target="_blank" rel="noopener noreferrer">Ativar Actions em Settings</a>
+            </div>
+            <div class="check-meta" id="stepMeta3">Verificação automática ao vivo via GitHub API</div>
+          </div>
+          <span class="check-status" id="stepStatus3">Verificando</span>
+        </article>
+
+        <article class="check-row" id="stepRow4">
+          <button type="button" class="check-index" id="stepToggle4" disabled aria-label="Etapa 4 verificada automaticamente">4</button>
+          <div class="check-body">
+            <h3>Publicar link público direto (sem login no GitHub)</h3>
+            <p>Como o código principal é privado, hospede o <code>nerviy-nero-latest.apk</code> no MediaFire ou em um repositório público só de Releases e salve o link HTTPS abaixo para liberar o download a todos.</p>
+            <div class="check-meta" id="stepMeta4">Verificação automática ao vivo · nenhum link público salvo ainda</div>
+          </div>
+          <span class="check-status" id="stepStatus4">Pendente</span>
+        </article>
       </div>
+    </section>
+
+    <section class="section" id="distribuicao">
+      <div class="section-head">
+        <h2>Distribuição pública e link oficial</h2>
+      </div>
+      <p class="section-desc">Escolha o formato que preferir para deixar o APK acessível a qualquer pessoa sem abrir o código-fonte privado.</p>
+
+      <div class="segmented" role="tablist" aria-label="Opções de distribuição pública">
+        <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-guide-tab="mediafire">MediaFire / Drive</button>
+        <button type="button" class="seg-btn" role="tab" aria-selected="false" data-guide-tab="publicrepo">Repositório público (só Releases)</button>
+      </div>
+
+      <ol class="guide-list" id="guideMediafire">
+        <li>Baixe o arquivo <strong>nerviy-nero-latest.apk</strong> gerado na aba Actions ou Releases do seu repositório privado.</li>
+        <li>Envie o APK para sua conta no <strong>MediaFire</strong> (ou link direto HTTPS) e copie a URL pública de download.</li>
+        <li>Cole a URL no campo exclusivo do Criador abaixo e clique em <strong>Salvar link público</strong>. O botão principal desta página atualiza na hora para todo mundo.</li>
+      </ol>
+
+      <ol class="guide-list" id="guidePublicRepo" hidden>
+        <li>Crie um novo repositório público no GitHub apenas para distribuição (por exemplo: <code>niyy7/nerviy-nero-releases</code>), sem enviar seu código-fonte privado.</li>
+        <li>Em <strong>Releases → Create a new release</strong>, anexe o <code>nerviy-nero-latest.apk</code>, o checksum <code>.sha256</code> e publique com a tag <code>latest</code>.</li>
+        <li>Copie o link direto do asset (<code>https://github.com/.../releases/latest/download/nerviy-nero-latest.apk</code>) e salve abaixo para liberar o download direto.</li>
+      </ol>
+
+      <div id="creatorLinkEditor" style="margin-top: 28px;" hidden>
+        <h3 style="font-size:15px;font-weight:600;margin-bottom:6px;">Link público direto do APK (exclusivo do Criador)</h3>
+        <p style="font-size:13px;color:var(--text-secondary);">Apenas endereços <code>https://</code> públicos são aceitos. URLs <code>http://</code>, <code>localhost</code>, IPs locais e endereços de preview são bloqueados automaticamente.</p>
+        <form class="creator-form" id="officialLinkForm" novalidate>
+          <div class="field-row">
+            <input type="url" id="officialLinkInput" class="url-input" placeholder="https://www.mediafire.com/file/.../nerviy-nero-latest.apk/file" aria-label="URL pública HTTPS do APK">
+            <button type="submit" class="btn btn-primary" id="saveOfficialLinkBtn">Salvar link público</button>
+            <button type="button" class="btn btn-danger-ghost" id="clearOfficialLinkBtn" hidden>Limpar</button>
+          </div>
+          <p class="feedback" id="linkFormFeedback" style="margin-top:2px;"></p>
+        </form>
+      </div>
+
+      <p class="security-note" id="creatorSignInHint" style="margin-top:24px;">
+        Criador? <a href="/niy" style="color:var(--accent);text-decoration:none;">Entre na sua conta no app</a> para salvar ou atualizar o link público direto do APK diretamente por aqui.
+      </p>
     </section>
   </main>
 
   <footer class="footer">
-    <span>NERVIY-NERO · Central de Distribuição</span>
+    <span>NERVIY-NERO · Central de Distribuição Segura</span>
     <div>
       <a href="/niy">Voltar ao aplicativo</a>
     </div>
@@ -404,14 +716,24 @@
   <script>
     (function () {
       const $ = (id) => document.getElementById(id);
-      const feedback = (msg, tone = '') => {
-        const el = $('actionFeedback');
+      const CHECK_STORAGE_KEY = 'nerviy_release_checklist_v1';
+      const SAFE_GITHUB_LATEST = 'https://github.com/niyy7/NERVIY-NERO/releases/latest';
+
+      let cachedWorkflowData = null;
+      let latestActionsUrl = 'https://github.com/niyy7/NERVIY-NERO/actions/workflows/build-android-apk.yml';
+      let currentState = {
+        step3Done: false,
+        step4Done: false,
+        activePublicLink: '',
+      };
+
+      const feedback = (msg, tone = '', targetId = 'actionFeedback') => {
+        const el = $(targetId);
         if (!el) return;
         el.textContent = msg;
         el.className = `feedback${tone ? ` ${tone}` : ''}`;
       };
 
-      const SAFE_GITHUB_LATEST = 'https://github.com/niyy7/NERVIY-NERO/releases/latest';
       const isPrivateOrPreviewOrigin = (origin) => {
         try {
           const parsed = new URL(origin);
@@ -430,15 +752,156 @@
         }
       };
 
+      const isSafePublicHttpsUrl = (raw) => {
+        const clean = String(raw || '').trim();
+        if (!clean || !/^https:\/\//i.test(clean)) return false;
+        try {
+          const parsed = new URL(clean);
+          return parsed.protocol === 'https:' && !isPrivateOrPreviewOrigin(parsed.origin);
+        } catch {
+          return false;
+        }
+      };
+
+      const loadManualChecks = () => {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(CHECK_STORAGE_KEY) || '{}');
+          return {
+            step1: Boolean(parsed.step1),
+            step2: Boolean(parsed.step2),
+          };
+        } catch {
+          return { step1: false, step2: false };
+        }
+      };
+
+      const saveManualChecks = (checks) => {
+        try {
+          localStorage.setItem(CHECK_STORAGE_KEY, JSON.stringify(checks));
+        } catch {}
+      };
+
+      const renderChecklist = () => {
+        const manual = loadManualChecks();
+        const doneFlags = [manual.step1, manual.step2, currentState.step3Done, currentState.step4Done];
+        const firstPendingIdx = doneFlags.findIndex((d) => !d);
+        const completedCount = doneFlags.filter(Boolean).length;
+
+        const summary = $('checklistSummary');
+        if (summary) summary.textContent = `${completedCount} de 4 etapas concluídas`;
+
+        const labels = [
+          manual.step1 ? 'Concluído' : 'Pendente',
+          manual.step2 ? 'Concluído' : 'Pendente',
+          currentState.step3Done ? 'Concluído' : 'Aguardando Release',
+          currentState.step4Done ? 'Ativo' : 'Pendente',
+        ];
+
+        for (let i = 0; i < 4; i++) {
+          const row = $(`stepRow${i + 1}`);
+          const statusEl = $(`stepStatus${i + 1}`);
+          const toggle = $(`stepToggle${i + 1}`);
+          if (!row || !statusEl || !toggle) continue;
+          const isDone = doneFlags[i];
+          const isActive = !isDone && i === firstPendingIdx;
+          row.classList.toggle('is-done', isDone);
+          row.classList.toggle('is-active', isActive);
+          statusEl.textContent = labels[i];
+          toggle.textContent = isDone ? '✓' : String(i + 1);
+          if (i < 2) {
+            toggle.setAttribute('aria-pressed', String(isDone));
+          }
+        }
+      };
+
+      $('stepToggle1')?.addEventListener('click', () => {
+        const checks = loadManualChecks();
+        checks.step1 = !checks.step1;
+        saveManualChecks(checks);
+        renderChecklist();
+      });
+
+      $('stepToggle2')?.addEventListener('click', () => {
+        const checks = loadManualChecks();
+        checks.step2 = !checks.step2;
+        saveManualChecks(checks);
+        renderChecklist();
+      });
+
+      async function fetchWorkflowYaml() {
+        if (cachedWorkflowData) return cachedWorkflowData;
+        const res = await fetch('/api/system?action=workflow_yaml', { cache: 'no-store' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.content) {
+          throw new Error(data.error || 'Não foi possível carregar o workflow YAML.');
+        }
+        cachedWorkflowData = data;
+        if (data.createUrl) $('createWorkflowLink').href = data.createUrl;
+        if (data.settingsActionsUrl) $('openActionsSettingsBtn').href = data.settingsActionsUrl;
+        if ($('yamlPreviewText')) $('yamlPreviewText').value = data.content;
+        return data;
+      }
+
+      $('copyWorkflowBtn')?.addEventListener('click', async () => {
+        const btn = $('copyWorkflowBtn');
+        btn.disabled = true;
+        try {
+          const data = await fetchWorkflowYaml();
+          let copied = false;
+          try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              await navigator.clipboard.writeText(data.content);
+              copied = true;
+            }
+          } catch {}
+          if (copied) {
+            feedback('Workflow YAML copiado! Agora clique em "Abrir no GitHub (criar workflow)", cole o conteúdo e salve na branch main.', 'ok');
+          } else {
+            const box = $('yamlPreviewBox');
+            const ta = $('yamlPreviewText');
+            box.hidden = false;
+            $('toggleYamlPreviewBtn').setAttribute('aria-expanded', 'true');
+            ta.focus();
+            ta.select();
+            feedback('Área de transferência bloqueada pelo navegador — o YAML foi aberto e selecionado abaixo. Pressione Ctrl+C.', 'warn');
+          }
+        } catch (err) {
+          feedback(err.message || 'Falha ao carregar o workflow YAML.', 'err');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      $('toggleYamlPreviewBtn')?.addEventListener('click', async () => {
+        const box = $('yamlPreviewBox');
+        const btn = $('toggleYamlPreviewBtn');
+        const willOpen = box.hidden;
+        if (willOpen) {
+          try {
+            await fetchWorkflowYaml();
+          } catch (err) {
+            feedback(err.message || 'Falha ao carregar o workflow YAML.', 'err');
+            return;
+          }
+        }
+        box.hidden = !willOpen;
+        btn.setAttribute('aria-expanded', String(willOpen));
+        btn.textContent = willOpen ? 'Ocultar YAML' : 'Ver YAML';
+      });
+
       $('copyLinkBtn')?.addEventListener('click', async () => {
         const previewMode = isPrivateOrPreviewOrigin(window.location.origin);
-        const url = previewMode ? SAFE_GITHUB_LATEST : `${window.location.origin}/download/nexus`;
+        const url = currentState.activePublicLink && isSafePublicHttpsUrl(currentState.activePublicLink)
+          ? currentState.activePublicLink
+          : (previewMode ? SAFE_GITHUB_LATEST : `${window.location.origin}/download/nexus`);
         try {
           await navigator.clipboard.writeText(url);
           feedback(
-            previewMode
-              ? 'Link seguro do GitHub Releases copiado (preview privado protegido e não compartilhado).'
-              : 'Link da central copiado para a área de transferência.',
+            currentState.activePublicLink
+              ? 'Link público direto do APK copiado.'
+              : (previewMode
+                ? 'Link seguro do GitHub Releases copiado (preview privado protegido e não compartilhado).'
+                : 'Link da central copiado para a área de transferência.'),
             'ok'
           );
         } catch {
@@ -446,7 +909,18 @@
         }
       });
 
-      let latestActionsUrl = 'https://github.com/niyy7/NERVIY-NERO/actions/workflows/build-android-apk.yml';
+      document.querySelectorAll('[data-guide-tab]').forEach((tab) => {
+        tab.addEventListener('click', () => {
+          const target = tab.getAttribute('data-guide-tab');
+          document.querySelectorAll('[data-guide-tab]').forEach((t) => {
+            const active = t === tab;
+            t.classList.toggle('active', active);
+            t.setAttribute('aria-selected', String(active));
+          });
+          $('guideMediafire').hidden = target !== 'mediafire';
+          $('guidePublicRepo').hidden = target !== 'publicrepo';
+        });
+      });
 
       $('publishReleaseBtn')?.addEventListener('click', async () => {
         const btn = $('publishReleaseBtn');
@@ -467,11 +941,11 @@
             return;
           }
           if (res.status === 401 || res.status === 403) {
-            feedback('Entre com a conta do Criador no app para disparar o build automaticamente, ou abra o GitHub Actions.', 'warn');
+            feedback('Entre com a conta do Criador no app para disparar pelo servidor, ou crie/execute o workflow direto no GitHub Actions.', 'warn');
             return;
           }
           if (data.needsGithubToken) {
-            feedback('Nenhum token GitHub configurado no servidor. Abra o GitHub Actions e clique em "Run workflow" para publicar agora.', 'warn');
+            feedback('Nenhum token GitHub configurado no servidor. Use a etapa 2 para adicionar o workflow e rode direto no GitHub Actions.', 'warn');
             return;
           }
           feedback(data.error || 'Não foi possível disparar o build automaticamente.', 'err');
@@ -482,11 +956,66 @@
         }
       });
 
-      async function loadStatus() {
+      async function saveOfficialLink(rawUrl) {
+        const clean = String(rawUrl || '').trim();
+        if (clean && !isSafePublicHttpsUrl(clean)) {
+          feedback('Use um link público começando com https:// (links http, localhost ou de preview ais-dev/run.app são bloqueados).', 'err', 'linkFormFeedback');
+          return;
+        }
+        const saveBtn = $('saveOfficialLinkBtn');
+        const clearBtn = $('clearOfficialLinkBtn');
+        saveBtn.disabled = true;
+        clearBtn.disabled = true;
+        try {
+          const res = await fetch('/api/system?action=app_links', {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mediafireApkUrl: clean }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            feedback(data.error || 'Não foi possível salvar o link público.', 'err', 'linkFormFeedback');
+            return;
+          }
+          feedback(clean ? 'Link público salvo! O botão principal agora aponta para ele.' : 'Link público removido.', 'ok', 'linkFormFeedback');
+          await loadStatus(true);
+        } catch {
+          feedback('Falha de rede ao salvar o link público.', 'err', 'linkFormFeedback');
+        } finally {
+          saveBtn.disabled = false;
+          clearBtn.disabled = false;
+        }
+      }
+
+      $('officialLinkForm')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        saveOfficialLink($('officialLinkInput').value);
+      });
+
+      $('clearOfficialLinkBtn')?.addEventListener('click', () => {
+        $('officialLinkInput').value = '';
+        saveOfficialLink('');
+      });
+
+      $('refreshStatusBtn')?.addEventListener('click', async () => {
+        const btn = $('refreshStatusBtn');
+        btn.disabled = true;
+        feedback('Atualizando status ao vivo…', '');
+        try {
+          await loadStatus(true);
+          feedback('Status atualizado.', 'ok');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      async function loadStatus(force = false) {
+        const ghQuery = force ? '/api/system?action=github_release_status&refresh=1' : '/api/system?action=github_release_status';
         const [apkRes, ghRes, linksRes] = await Promise.all([
           fetch('/api/system?action=apk_status', { cache: 'no-store' }).catch(() => null),
-          fetch('/api/system?action=github_release_status', { cache: 'no-store' }).catch(() => null),
-          fetch('/api/system?action=app_links', { cache: 'no-store' }).catch(() => null),
+          fetch(ghQuery, { cache: 'no-store' }).catch(() => null),
+          fetch('/api/system?action=app_links', { cache: 'no-store', credentials: 'include' }).catch(() => null),
         ]);
 
         const apk = apkRes && apkRes.ok ? await apkRes.json().catch(() => ({})) : {};
@@ -496,33 +1025,55 @@
         if (gh.repo) $('heroRepo').textContent = gh.repo;
         if (gh.actionsUrl) {
           latestActionsUrl = gh.actionsUrl;
-          $('navActionsLink').href = gh.actionsUrl;
+          $('openActionsBtn').href = gh.actionsUrl;
         }
         if (gh.releasesPageUrl) {
           $('navReleasesLink').href = gh.releasesPageUrl;
-$('releasesBtn').href = gh.hasRelease ? gh.latestReleaseUrl : gh.releasesPageUrl;
-          $('releasesBtn').textContent = gh.hasRelease && gh.hasApkAsset ? 'Baixar APK oficial' : 'Ver Releases no GitHub';
+          $('releasesBtn').href = gh.hasRelease ? (gh.latestReleaseUrl || gh.releasesPageUrl) : gh.releasesPageUrl;
         }
         if (gh.bridgeAddonUrl) {
           $('bridgeAddonBtn').href = gh.bridgeAddonUrl;
         }
 
-        const vName = apk.versionName || '2.0.1';
-        const vCode = apk.versionCode || 201;
+        const vName = apk.versionName || '2.0.0';
+        const vCode = apk.versionCode || 200;
         const hashShort = apk.webBuildHash ? String(apk.webBuildHash).slice(0, 10) : '';
         $('heroVersion').textContent = `v${vName} · Build ${vCode}`;
         $('specVersion').textContent = `v${vName} (${vCode})`;
 
-        if (links.mediafireApkUrl) {
-          const mf = $('mediafireDownloadBtn');
-          mf.href = links.mediafireApkUrl;
-          mf.hidden = false;
+        const savedLink = links.mediafireApkUrl || '';
+        currentState.activePublicLink = savedLink;
+
+        const isCreator = Boolean(links.isCreator);
+        $('creatorLinkEditor').hidden = !isCreator;
+        $('creatorSignInHint').hidden = isCreator;
+        if (isCreator) {
+          $('officialLinkInput').value = savedLink;
+          $('clearOfficialLinkBtn').hidden = !savedLink;
         }
 
         const primaryBtn = $('primaryActionBtn');
+        primaryBtn.removeAttribute('download');
+        primaryBtn.removeAttribute('target');
+        primaryBtn.removeAttribute('rel');
         const stateEl = $('dlStateText');
+        $('dlFileSha').hidden = true;
 
-        if (apk.exists && !apk.apkBinaryStale && !apk.bundleStale && apk.downloadUrl) {
+        const localApkReady = Boolean(apk.exists && !apk.apkBinaryStale && !apk.bundleStale && apk.downloadUrl);
+        const ghApkReady = Boolean(gh.hasRelease && gh.hasApkAsset && gh.downloadUrl);
+
+        if (savedLink) {
+          $('dlFileName').textContent = 'nerviy-nero-latest.apk';
+          $('dlSubline').textContent = 'Link público direto configurado pelo Criador.';
+          $('specSize').textContent = 'Download direto';
+          $('specSource').textContent = savedLink.includes('mediafire.com') ? 'MediaFire' : 'Link público';
+          stateEl.textContent = 'Link ativo';
+          stateEl.className = 'state-text ok';
+          primaryBtn.href = savedLink;
+          primaryBtn.setAttribute('target', '_blank');
+          primaryBtn.setAttribute('rel', 'noopener noreferrer');
+          primaryBtn.textContent = `Baixar APK v${vName}`;
+        } else if (localApkReady) {
           $('dlFileName').textContent = apk.fileName || 'nerviy-nero-latest.apk';
           $('dlSubline').textContent = `Build local sincronizado com a versão web (${hashShort || 'atual'}).`;
           $('specSize').textContent = apk.sizeLabel || 'APK pronto';
@@ -536,7 +1087,7 @@ $('releasesBtn').href = gh.hasRelease ? gh.latestReleaseUrl : gh.releasesPageUrl
           primaryBtn.href = apk.downloadUrl;
           primaryBtn.setAttribute('download', 'nerviy-nero-latest.apk');
           primaryBtn.textContent = `Baixar APK v${vName}`;
-        } else if (gh.hasRelease && gh.hasApkAsset && gh.downloadUrl) {
+        } else if (ghApkReady) {
           $('dlFileName').textContent = gh.assetName || 'nerviy-nero-latest.apk';
           $('dlSubline').textContent = `Release ${gh.tagName || 'latest'} publicada no GitHub.`;
           $('specSize').textContent = gh.assetSizeLabel || 'APK Release';
@@ -545,40 +1096,39 @@ $('releasesBtn').href = gh.hasRelease ? gh.latestReleaseUrl : gh.releasesPageUrl
           stateEl.className = 'state-text ok';
           primaryBtn.href = gh.downloadUrl;
           primaryBtn.setAttribute('download', gh.assetName || 'nerviy-nero-latest.apk');
-          primaryBtn.textContent = `Baixar APK da Release`;
-        } else if (links.mediafireApkUrl) {
-          $('dlFileName').textContent = 'nerviy-nero-latest.apk';
-          $('dlSubline').textContent = 'Link oficial externo configurado pelo Criador.';
-          $('specSize').textContent = 'Externo';
-          $('specSource').textContent = 'Link oficial';
-          stateEl.textContent = 'Link externo';
-          stateEl.className = 'state-text ok';
-          primaryBtn.href = links.mediafireApkUrl;
-          primaryBtn.setAttribute('target', '_blank');
-          primaryBtn.setAttribute('rel', 'noopener noreferrer');
-          primaryBtn.textContent = 'Baixar APK Oficial';
+          primaryBtn.textContent = 'Baixar APK da Release';
         } else {
-          $('dlFileName').textContent = 'Nenhuma Release APK publicada ainda';
-          $('dlSubline').textContent = gh.error || 'O APK binário é compilado automaticamente pelo GitHub Actions.';
+          $('dlFileName').textContent = 'Aguardando primeira Release do APK';
+          $('dlSubline').textContent = gh.error || 'Siga o checklist abaixo para publicar o workflow no GitHub Actions e gerar o APK.';
           $('specSize').textContent = 'Pendente';
           $('specSource').textContent = 'GitHub Actions';
           stateEl.textContent = 'Sem APK publicado';
           stateEl.className = 'state-text warn';
-          primaryBtn.href = latestActionsUrl;
-          primaryBtn.setAttribute('target', '_blank');
-          primaryBtn.setAttribute('rel', 'noopener noreferrer');
-          primaryBtn.textContent = 'Gerar APK no GitHub Actions';
+          primaryBtn.href = '#checklist';
+          primaryBtn.textContent = 'Seguir checklist de Release';
         }
 
         if (gh.latestRunStatus) {
-          const runLabel = gh.latestRunConclusion || gh.latestRunStatus;
-          $('specActions').textContent = runLabel;
+          $('specActions').textContent = gh.latestRunConclusion || gh.latestRunStatus;
         } else {
           $('specActions').textContent = gh.tokenConfigured ? 'Pronto p/ disparo' : 'Manual no GitHub';
         }
+
+        currentState.step3Done = localApkReady || ghApkReady;
+        currentState.step4Done = Boolean(savedLink);
+
+        $('stepMeta3').textContent = currentState.step3Done
+          ? (ghApkReady ? `Release ${gh.tagName || 'latest'} publicada (${gh.assetSizeLabel || 'APK pronto'}).` : 'APK local compilado e sincronizado.')
+          : (gh.error || 'Aguardando primeira execução do workflow no GitHub Actions.');
+
+        $('stepMeta4').textContent = savedLink
+          ? `Link público HTTPS ativo (${savedLink.includes('mediafire.com') ? 'MediaFire' : 'link externo verificado'}).`
+          : 'Verificação automática ao vivo · nenhum link público salvo ainda.';
+
+        renderChecklist();
       }
 
-      loadStatus();
+      loadStatus(false);
     })();
   </script>
 </body>

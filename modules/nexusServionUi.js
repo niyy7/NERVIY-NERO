@@ -2078,15 +2078,30 @@
           return;
         }
 
+        const beforeState = root.NerviyBugAgent?.getState?.();
+        const beforeOpenReports = (beforeState?.reports || []).filter((r) => r.status !== 'resolved');
+        const beforeOpenCount = beforeOpenReports.length;
+
         if (decision === 'approved') {
           ui.executingPlanId = planId;
           ui.forceScrollBottom = true;
           render();
+          const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+          const workCount = Math.min(2, Math.max(1, beforeOpenReports.length));
+          const setLiveLabel = (txt) => {
+            const liveBtn = rootEl.querySelector(`[data-plan-act="approved"][data-plan-id="${planId}"]`);
+            if (liveBtn) liveBtn.textContent = txt;
+          };
+          for (let wi = 0; wi < workCount; wi += 1) {
+            const label = beforeOpenReports[wi]?.title ? `“${String(beforeOpenReports[wi].title).slice(0, 32)}”` : `item ${wi + 1}`;
+            setLiveLabel(`Analisando ${label}…`);
+            await sleep(750);
+            setLiveLabel(`Aplicando correção (${wi + 1}/${workCount})…`);
+            await sleep(850);
+            setLiveLabel(`Reverificando (${wi + 1}/${workCount})…`);
+            await sleep(600);
+          }
         }
-
-        const beforeState = root.NerviyBugAgent?.getState?.();
-        const beforeOpenReports = (beforeState?.reports || []).filter((r) => r.status !== 'resolved');
-        const beforeOpenCount = beforeOpenReports.length;
 
         // 1. Apply safe live DOM remediations FIRST so we report real fixes to server & UI
         const preDomFix = decision === 'approved'

@@ -41,7 +41,7 @@
     } catch {}
     const clean = String(customUrl || '').trim();
     if (clean) {
-      return `<div class="brand-mark-lg"><img class="brand-emblem-img" src="${esc(clean)}" alt="NEXUS AXIOM" /></div>`;
+      return `<div class="brand-mark-lg"><img class="brand-emblem-img" src="${esc(clean)}" alt="NERVIY-NERO" /></div>`;
     }
     return '<div class="brand-mark-lg">N</div>';
   }
@@ -117,6 +117,17 @@
     return `<span class="user-badges-inline">${parts.join('')}</span>`;
   }
 
+  function clampFramePos(val) {
+    const n = Number(val);
+    return Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : 50;
+  }
+
+  function clampFrameScale(val) {
+    const n = Number(val);
+    if (!Number.isFinite(n) || n <= 0) return 100;
+    return Math.max(100, Math.min(220, Math.round(n)));
+  }
+
   function renderAvatarHtml(user, size = 40, showStatusDot = true) {
     const initials = esc((user?.displayName || user?.username || 'NX').slice(0, 2).toUpperCase());
     const statusKey = user?.status?.state || 'online';
@@ -126,16 +137,17 @@
       : '';
     const av = user?.avatar;
     const avUrl = typeof av === 'object' && av !== null ? av.url : (typeof av === 'string' ? av : '');
-    const posX = typeof av === 'object' && av !== null ? (av.posX ?? 50) : 50;
-    const posY = typeof av === 'object' && av !== null ? (av.posY ?? 50) : 50;
-    const scale = typeof av === 'object' && av !== null ? (av.scale ?? 100) : 100;
+    const posX = typeof av === 'object' && av !== null ? clampFramePos(av.posX) : 50;
+    const posY = typeof av === 'object' && av !== null ? clampFramePos(av.posY) : 50;
+    const scale = typeof av === 'object' && av !== null ? clampFrameScale(av.scale) : 100;
     const isVideo = /^data:video\//.test(avUrl);
     const decoId = user?.flockCosmetics?.equipped?.avatarDecoration || '';
     const decoClass = decoId ? ` has-flock-deco flock-deco-${esc(decoId)}` : '';
+    const transformStyle = scale > 100 ? `;transform:scale(${(scale / 100).toFixed(2)})` : '';
 
     const mediaEl = isVideo
-      ? `<video src="${esc(avUrl)}" autoplay muted loop playsinline style="object-position:${posX}% ${posY}%;transform:scale(${scale / 100})"></video>`
-      : (avUrl ? `<img src="${esc(avUrl)}" alt="${esc(user.displayName || 'Avatar')}" style="object-position:${posX}% ${posY}%;transform:scale(${scale / 100})">` : `<span>${initials}</span>`);
+      ? `<video src="${esc(avUrl)}" autoplay muted loop playsinline style="object-position:${posX}% ${posY}%${transformStyle}"></video>`
+      : (avUrl ? `<img src="${esc(avUrl)}" alt="${esc(user.displayName || 'Avatar')}" style="object-position:${posX}% ${posY}%${transformStyle}">` : `<span>${initials}</span>`);
 
     return `
       <span class="nx-avatar${decoClass}" style="width:${size}px;height:${size}px">
@@ -223,9 +235,9 @@
 
   function openMediaCropModal({ url, isVideo, isGif, mode, currentCrop, onConfirm, onCancel }) {
     if (!url) return;
-    let curX = Math.max(0, Math.min(100, Math.round(Number(currentCrop?.posX ?? 50))));
-    let curY = Math.max(0, Math.min(100, Math.round(Number(currentCrop?.posY ?? 50))));
-    let curScale = Math.max(50, Math.min(350, Math.round(Number(currentCrop?.scale ?? 100))));
+    let curX = clampFramePos(currentCrop?.posX);
+    let curY = clampFramePos(currentCrop?.posY);
+    let curScale = clampFrameScale(currentCrop?.scale);
 
     let curRotation = 0;
     let curFormat = 'image/webp';
@@ -262,7 +274,7 @@
             <span class="crop-ctrl-label">🔍 Zoom: <strong id="cropZoomVal">${curScale}%</strong></span>
             <div class="crop-slider-wrap">
               <button class="crop-step-btn" id="cropZoomMinus" type="button" title="Diminuir zoom">-</button>
-              <input id="cropZoomSlider" type="range" min="50" max="350" value="${curScale}">
+              <input id="cropZoomSlider" type="range" min="100" max="220" value="${curScale}">
               <button class="crop-step-btn" id="cropZoomPlus" type="button" title="Aumentar zoom">+</button>
             </div>
           </div>
@@ -295,7 +307,7 @@
           ` : ''}
 
           <div class="crop-quick-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <button class="secondary-btn btn-xs" id="cropCenterBtn" type="button">◎ Centralizar</button>
+            <button class="secondary-btn btn-xs" id="cropCenterBtn" type="button">↺ Redefinir enquadramento (100%)</button>
             <button class="primary-btn btn-xs" id="cropUpscale7kBtn" type="button" style="background:linear-gradient(135deg,#0ea5e9,#7c3aed);color:#fff">✨ Ativar HD AI Upscale</button>
             <span class="crop-fmt-tag">${isVideo ? '🎬 Vídeo (máx 7s)' : (isGif ? '✨ GIF Animado' : '🖼️ Alta Definição')}</span>
           </div>
@@ -340,15 +352,15 @@
     updatePreview();
 
     zoomSlider.oninput = () => {
-      curScale = Number(zoomSlider.value);
+      curScale = clampFrameScale(zoomSlider.value);
       updatePreview();
     };
     modalEl.querySelector('#cropZoomMinus').onclick = () => {
-      curScale = Math.max(50, curScale - 15);
+      curScale = clampFrameScale(curScale - 10);
       updatePreview();
     };
     modalEl.querySelector('#cropZoomPlus').onclick = () => {
-      curScale = Math.min(350, curScale + 15);
+      curScale = clampFrameScale(curScale + 10);
       updatePreview();
     };
     xSlider.oninput = () => {
@@ -660,7 +672,7 @@
           <section class="auth-card auth-card-wide" role="dialog" aria-modal="true" aria-labelledby="authTitle">
             ${renderBrandMarkHtml()}
             <p class="eyebrow">ACESSO PRIVADO PROTEGIDO</p>
-            <h1 id="authTitle">NEXUS AXIOM</h1>
+            <h1 id="authTitle">NERVIY-NERO</h1>
             <p class="modal-copy">Este servidor exige o código de acesso privado antes da autenticação de conta.</p>
             <form id="authAccessForm">
               <label for="authCodeInput">Código de Acesso</label>
@@ -668,9 +680,6 @@
               <p id="authError" class="tone-err" role="alert"></p>
               <button class="primary-btn full-btn" type="submit">Desbloquear Servidor</button>
             </form>
-            <div style="margin-top:14px;display:flex;justify-content:center;">
-              <a class="secondary-btn full-btn" id="authAccessDownloadApkBtn" href="/download/nexus" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;border-color:rgba(56,189,248,0.45);color:#e0f2fe;font-weight:600;white-space:nowrap;">↓ Baixar APK Android</a>
-            </div>
           </section>
         `;
         container.querySelector('#authAccessForm').onsubmit = async (e) => {
@@ -698,8 +707,8 @@
           <div class="auth-head-row">
             ${renderBrandMarkHtml()}
             <div>
-              <p class="eyebrow">${closedBeta ? 'NEXUS AXIOM · CLOSED BETA (CONVITE EXCLUSIVO)' : 'NEXUS IDENTITY GATEWAY'}</p>
-              <h1 id="authTitle">Entrar no NEXUS AXIOM</h1>
+              <p class="eyebrow">${closedBeta ? 'NERVIY-NERO · CLOSED BETA (CONVITE EXCLUSIVO)' : 'NEXUS IDENTITY GATEWAY'}</p>
+              <h1 id="authTitle">Entrar no NERVIY-NERO</h1>
             </div>
           </div>
           <p class="modal-copy">${closedBeta
@@ -816,10 +825,6 @@
             <button class="secondary-btn full-btn" id="enterGuestBtn" type="button">Entrar como Convidado (Acesso Limitado)</button>
             <p class="auth-guest-note">Sem login, você pode explorar Central, Chat básico, Sistema Solar 3D, Google Maps e Terra ao Vivo.</p>
           `}
-          <div style="margin-top:14px;padding-top:14px;border-top:1px solid rgba(148,163,184,0.16);display:flex;flex-direction:column;gap:8px;align-items:stretch;">
-            <a class="secondary-btn full-btn" id="authDownloadApkBtn" href="/download/nexus" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border-color:rgba(56,189,248,0.52);background:rgba(56,189,248,0.08);color:#e0f2fe;font-weight:600;white-space:nowrap;">↓ Baixar APK Android (Link Seguro)</a>
-            <small style="text-align:center;color:#94a3b8;font-size:11.5px;">Distribuição oficial via GitHub Releases · sem links de preview privados.</small>
-          </div>
           ${window.NexusRuntime?.isInstalledAppMode?.() ? `
             <div style="margin-top:10px;display:flex;justify-content:center;">
               <button class="secondary-btn btn-xs" id="authInstallHubBtn" type="button">📶 Central do App / Wi-Fi Local</button>
@@ -1213,15 +1218,15 @@
 
     let bannerState = {
       url: user.banner?.url || '',
-      posX: Number(user.banner?.posX ?? 50),
-      posY: Number(user.banner?.posY ?? 50),
-      scale: Number(user.banner?.scale ?? 100),
+      posX: clampFramePos(user.banner?.posX),
+      posY: clampFramePos(user.banner?.posY),
+      scale: clampFrameScale(user.banner?.scale),
     };
     let avatarState = {
       url: typeof user.avatar === 'object' && user.avatar !== null ? (user.avatar.url || '') : (typeof user.avatar === 'string' ? user.avatar : ''),
-      posX: typeof user.avatar === 'object' && user.avatar !== null ? Number(user.avatar.posX ?? 50) : 50,
-      posY: typeof user.avatar === 'object' && user.avatar !== null ? Number(user.avatar.posY ?? 50) : 50,
-      scale: typeof user.avatar === 'object' && user.avatar !== null ? Number(user.avatar.scale ?? 100) : 100,
+      posX: typeof user.avatar === 'object' && user.avatar !== null ? clampFramePos(user.avatar.posX) : 50,
+      posY: typeof user.avatar === 'object' && user.avatar !== null ? clampFramePos(user.avatar.posY) : 50,
+      scale: typeof user.avatar === 'object' && user.avatar !== null ? clampFrameScale(user.avatar.scale) : 100,
     };
     let emblemDraft = user.isCreator ? { ...(user.creatorEmblem || {}) } : null;
 
@@ -1340,12 +1345,15 @@
                 </label>
               </div>
               <label>Zoom (<b id="pfCropScaleVal">${bannerState.scale}%</b>)
-                <input id="pfCropScale" type="range" min="50" max="350" value="${bannerState.scale}">
+                <input id="pfCropScale" type="range" min="100" max="220" value="${bannerState.scale}">
               </label>
             </div>
 
             <div class="banner-crop-controls" style="margin-top:12px">
-              <span class="eyebrow">AJUSTE DE FOTO DE PERFIL (AVATAR)</span>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+                <span class="eyebrow" style="margin:0">AJUSTE DE FOTO DE PERFIL (AVATAR)</span>
+                <button class="secondary-btn btn-xs" id="pfAvResetFrameBtn" type="button">↺ Redefinir enquadramento (100%)</button>
+              </div>
               <div class="form-grid">
                 <label>Avatar Posição X (<b id="pfAvCropXVal">${avatarState.posX}%</b>)
                   <input id="pfAvCropX" type="range" min="0" max="100" value="${avatarState.posX}">
@@ -1355,7 +1363,7 @@
                 </label>
               </div>
               <label>Avatar Zoom (<b id="pfAvCropScaleVal">${avatarState.scale}%</b>)
-                <input id="pfAvCropScale" type="range" min="50" max="350" value="${avatarState.scale}">
+                <input id="pfAvCropScale" type="range" min="100" max="220" value="${avatarState.scale}">
               </label>
             </div>
 
@@ -1660,44 +1668,17 @@
         </section>
       ` : ''}
 
-      <!-- Install as Standalone App & MediaFire APK (Shown inside Profile) -->
+      <!-- Install as Standalone Web App (APK download lives exclusively on Home) -->
       <section class="holo-panel profile-install-panel" id="profileInstallAppCard" style="margin-top:14px">
         <div class="panel-head-row">
           <div>
-            <h3>📱 Instalar NEXUS AXIOM no Celular (App + MediaFire)</h3>
-            <p class="panel-note">Instale como aplicativo em tela cheia (igual Claude ou ChatGPT) ou baixe o APK oficial pelo MediaFire para ter servidor Wi-Fi seguro, conector com todas as IAs e Blender do celular.</p>
+            <h3>📱 Instalar NERVIY como Web App</h3>
+            <p class="panel-note">Adicione o NERVIY à tela inicial em tela cheia (sem barra do navegador). O download do APK Android oficial fica exclusivamente no card da tela inicial.</p>
           </div>
         </div>
-        <div class="split-2" style="margin-top:10px">
-          <div class="install-option-box">
-            <strong>⚡ Instalar como Aplicativo Normal</strong>
-            <p style="font-size:12px;color:#cbd5e1;margin:6px 0 10px;line-height:1.45;">
-              Adiciona o NEXUS AXIOM direto à tela inicial do celular ou PC em janela própria sem barra do navegador, desbloqueando Wi-Fi Seguro, IAs do celular e Blender Mobile.
-            </p>
-            <button class="primary-btn full-btn" id="pfInstallPwaBtn" type="button">⚡ Instalar como Aplicativo (PWA)</button>
-            <div id="pfInstallGuideHint" class="install-guide-box" hidden style="margin-top:8px;padding:10px;border-radius:8px;background:rgba(42,200,255,0.1);border:1px solid rgba(42,200,255,0.3);font-size:12px;color:#e0f2fe;"></div>
-          </div>
-
-          <div class="install-option-box">
-            <strong>📦 Baixar APK via MediaFire</strong>
-            <p id="pfMediafireStatus" style="font-size:12px;color:#cbd5e1;margin:6px 0 10px;line-height:1.45;">Verificando link oficial do MediaFire…</p>
-            <div style="display:flex;flex-direction:column;gap:8px;">
-              <a class="primary-btn full-btn" id="pfMediafireDownloadLink" href="#" target="_blank" rel="noopener noreferrer" hidden style="text-align:center;text-decoration:none;">
-                📦 Baixar APK no MediaFire
-              </a>
-              <a class="secondary-btn full-btn" id="pfDirectApkFallbackLink" href="/downloads/nexus-axiom-beta.apk?v=109" download="nexus-axiom-beta.apk" style="text-align:center;text-decoration:none;">
-                ⬇ Baixar APK Direto (v1.0.9 · Build 109)
-              </a>
-            </div>
-            ${user.isCreator ? `
-              <form id="pfMediafireForm" style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(148,163,184,0.2);display:flex;flex-direction:column;gap:8px;">
-                <label style="font-size:11.5px;color:#93c5fd;">Link Oficial no MediaFire (Exclusivo Criador)
-                  <input id="pfMediafireUrlInput" type="url" placeholder="https://www.mediafire.com/file/..." value="">
-                </label>
-                <button class="secondary-btn btn-xs" id="pfSaveMediafireBtn" type="submit">💾 Salvar Link MediaFire</button>
-              </form>
-            ` : ''}
-          </div>
+        <div class="install-option-box" style="margin-top:10px">
+          <button class="primary-btn full-btn" id="pfInstallPwaBtn" type="button" style="min-height:44px;">⚡ Instalar como Aplicativo (PWA)</button>
+          <div id="pfInstallGuideHint" class="install-guide-box" hidden style="margin-top:8px;padding:10px;border-radius:8px;background:rgba(42,200,255,0.1);border:1px solid rgba(42,200,255,0.3);font-size:12px;color:#e0f2fe;"></div>
         </div>
       </section>
 
@@ -1964,21 +1945,39 @@
     const avX = container.querySelector('#pfAvCropX');
     const avY = container.querySelector('#pfAvCropY');
     const avS = container.querySelector('#pfAvCropScale');
+    const avResetBtn = container.querySelector('#pfAvResetFrameBtn');
+    const syncAvatarControls = () => {
+      if (avX) avX.value = avatarState.posX;
+      if (avY) avY.value = avatarState.posY;
+      if (avS) avS.value = avatarState.scale;
+      const xLbl = container.querySelector('#pfAvCropXVal');
+      const yLbl = container.querySelector('#pfAvCropYVal');
+      const sLbl = container.querySelector('#pfAvCropScaleVal');
+      if (xLbl) xLbl.textContent = `${avatarState.posX}%`;
+      if (yLbl) yLbl.textContent = `${avatarState.posY}%`;
+      if (sLbl) sLbl.textContent = `${avatarState.scale}%`;
+    };
     [avX, avY, avS].forEach((inp) => {
       if (!inp) return;
       inp.oninput = () => {
-        avatarState.posX = Number(avX.value);
-        avatarState.posY = Number(avY.value);
-        avatarState.scale = Number(avS.value);
-        container.querySelector('#pfAvCropXVal').textContent = `${avatarState.posX}%`;
-        container.querySelector('#pfAvCropYVal').textContent = `${avatarState.posY}%`;
-        container.querySelector('#pfAvCropScaleVal').textContent = `${avatarState.scale}%`;
+        avatarState.posX = clampFramePos(avX.value);
+        avatarState.posY = clampFramePos(avY.value);
+        avatarState.scale = clampFrameScale(avS.value);
+        syncAvatarControls();
         refreshAvatarPreview();
         triggerAutoSave(false, false);
       };
     });
+    if (avResetBtn) {
+      avResetBtn.onclick = async () => {
+        avatarState = { ...avatarState, posX: 50, posY: 50, scale: 100 };
+        syncAvatarControls();
+        refreshAvatarPreview();
+        await triggerAutoSave(true, true);
+      };
+    }
 
-    const openAvatarCropper = (mediaUrl) => {
+    const openAvatarCropper = (mediaUrl, isNewUpload = false) => {
       const isVid = /^data:video\//.test(mediaUrl || '');
       const isG = /^data:image\/gif/.test(mediaUrl || '');
       openMediaCropModal({
@@ -1986,23 +1985,15 @@
         isVideo: isVid,
         isGif: isG,
         mode: 'avatar',
-        currentCrop: avatarState,
+        currentCrop: isNewUpload ? { posX: 50, posY: 50, scale: 100 } : avatarState,
         onConfirm: async (crop) => {
           avatarState = {
             url: crop.url,
-            posX: crop.posX,
-            posY: crop.posY,
-            scale: crop.scale,
+            posX: clampFramePos(crop.posX),
+            posY: clampFramePos(crop.posY),
+            scale: clampFrameScale(crop.scale),
           };
-          if (avX) avX.value = crop.posX;
-          if (avY) avY.value = crop.posY;
-          if (avS) avS.value = crop.scale;
-          const xLbl = container.querySelector('#pfAvCropXVal');
-          const yLbl = container.querySelector('#pfAvCropYVal');
-          const sLbl = container.querySelector('#pfAvCropScaleVal');
-          if (xLbl) xLbl.textContent = `${crop.posX}%`;
-          if (yLbl) yLbl.textContent = `${crop.posY}%`;
-          if (sLbl) sLbl.textContent = `${crop.scale}%`;
+          syncAvatarControls();
           refreshAvatarPreview();
           await triggerAutoSave(true, true);
         },
@@ -2016,7 +2007,7 @@
         if (!file) return;
         try {
           const rawUrl = await processAvatarOrBannerFile(file, 900);
-          openAvatarCropper(rawUrl);
+          openAvatarCropper(rawUrl, true);
         } catch (err) {
           api.toast?.(err.message);
         }
@@ -2154,7 +2145,7 @@
       pfInstallBtn.onclick = async () => {
         const res = await window.NexusTriggerPwaInstall?.();
         if (res?.installed) {
-          api.toast?.('✅ NEXUS AXIOM instalado na sua tela inicial!');
+          api.toast?.('✅ NERVIY-NERO instalado na sua tela inicial!');
           return;
         }
         if (pfInstallGuide) {
@@ -2192,14 +2183,16 @@
       }
     };
 
-    fetch('/api/system?action=app_links', { headers: api.getAuthHeaders(), cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (d) syncProfileMediafire(d.mediafireApkUrl || '');
-      })
-      .catch(() => {
-        syncProfileMediafire('');
-      });
+    if (pfMediafireStatus || pfMediafireLink || pfMediafireInput) {
+      fetch('/api/system?action=app_links', { headers: api.getAuthHeaders(), cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d) syncProfileMediafire(d.mediafireApkUrl || '');
+        })
+        .catch(() => {
+          syncProfileMediafire('');
+        });
+    }
 
     const pfDirectApk = container.querySelector('#pfDirectApkFallbackLink');
     if (pfDirectApk) {
@@ -2653,7 +2646,7 @@
           ${renderBrandMarkHtml()}
           <div>
             <div class="beta-badge-row">
-              <span class="beta-pill-badge">NEXUS AXIOM · CLOSED BETA (ANDROID)</span>
+              <span class="beta-pill-badge">NERVIY-NERO · CLOSED BETA (ANDROID)</span>
               <span class="beta-status-badge ${isPending ? 'status-pending' : 'status-blocked'}">
                 ${isPending ? 'SOLICITAÇÃO EM ANÁLISE' : 'ACESSO NÃO AUTORIZADO'}
               </span>
@@ -2674,7 +2667,7 @@
         ${isPending ? `
           <div class="beta-gate-notice">
             <p><strong>Sua solicitação de acesso para a versão Beta Fechada está registrada!</strong></p>
-            <p>O acesso ao aplicativo é restrito e exclusivo por convite ou aprovação individual. Assim que sua conta for autorizada, o NEXUS AXIOM será liberado automaticamente com todas as permissões configuradas.</p>
+            <p>O acesso ao aplicativo é restrito e exclusivo por convite ou aprovação individual. Assim que sua conta for autorizada, o NERVIY-NERO será liberado automaticamente com todas as permissões configuradas.</p>
           </div>
 
           <div class="beta-invite-claim-box">
@@ -2696,7 +2689,7 @@
         ` : `
           <div class="beta-gate-notice tone-err-box">
             <p><strong>Acesso não autorizado ou suspenso nesta conta.</strong></p>
-            <p>Esta conta foi suspensa ou bloqueada na Beta Fechada do NEXUS AXIOM. Contate a administração caso precise reativar o acesso.</p>
+            <p>Esta conta foi suspensa ou bloqueada na Beta Fechada do NERVIY-NERO. Contate a administração caso precise reativar o acesso.</p>
           </div>
           <div class="beta-gate-actions">
             <button class="primary-btn full-btn" id="gateLogoutBtn" type="button">⎋ Sair da Conta</button>
@@ -2718,7 +2711,7 @@
           const data = await res.json();
           if (data.ok && data.user) {
             if (data.user.accessStatus === 'active') {
-              handlers.api.toast?.('Seu acesso foi aprovado! Bem-vindo ao NEXUS AXIOM.');
+              handlers.api.toast?.('Seu acesso foi aprovado! Bem-vindo ao NERVIY-NERO.');
               handlers.onUserUpdated(data.user);
               return;
             }
@@ -3654,7 +3647,7 @@
         btn.onclick = () => {
           const link = btn.dataset.shareInvite;
           if (window.NexusAndroid) {
-            window.NexusAndroid.shareInviteLink(link, 'Você foi convidado para a Beta Fechada do NEXUS AXIOM!');
+            window.NexusAndroid.shareInviteLink(link, 'Você foi convidado para a Beta Fechada do NERVIY-NERO!');
           }
         };
       });

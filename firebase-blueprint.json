@@ -258,6 +258,9 @@
         "intelligencePoints": {
           "type": "number"
         },
+        "intelligenceAuditVersion": {
+          "type": "number"
+        },
         "generation": {
           "type": "number"
         },
@@ -301,6 +304,105 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "KlyraProfile": {
+      "title": "KlyraProfile",
+      "description": "Owner-only KlyraTalk preferences, theme, language, and server-compatible age-tier metadata with 90-day TTL and contested flag.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "theme": { "type": "string", "enum": ["nexus-cyan", "violet-dusk", "slate-dark", "light"] },
+        "language": { "type": "string", "enum": ["pt-BR", "en-US", "es-ES"] },
+        "communityTier": { "type": "string", "enum": ["teen_sfw", "adult_18"] },
+        "isAdultVerified": { "type": "boolean" },
+        "ageVerifiedAt": { "type": "number" },
+        "ageRevalidateAfter": { "type": "number" },
+        "ageContested": { "type": "boolean" },
+        "pureMode": { "type": "boolean" },
+        "preferredCategories": { "type": "array" },
+        "clientUpdatedMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "theme", "language", "communityTier", "isAdultVerified", "ageVerifiedAt", "ageRevalidateAfter", "ageContested", "pureMode", "preferredCategories", "clientUpdatedMs", "createdAt", "updatedAt"]
+    },
+    "KlyraCharacter": {
+      "title": "KlyraCharacter",
+      "description": "User-authored KlyraTalk character card metadata synced to Firestore with versioning and soft-delete.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 48 },
+        "shortDescription": { "type": "string", "maxLength": 280 },
+        "category": { "type": "string", "maxLength": 40 },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "nsfw": { "type": "boolean" },
+        "tags": { "type": "array" },
+        "cardVersion": { "type": "number" },
+        "deletedAt": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "shortDescription", "category", "visibility", "nsfw", "tags", "createdAt", "updatedAt"]
+    },
+    "KlyraStory": {
+      "title": "KlyraStory",
+      "description": "User-authored interactive story container for KlyraTalk.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "world": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "nsfw": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "world", "description", "visibility", "nsfw", "createdAt", "updatedAt"]
+    },
+    "KlyraLorebook": {
+      "title": "KlyraLorebook",
+      "description": "User-authored lorebook with keyword-triggered world context.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "world": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 600 },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "world", "description", "visibility", "createdAt", "updatedAt"]
+    },
+    "KlyraEvent": {
+      "title": "KlyraEvent",
+      "description": "Creator-managed KlyraTalk community event.",
+      "type": "object",
+      "properties": {
+        "updatedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 800 },
+        "status": { "type": "string", "enum": ["active", "ended"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["updatedByUid", "title", "description", "status", "createdAt", "updatedAt"]
+    },
+    "AppWorkspaceState": {
+      "title": "AppWorkspaceState",
+      "description": "Owner-only compact snapshot of all app preferences, module settings, disabled modules, memories/projects summary, and UI state across refreshes and sessions.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "stateJson": { "type": "string", "maxLength": 240000 },
+        "klyraStateJson": { "type": "string", "maxLength": 120000 },
+        "clientUpdatedMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "stateJson", "klyraStateJson", "clientUpdatedMs", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -333,6 +435,30 @@
         "$ref": "#/entities/NerviyServionState"
       },
       "description": "Creator-only compact NEXUS SERVION intelligence and Human QA Bug Agent auto-saved snapshot."
+    },
+    "/klyraProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/KlyraProfile" },
+      "description": "Owner-only KlyraTalk settings and age-tier verification summary."
+    },
+    "/klyraCharacters/{characterId}": {
+      "schema": { "$ref": "#/entities/KlyraCharacter" },
+      "description": "Public or owner-private KlyraTalk character metadata."
+    },
+    "/klyraStories/{storyId}": {
+      "schema": { "$ref": "#/entities/KlyraStory" },
+      "description": "Public or owner-private KlyraTalk interactive story metadata."
+    },
+    "/klyraLorebooks/{lorebookId}": {
+      "schema": { "$ref": "#/entities/KlyraLorebook" },
+      "description": "Public or owner-private KlyraTalk lorebook metadata."
+    },
+    "/klyraEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/KlyraEvent" },
+      "description": "Creator-managed KlyraTalk events readable by verified users."
+    },
+    "/appWorkspaceState/{userId}": {
+      "schema": { "$ref": "#/entities/AppWorkspaceState" },
+      "description": "Owner-only full workspace settings, module preferences, and compact state synced automatically to Firestore."
     }
   }
 }
