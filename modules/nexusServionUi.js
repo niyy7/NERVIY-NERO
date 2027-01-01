@@ -1290,7 +1290,8 @@
                     </div>
                     <div class="ns-bug-ev">${esc(r.evidence || r.description)}</div>
                     <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                      <button class="ns-mini-btn primary" type="button" data-bug-fix="${esc(r.id)}">Corrigir no Chat</button>
+                      <button class="ns-mini-btn primary" type="button" data-bug-diagnose="${esc(r.id)}">Diagnosticar e Corrigir</button>
+                      <button class="ns-mini-btn" type="button" data-bug-fix="${esc(r.id)}">Abrir no Chat</button>
                       <button class="ns-mini-btn ${r.status === 'resolved' ? '' : 'green'}" type="button" data-bug-toggle="${esc(r.id)}" data-next-status="${r.status === 'resolved' ? 'open' : 'resolved'}">${r.status === 'resolved' ? 'Reabrir' : 'Resolvido'}</button>
                     </div>
                   </div>`;
@@ -1426,8 +1427,40 @@
         ? `<div class="ns-blender-mount" data-bp-id="${esc(m.blenderBlueprint.id)}"></div>`
         : '';
 
+      const patchHtml = m.patch
+        ? (() => {
+            const p = m.patch;
+            const diffLines = String(p.diffText || '').split('\n').map((line) => {
+              if (line.startsWith('-') && !line.startsWith('---')) return `<span class="diff-rem">${esc(line)}</span>`;
+              if (line.startsWith('+') && !line.startsWith('+++')) return `<span class="diff-add">${esc(line)}</span>`;
+              return esc(line);
+            }).join('\n');
+            const stLabel = p.status === 'applied' ? 'Aplicado com backup'
+              : (p.status === 'discarded' ? 'Descartado'
+                : (p.status === 'reverted' ? 'Revertido'
+                  : (p.autoPatchable ? 'Aguardando aprovação' : 'Diagnóstico somente leitura')));
+            return `<div class="ns-patch-card">
+              <div class="ns-patch-head">
+                <span class="ns-patch-file">${esc(p.file)} (linhas ${Number(p.startLine || 1)}-${Number(p.endLine || 1)})</span>
+                <span class="ns-tag ${p.status === 'applied' ? 'ok' : 'api'}">${esc(stLabel)}</span>
+              </div>
+              <div style="font-size:12px;color:#cbd5e1;line-height:1.45;">${esc(p.summary || '')}</div>
+              <div class="ns-patch-diff">${diffLines}</div>
+              <div class="ns-patch-actions">
+                ${p.status === 'pending_approval' && p.autoPatchable
+                  ? `<button class="ns-mini-btn green" type="button" data-patch-act="apply" data-patch-id="${esc(p.id)}">Aprovar e Aplicar</button>
+                     <button class="ns-mini-btn" type="button" data-patch-act="discard" data-patch-id="${esc(p.id)}">Descartar</button>`
+                  : ''}
+                ${p.status === 'applied' && p.backupId
+                  ? `<button class="ns-mini-btn" type="button" data-patch-act="revert" data-patch-id="${esc(p.id)}">Reverter Backup</button>`
+                  : ''}
+              </div>
+            </div>`;
+          })()
+        : '';
+
       return `<div class="ns-msg ${m.role === 'user' ? 'user' : 'assistant'}">
-        <div class="ns-bubble">${thoughtHtml}<div class="ns-msg-text">${esc(m.text)}</div>${blenderHtml}${alertHtml}${planHtml}</div>
+        <div class="ns-bubble">${thoughtHtml}<div class="ns-msg-text">${esc(m.text)}</div>${blenderHtml}${alertHtml}${patchHtml}${planHtml}</div>
         ${m.meta ? `<div class="ns-meta-tag">${esc(m.meta)}</div>` : ''}
       </div>`;
     }).join('');
@@ -1469,7 +1502,7 @@
           <span class="ns-brand-sub">NERVIY Core · Época ${Number(ui.neuralModel?.epoch) || 0}</span>
         </div>
         <div class="ns-top-actions">
-          <button class="ns-action-btn ${ui.releasesOpen ? 'active' : ''}" id="nsOpenReleasesBtn" type="button">Lançamentos</button>
+          <button class="ns-action-btn ${ui.releasesOpen ? 'active' : ''}" id="nsOpenReleasesBtn" type="button">Central de Liberação</button>
           <button class="ns-action-btn" id="nsTopSweepBtn" type="button">${ba?.sweeping ? 'Varrendo…' : 'Varrer'}</button>
           <button class="ns-action-btn ${ui.drawerOpen ? 'active' : ''}" id="nsToggleDrawerBtn" type="button">
             Painel
@@ -1520,6 +1553,7 @@
           isCreator: true,
           apiFetch: authedFetch,
           showToast: (msg) => { try { root.NexusShowToast?.(msg); } catch {} },
+          onScheduleChanged: () => { try { root.NexusApplyControlLocks?.(); } catch {} },
         });
       }
       return;
@@ -1888,6 +1922,10 @@
         body: JSON.stringify({
           action: 'plan_chat',
           prompt,
+          history: ui.chatMessages
+            .filter((m) => m && !m.isLive && m.text)
+            .slice(-10)
+            .map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', text: String(m.text).slice(0, 600) })),
           clientErrors,
           clientOpenReports,
           notifiedBugIds: ui.notifiedBugIds.slice(-200),
@@ -2111,6 +2149,92 @@
       sendChatPrompt(batch);
     });
 
+    rootEl.querySelectorAll('[data-bug-diagnose]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const bugId = btn.getAttribute('data-bug-diagnose');
+        const rep = root.NerviyBugAgent?.getState?.()?.reports?.find((r) => r.id === bugId) || { id: bugId };
+        btn.disabled = true;
+        btn.textContent = 'Lendo código…';
+        if (root.innerWidth <= 780) ui.drawerOpen = false;
+        try {
+          const res = await authedFetch('/api/servion', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'bug_diagnose_patch',
+              bugId,
+              bug: {
+                id: rep.id,
+                title: rep.title,
+                area: rep.area,
+                category: rep.category,
+                detail: rep.evidence || rep.description || '',
+              },
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.patch) throw new Error(data.error || 'Falha ao diagnosticar o arquivo.');
+          ui.chatMessages.push({
+            id: `msg_${Date.now()}`,
+            role: 'assistant',
+            kind: 'chat',
+            text: `Diagnóstico real concluído para "${rep.title || bugId}". Revise o trecho Antes/Depois abaixo antes de aprovar:`,
+            patch: data.patch,
+            meta: 'Diagnóstico em servidor · aprovação obrigatória',
+          });
+          ui.forceScrollBottom = true;
+        } catch (err) {
+          ui.chatMessages.push({
+            id: `msg_${Date.now()}`,
+            role: 'assistant',
+            kind: 'chat',
+            text: `Não consegui gerar o diagnóstico agora: ${err?.message || 'erro desconhecido'}`,
+          });
+        } finally {
+          render();
+        }
+      });
+    });
+
+    rootEl.querySelectorAll('[data-patch-act]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const act = btn.getAttribute('data-patch-act');
+        const patchId = btn.getAttribute('data-patch-id');
+        const msg = ui.chatMessages.find((m) => m.patch?.id === patchId);
+        if (!msg) return;
+        btn.disabled = true;
+        const actionMap = { apply: 'bug_apply_patch', discard: 'bug_discard_patch', revert: 'bug_revert_patch' };
+        try {
+          const res = await authedFetch('/api/servion', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: actionMap[act], patchId, approved: act === 'apply' }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || 'Ação recusada pelo servidor.');
+          if (data.patch) msg.patch = data.patch;
+          if (act === 'apply') {
+            if (msg.patch?.bugId) root.NerviyBugAgent?.setReportStatus?.(msg.patch.bugId, 'resolved');
+            msg.meta = `Patch aplicado em ${data.file || msg.patch?.file} · backup salvo`;
+          } else if (act === 'revert') {
+            if (msg.patch?.bugId) root.NerviyBugAgent?.setReportStatus?.(msg.patch.bugId, 'open');
+            msg.meta = 'Backup restaurado com sucesso';
+          } else {
+            msg.meta = 'Proposta descartada';
+          }
+        } catch (err) {
+          ui.chatMessages.push({
+            id: `msg_${Date.now()}`,
+            role: 'assistant',
+            kind: 'chat',
+            text: `Erro ao processar correção: ${err?.message || 'falha inesperada'}`,
+          });
+        } finally {
+          render();
+        }
+      });
+    });
+
     rootEl.querySelectorAll('[data-bug-fix]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const rep = root.NerviyBugAgent?.getState?.()?.reports?.find((r) => r.id === btn.getAttribute('data-bug-fix'));
@@ -2332,7 +2456,13 @@
     });
   }
 
+  function isCreatorClient() {
+    if (typeof root.__nexusIsCreatorSession === 'function') return Boolean(root.__nexusIsCreatorSession());
+    return Boolean(root.NexusFeatureScheduler?.getState?.()?.isCreator);
+  }
+
   async function refreshFromServer() {
+    if (!isCreatorClient()) return;
     try {
       const hdrs = getAuthHeaders();
       if (!hdrs || (!hdrs.Authorization && !hdrs.authorization && !hdrs['x-nexus-session'])) return;
@@ -2352,6 +2482,10 @@
   }
 
   function open() {
+    if (!isCreatorClient()) {
+      try { root.NexusShowToast?.('NERVIY SERVION é exclusivo do Criador.'); } catch {}
+      return;
+    }
     injectStyles();
     loadLocalCache();
     if (ui.cells.length === 0) seedAmbient();
@@ -2403,6 +2537,10 @@
   }
 
   function openWithPrompt(promptText, opts = {}) {
+    if (!isCreatorClient()) {
+      try { root.NexusShowToast?.('NERVIY SERVION é exclusivo do Criador.'); } catch {}
+      return;
+    }
     open();
     if (opts.openDrawer) {
       ui.drawerOpen = true;

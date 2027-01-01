@@ -71,7 +71,31 @@ function inspectApkBinary() {
   }
 }
 
-async function handlePing(req, res) {
+async function handlePing(req, res, urlObj = null) {
+  const vercelRegion = String(process.env.VERCEL_REGION || '').trim().toLowerCase();
+  const isSaoPaulo = vercelRegion === 'gru1';
+  const isCloudRunPreview = Boolean(process.env.K_SERVICE || process.env.GOOGLE_CLOUD_PROJECT);
+  const serverRegion = isSaoPaulo
+    ? 'gru1'
+    : (vercelRegion || (isCloudRunPreview ? 'us-east1' : 'local'));
+  const edgeNode = isSaoPaulo
+    ? 'BR-GRU (São Paulo)'
+    : (isCloudRunPreview ? 'US-EAST1 (Preview Cloud Run)' : (vercelRegion ? vercelRegion.toUpperCase() : 'Servidor Local'));
+
+  const wantFull = Boolean(urlObj && (urlObj.searchParams.get('full') === '1' || urlObj.searchParams.get('diag') === '1'));
+  if (!wantFull) {
+    // Pure lightweight RTT probe: zero disk I/O, zero APK read, zero auth lookup overhead.
+    return sendJson(res, 200, {
+      ok: true,
+      serverTime: Date.now(),
+      iso: new Date().toISOString(),
+      serverRegion,
+      edgeNode,
+      isSaoPaulo,
+      nominalMs: isSaoPaulo ? 8 : (isCloudRunPreview ? 165 : 1),
+    });
+  }
+
   const cur = await getCurrentUserAsync(req, res);
   if (cur === undefined) return;
   const isCreator = Accounts.isVerifiedCreatorUser(cur);
@@ -100,15 +124,6 @@ async function handlePing(req, res) {
     });
   }
 
-  const vercelRegion = String(process.env.VERCEL_REGION || '').trim().toLowerCase();
-  const isSaoPaulo = vercelRegion === 'gru1';
-  const isCloudRunPreview = Boolean(process.env.K_SERVICE || process.env.GOOGLE_CLOUD_PROJECT);
-  const serverRegion = isSaoPaulo
-    ? 'gru1'
-    : (vercelRegion || (isCloudRunPreview ? 'us-east1' : 'local'));
-  const edgeNode = isSaoPaulo
-    ? 'BR-GRU (São Paulo)'
-    : (isCloudRunPreview ? 'US-EAST1 (Preview Cloud Run)' : (vercelRegion ? vercelRegion.toUpperCase() : 'Servidor Local'));
   return sendJson(res, 200, {
     ok: true,
     serverTime: Date.now(),
@@ -258,7 +273,7 @@ module.exports = async function handler(req, res) {
       res.setHeader('Allow', 'GET');
       return sendJson(res, 405, { error: 'Método não permitido.' });
     }
-    return handlePing(req, res);
+    return handlePing(req, res, url);
   }
 
   if (!isAuthorized(req)) {

@@ -14,6 +14,7 @@ const DurableApi = require('../lib/durableApi');
 const ServionCore = require('../lib/nerviyServionCore');
 const NerviyNative = require('../lib/nerviyNativeAi');
 const NeroVault = require('../lib/neroKnowledgeVault');
+const ServionPatch = require('../lib/servionPatchCore');
 const { getCurrentUser, checkSameOrigin } = require('./auth');
 
 function sendJson(res, status, body) {
@@ -67,6 +68,9 @@ async function handler(req, res) {
       return sendJson(res, 401, { error: 'Faça login para acessar o NEXUS SERVION.' });
     }
     const isCreator = Accounts.isVerifiedCreatorUser(currentUser);
+    if (!isCreator) {
+      return sendJson(res, 403, { error: 'NERVIY SERVION é exclusivo do Criador.' });
+    }
     const store = ServionCore.readStore();
     if (action === 'overview') {
       return sendJson(res, 200, {
@@ -75,11 +79,9 @@ async function handler(req, res) {
       });
     }
     if (action === 'export') {
-      if (!isCreator) return sendJson(res, 403, { error: 'Apenas o Criador pode exportar o estado completo.' });
       return sendJson(res, 200, { ok: true, app: 'NERVIY-NERO', exportedAt: new Date().toISOString(), store, neroVault: NeroVault.readVault() });
     }
     if (action === 'nero_vault_export') {
-      if (!isCreator) return sendJson(res, 403, { error: 'Apenas o Criador pode ler o cofre completo do NERO.' });
       const vault = NeroVault.readVault();
       return sendJson(res, 200, { ok: true, vault, summary: NeroVault.getVaultSummary(vault) });
     }
@@ -123,6 +125,9 @@ async function handler(req, res) {
     return sendJson(res, 401, { error: 'Autenticação necessária.' });
   }
   const isCreator = Accounts.isVerifiedCreatorUser(currentUser);
+  if (!isCreator) {
+    return sendJson(res, 403, { error: 'NERVIY SERVION é exclusivo do Criador.' });
+  }
   const store = ServionCore.readStore();
 
   // ---- Independent NERO Verified Web Learner (Start / Pausar / Manual Step) ----
@@ -152,6 +157,7 @@ async function handler(req, res) {
         validatedFacts.push({
           ...check.record,
           id: String(item.id || check.record.id).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 120) || check.record.id,
+          contentTier: item.contentTier === 'adulto_18' || check.record.contentTier === 'adulto_18' ? 'adulto_18' : 'geral',
           updatedAt: Number(item.clientUpdatedMs || item.updatedAt || check.record.updatedAt),
         });
       }
@@ -160,9 +166,15 @@ async function handler(req, res) {
     const cloudTs = Number(cloudState?.clientUpdatedMs || 0);
     const localEmpty = currentVault.records.length === 0;
     const shouldAdoptState = Boolean(cloudState && (localEmpty || cloudTs > Number(currentVault.updatedAt || 0)));
+    const existingQueue = Array.isArray(currentVault.discoveredQueue) ? currentVault.discoveredQueue : [];
+    const incomingQueue = Array.isArray(body.discoveredQueue || cloudState?.discoveredQueue)
+      ? (body.discoveredQueue || cloudState?.discoveredQueue).filter((q) => typeof q === 'string').slice(0, 500)
+      : [];
+    const mergedQueue = Array.from(new Set([...existingQueue, ...incomingQueue])).slice(0, 500);
     const nextPatch = {
       ...currentVault,
       records: validatedFacts,
+      discoveredQueue: mergedQueue,
       enabled: shouldAdoptState && typeof cloudState.enabled === 'boolean' ? cloudState.enabled : currentVault.enabled,
       topicCursor: shouldAdoptState && Number.isFinite(Number(cloudState.topicCursor))
         ? Math.max(currentVault.topicCursor, Math.floor(Number(cloudState.topicCursor)))
@@ -236,6 +248,87 @@ async function handler(req, res) {
         ? 'Marcado como aguardando reteste — somente um teste real aprovado marca como verified_resolved.'
         : '',
     });
+  }
+
+  // ---- Creator-only Real Bug Diagnosis & Approval-Gated Source Patching ----
+  if (postAction === 'bug_diagnose_patch') {
+    if (!isCreator) return sendJson(res, 403, { error: 'Exclusivo do Criador.' });
+    const bugObj = (body.bug && typeof body.bug === 'object')
+      ? body.bug
+      : store.bugAgent.reports.find((r) => r.id === body.bugId) || { id: String(body.bugId || ''), title: String(body.title || ''), area: String(body.area || ''), detail: String(body.detail || '') };
+    const diag = ServionPatch.diagnoseBugAndBuildPatch(bugObj, {
+      targetFile: body.targetFile,
+      targetContent: body.targetContent,
+      replacementContent: body.replacementContent,
+      summary: body.summary,
+    });
+    if (!diag.ok) return sendJson(res, 400, diag);
+    if (!Array.isArray(store.patchProposals)) store.patchProposals = [];
+    store.patchProposals.unshift(diag.patch);
+    store.patchProposals = store.patchProposals.slice(0, 40);
+    ServionCore.writeStore(store);
+    return sendJson(res, 200, { ok: true, patch: diag.patch });
+  }
+
+  if (postAction === 'bug_apply_patch') {
+    if (!isCreator) return sendJson(res, 403, { error: 'Exclusivo do Criador.' });
+    if (body.approved !== true) {
+      return sendJson(res, 400, { ok: false, error: 'Confirme explicitamente a aprovação antes de aplicar a correção.' });
+    }
+    if (!Array.isArray(store.patchProposals)) store.patchProposals = [];
+    const patch = store.patchProposals.find((p) => p.id === body.patchId);
+    if (!patch) return sendJson(res, 404, { ok: false, error: 'Proposta de correção não encontrada.' });
+    const out = ServionPatch.applyApprovedPatch(patch, { approved: true });
+    if (!out.ok) {
+      patch.status = out.rolledBack ? 'rolled_back' : patch.status;
+      patch.lastError = out.error;
+      ServionCore.writeStore(store);
+      return sendJson(res, 400, out);
+    }
+    patch.status = 'applied';
+    patch.backupId = out.backupId;
+    patch.appliedAt = out.appliedAt;
+    if (patch.bugId) {
+      const targetBug = store.bugAgent.reports.find((r) => r.id === patch.bugId);
+      if (targetBug) {
+        targetBug.status = 'verified_resolved';
+        targetBug.resolvedAt = Date.now();
+        targetBug.resolvedByPatchId = patch.id;
+      }
+    }
+    ServionCore.writeStore(store);
+    return sendJson(res, 200, { ok: true, patch, ...out, bugAgent: store.bugAgent });
+  }
+
+  if (postAction === 'bug_discard_patch') {
+    if (!isCreator) return sendJson(res, 403, { error: 'Exclusivo do Criador.' });
+    if (!Array.isArray(store.patchProposals)) store.patchProposals = [];
+    const patch = store.patchProposals.find((p) => p.id === body.patchId);
+    if (!patch) return sendJson(res, 404, { ok: false, error: 'Proposta não encontrada.' });
+    patch.status = 'discarded';
+    patch.discardedAt = Date.now();
+    ServionCore.writeStore(store);
+    return sendJson(res, 200, { ok: true, patch });
+  }
+
+  if (postAction === 'bug_revert_patch') {
+    if (!isCreator) return sendJson(res, 403, { error: 'Exclusivo do Criador.' });
+    if (!Array.isArray(store.patchProposals)) store.patchProposals = [];
+    const patch = store.patchProposals.find((p) => p.id === body.patchId);
+    if (!patch) return sendJson(res, 404, { ok: false, error: 'Proposta não encontrada.' });
+    const rev = ServionPatch.revertPatchBackup(patch);
+    if (!rev.ok) return sendJson(res, 400, rev);
+    patch.status = 'reverted';
+    patch.revertedAt = rev.revertedAt;
+    if (patch.bugId) {
+      const targetBug = store.bugAgent.reports.find((r) => r.id === patch.bugId);
+      if (targetBug && targetBug.resolvedByPatchId === patch.id) {
+        targetBug.status = 'open';
+        targetBug.resolvedAt = 0;
+      }
+    }
+    ServionCore.writeStore(store);
+    return sendJson(res, 200, { ok: true, patch, ...rev, bugAgent: store.bugAgent });
   }
 
   // ---- Block passive chat XP inflation & support verified intelligence reset ----
@@ -363,6 +456,8 @@ async function handler(req, res) {
       clientErrors: Array.isArray(body.clientErrors) ? body.clientErrors : [],
       clientOpenReports: Array.isArray(body.clientOpenReports) ? body.clientOpenReports : [],
       notifiedBugIds: Array.isArray(body.notifiedBugIds) ? body.notifiedBugIds : [],
+      history: Array.isArray(body.history) ? body.history.slice(-12) : [],
+      neroVault: NeroVault.getVaultSummary(),
     });
 
     if (nativeOut.mode === 'blender_preview') {

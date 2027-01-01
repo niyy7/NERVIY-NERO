@@ -7,22 +7,50 @@
   }
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
   const DEFAULT_CATALOG = [
-    { id: 'feature:central', kind: 'feature', target: 'central', label: 'Central NEXUS · Telemetria' },
-    { id: 'feature:chat', kind: 'feature', target: 'chat', label: 'Chat Neural Multiagente' },
-    { id: 'feature:solar', kind: 'feature', target: 'solar', label: 'Sistema Solar, Galáxia & Universo 3D' },
-    { id: 'feature:maps', kind: 'feature', target: 'maps', label: 'Google Maps Platform' },
-    { id: 'feature:earth-live', kind: 'feature', target: 'earth-live', label: 'Terra ao Vivo 3D & MAHORAGA' },
-    { id: 'feature:blender-studio', kind: 'feature', target: 'blender-studio', label: 'Blender Studio 3D Ultra' },
-    { id: 'feature:mine-pc', kind: 'feature', target: 'mine-pc', label: 'Mine PC Cockpit 3D' },
-    { id: 'feature:klyra', kind: 'feature', target: 'klyra', label: 'KlyraTalk (Personagens IA)' },
-    { id: 'feature:flock', kind: 'feature', target: 'flock', label: 'FLOCK Rede Social & Loja VEYRA' },
-    { id: 'feature:music', kind: 'feature', target: 'music', label: 'Hub Musical · SoundCloud' },
-    { id: 'feature:projects', kind: 'feature', target: 'projects', label: 'Projetos & Memória IA' },
-    { id: 'feature:missions', kind: 'feature', target: 'missions', label: 'Missões & Recompensas' },
-    { id: 'feature:skills', kind: 'feature', target: 'skills', label: 'Central de Skills (18+5)' },
-    { id: 'feature:vision', kind: 'feature', target: 'vision', label: 'OLHO Câmera & Visão de Tela' },
-    { id: 'feature:leaderboard', kind: 'feature', target: 'leaderboard', label: 'Ranking Econômico VEYRA' },
+    { id: 'feature:central', kind: 'feature', category: 'sistema', target: 'central', label: 'Central NEXUS · Telemetria', desc: 'Painel inicial com status real do servidor, latência e atalhos rápidos para todos os módulos.' },
+    { id: 'feature:chat', kind: 'feature', category: 'chat', target: 'chat', label: 'Chat Neural Multiagente', desc: 'Conversa principal com NERO e demais IAs, voz sincronizada e histórico salvo na nuvem.' },
+    { id: 'feature:klyra', kind: 'feature', category: 'social', target: 'klyra', label: 'KlyraTalk (Personagens IA)', desc: 'Salas e personagens conversacionais com galeria, voz e regras globais aplicadas.' },
+    { id: 'feature:flock', kind: 'feature', category: 'social', target: 'flock', label: 'FLOCK Rede Social & Loja VEYRA', desc: 'Feed social, perfis personalizados, comunidades e cosméticos da economia virtual VEYRA.' },
+    { id: 'feature:music', kind: 'feature', category: 'social', target: 'music', label: 'Hub Musical · SoundCloud', desc: 'Player de música integrado com playlists, busca e atividade musical compartilhável.' },
+    { id: 'feature:vision', kind: 'feature', category: 'voz', target: 'vision', label: 'OLHO Câmera & Visão de Tela', desc: 'Análise visual por câmera ou captura de tela com leitura rápida e resposta no chat.' },
+    { id: 'feature:solar', kind: 'feature', category: 'lab3d', target: 'solar', label: 'Sistema Solar, Galáxia & Universo 3D', desc: 'Exploração espacial interativa em 3D com órbitas reais e escala astronômica.' },
+    { id: 'feature:maps', kind: 'feature', category: 'lab3d', target: 'maps', label: 'Google Maps Platform', desc: 'Mapa vetorial interativo para busca de locais, coordenadas e planejamento de rotas.' },
+    { id: 'feature:earth-live', kind: 'feature', category: 'lab3d', target: 'earth-live', label: 'Terra ao Vivo 3D & MAHORAGA', desc: 'Globo 3D em tempo real com rotas submarinas, diagnóstico e simulação de reparos.' },
+    { id: 'feature:blender-studio', kind: 'feature', category: 'lab3d', target: 'blender-studio', label: 'Blender Studio 3D Ultra', desc: 'Estúdio 3D com preview ao vivo e exportação de cenas/scripts para Blender.' },
+    { id: 'feature:mine-pc', kind: 'feature', category: 'lab3d', target: 'mine-pc', label: 'Mine PC Cockpit 3D', desc: 'Cockpit 3D interativo para comandos rápidos e ambiente estilo desktop futurista.' },
+    { id: 'feature:projects', kind: 'feature', category: 'sistema', target: 'projects', label: 'Projetos & Memória IA', desc: 'Organização de projetos ativos e memórias salvas por conta para dar contexto ao chat.' },
+    { id: 'feature:missions', kind: 'feature', category: 'sistema', target: 'missions', label: 'Missões & Recompensas', desc: 'Metas e tarefas internas que recompensam contas com créditos virtuais VEYRA.' },
+    { id: 'feature:skills', kind: 'feature', category: 'voz', target: 'skills', label: 'Central de Skills (18+5)', desc: 'Coleção de ferramentas e atalhos especializados para programação, mídia e produtividade.' },
+    { id: 'feature:leaderboard', kind: 'feature', category: 'social', target: 'leaderboard', label: 'Ranking Econômico VEYRA', desc: 'Classificação global e regional dos membros que optaram por exibir o perfil.' },
   ];
+
+  const CATEGORY_META = [
+    { id: 'all', label: 'Todas' },
+    { id: 'chat', label: 'Chat & IAs' },
+    { id: 'voz', label: 'Voz & Criação' },
+    { id: 'social', label: 'Social & Mídia' },
+    { id: 'lab3d', label: 'Lab 3D & Mapas' },
+    { id: 'sistema', label: 'Sistema & Regras' },
+    { id: 'adult18', label: 'Contas 18+' },
+  ];
+
+  const TARGET_CATEGORY_MAP = {
+    central: 'sistema',
+    projects: 'sistema',
+    missions: 'sistema',
+    chat: 'chat',
+    vision: 'voz',
+    skills: 'voz',
+    klyra: 'social',
+    flock: 'social',
+    music: 'social',
+    leaderboard: 'social',
+    solar: 'lab3d',
+    maps: 'lab3d',
+    'earth-live': 'lab3d',
+    'blender-studio': 'lab3d',
+    'mine-pc': 'lab3d',
+  };
 
   let scheduleState = {
     catalog: [...DEFAULT_CATALOG],
@@ -34,8 +62,12 @@
     updatedAt: 0,
   };
 
-  let uiFilter = 'all';
+  let uiCategory = 'all';
   let uiQuery = '';
+  let adultUsersCache = [];
+  let adultUsersLoaded = false;
+  let adultUsersLoading = false;
+  let adultUsersError = '';
   let tickerId = null;
   let lastLockSnapshot = {};
   const mountedContainers = new Set();
@@ -48,6 +80,22 @@
     })[c]);
   }
 
+  function inferCategory(entry) {
+    if (entry.category) return entry.category;
+    if (entry.kind === 'ai') return 'chat';
+    return TARGET_CATEGORY_MAP[entry.target] || 'sistema';
+  }
+
+  function inferDescription(entry) {
+    if (entry.desc) return entry.desc;
+    const base = DEFAULT_CATALOG.find((c) => c.id === entry.id);
+    if (base?.desc) return base.desc;
+    if (entry.kind === 'ai') {
+      return 'Controla se este modelo de IA aparece liberado para usuários comuns ou apenas para você.';
+    }
+    return 'Define se este recurso está aberto para todos, em desenvolvimento ou com data agendada.';
+  }
+
   function injectSchedulerStyles() {
     if (typeof document === 'undefined' || document.getElementById('nexusReleaseSchedulerStyles')) return;
     const style = document.createElement('style');
@@ -55,62 +103,78 @@
     style.textContent = `
       .nrs-shell {
         width: 100%;
-        max-width: 1040px;
+        max-width: 1060px;
         margin: 0 auto;
         color: #f1f5f9;
         font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-        letter-spacing: 0.008em;
       }
       .nrs-header {
         display: flex;
         align-items: flex-end;
         justify-content: space-between;
-        gap: 20px;
+        gap: 18px;
         flex-wrap: wrap;
-        padding-bottom: 20px;
+        padding-bottom: 18px;
         border-bottom: 1px solid rgba(148, 163, 184, 0.14);
-        margin-bottom: 22px;
+        margin-bottom: 18px;
+      }
+      .nrs-eyebrow {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: #38bdf8;
+        margin: 0 0 6px;
       }
       .nrs-title {
-        font-size: clamp(20px, 2.4vw, 26px);
+        font-size: clamp(20px, 2.5vw, 26px);
         font-weight: 700;
         letter-spacing: -0.02em;
         margin: 0 0 6px;
         color: #f8fafc;
-        text-wrap: balance;
       }
       .nrs-subtitle {
         font-size: 13.5px;
         color: #94a3b8;
         margin: 0;
-        max-width: 60ch;
+        max-width: 64ch;
         line-height: 1.5;
       }
       .nrs-summary {
         display: flex;
         flex-wrap: wrap;
-        gap: 10px;
+        gap: 8px;
         font-family: "JetBrains Mono", ui-monospace, monospace;
-        font-size: 12px;
-        color: #94a3b8;
+        font-size: 11.5px;
         font-variant-numeric: tabular-nums;
       }
+      .nrs-kpi {
+        padding: 6px 10px;
+        border-radius: 8px;
+        background: rgba(15, 23, 42, 0.72);
+        border: 1px solid rgba(148, 163, 184, 0.16);
+        color: #cbd5e1;
+      }
+      .nrs-kpi strong { color: #f8fafc; }
+      .nrs-kpi.ok strong { color: #4ade80; }
+      .nrs-kpi.dev strong { color: #f472b6; }
+      .nrs-kpi.sched strong { color: #38bdf8; }
       .nrs-toolbar {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 12px;
         flex-wrap: wrap;
-        margin-bottom: 16px;
+        margin-bottom: 18px;
       }
       .nrs-filter-group {
-        display: inline-flex;
+        display: flex;
         align-items: center;
         gap: 4px;
         padding: 4px;
-        background: #0c121d;
-        border: 1px solid rgba(148, 163, 184, 0.14);
-        border-radius: 10px;
+        background: rgba(8, 15, 28, 0.9);
+        border: 1px solid rgba(148, 163, 184, 0.16);
+        border-radius: 12px;
         overflow-x: auto;
         max-width: 100%;
       }
@@ -121,176 +185,242 @@
         font-family: inherit;
         font-size: 12.5px;
         font-weight: 500;
-        padding: 7px 13px;
-        border-radius: 7px;
+        padding: 7px 12px;
+        border-radius: 8px;
         cursor: pointer;
         white-space: nowrap;
         flex-shrink: 0;
         min-height: 36px;
         transition: background 150ms ease, color 150ms ease;
       }
-      .nrs-tab:hover { color: #f1f5f9; }
+      .nrs-tab:hover { color: #f8fafc; }
       .nrs-tab.active {
-        background: rgba(56, 189, 248, 0.14);
+        background: linear-gradient(135deg, rgba(0, 245, 255, 0.18), rgba(255, 77, 240, 0.16));
         color: #f8fafc;
         font-weight: 600;
+        box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.35);
       }
       .nrs-search-wrap {
         display: flex;
         align-items: center;
         gap: 8px;
-        flex: 1 1 220px;
-        max-width: 320px;
+        flex: 1 1 230px;
+        max-width: 340px;
       }
-      .nrs-input, .nrs-select {
+      .nrs-input {
         width: 100%;
         min-height: 40px;
-        background: #0c121d;
+        background: #0a1220;
         color: #f1f5f9;
         border: 1px solid rgba(148, 163, 184, 0.18);
-        border-radius: 8px;
+        border-radius: 9px;
         padding: 0 12px;
         font-family: inherit;
         font-size: 13px;
         outline: none;
         transition: border-color 150ms ease;
       }
-      .nrs-input:focus, .nrs-select:focus {
-        border-color: #38bdf8;
+      .nrs-input:focus { border-color: #38bdf8; }
+      .nrs-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
       }
-      .nrs-list {
-        border-top: 1px solid rgba(148, 163, 184, 0.14);
-      }
-      .nrs-row {
-        padding: 18px 4px;
-        border-bottom: 1px solid rgba(148, 163, 184, 0.12);
-        transition: background 150ms ease;
-      }
-      .nrs-row:hover {
-        background: rgba(148, 163, 184, 0.03);
-      }
-      .nrs-row-top {
+      .nrs-card {
         display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 16px;
-        flex-wrap: wrap;
-        margin-bottom: 12px;
+        flex-direction: column;
+        gap: 12px;
+        padding: 16px;
+        border-radius: 14px;
+        background: rgba(11, 19, 34, 0.88);
+        border: 1px solid rgba(148, 163, 184, 0.16);
+        transition: border-color 160ms ease, background 160ms ease;
       }
-      .nrs-row-title {
+      .nrs-card:hover { border-color: rgba(56, 189, 248, 0.36); }
+      .nrs-card.is-dev {
+        border-color: rgba(244, 114, 182, 0.36);
+        background: linear-gradient(155deg, rgba(16, 22, 42, 0.94), rgba(38, 14, 42, 0.42));
+      }
+      .nrs-card.is-sched {
+        border-color: rgba(56, 189, 248, 0.4);
+        background: linear-gradient(155deg, rgba(10, 24, 44, 0.94), rgba(14, 42, 68, 0.42));
+      }
+      .nrs-card-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .nrs-card-title {
         font-size: 14.5px;
         font-weight: 600;
         color: #f8fafc;
+        line-height: 1.3;
       }
-      .nrs-row-meta {
-        font-size: 12px;
-        color: #64748b;
-        margin-top: 2px;
+      .nrs-card-desc {
+        font-size: 12.5px;
+        color: #94a3b8;
+        line-height: 1.45;
+        margin: 4px 0 0;
       }
       .nrs-status-text {
         font-family: "JetBrains Mono", ui-monospace, monospace;
-        font-size: 12px;
-        font-weight: 500;
+        font-size: 11px;
+        font-weight: 600;
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
+        flex-shrink: 0;
       }
       .nrs-status-text.ok { color: #4ade80; }
-      .nrs-status-text.dev { color: #fbbf24; }
+      .nrs-status-text.dev { color: #f472b6; }
       .nrs-status-text.sched { color: #38bdf8; }
-      .nrs-controls {
+      .nrs-seg {
         display: grid;
-        grid-template-columns: minmax(190px, 1.1fr) minmax(190px, 1fr) minmax(180px, 1.4fr) auto;
-        gap: 10px;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 4px;
+        padding: 4px;
+        border-radius: 10px;
+        background: rgba(4, 10, 20, 0.86);
+        border: 1px solid rgba(148, 163, 184, 0.14);
+      }
+      .nrs-seg-btn {
+        min-height: 36px;
+        border: none;
+        border-radius: 7px;
+        background: transparent;
+        color: #94a3b8;
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        padding: 0 6px;
+        white-space: nowrap;
+        transition: background 140ms ease, color 140ms ease;
+      }
+      .nrs-seg-btn:hover { color: #f8fafc; }
+      .nrs-seg-btn.active.ok {
+        background: rgba(34, 197, 94, 0.2);
+        color: #86efac;
+        box-shadow: inset 0 0 0 1px rgba(74, 222, 128, 0.45);
+      }
+      .nrs-seg-btn.active.dev {
+        background: linear-gradient(135deg, rgba(0, 245, 255, 0.18), rgba(255, 77, 240, 0.22));
+        color: #f9a8d4;
+        box-shadow: inset 0 0 0 1px rgba(244, 114, 182, 0.5);
+      }
+      .nrs-seg-btn.active.sched {
+        background: rgba(56, 189, 248, 0.2);
+        color: #bae6fd;
+        box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.45);
+      }
+      .nrs-extra-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        padding-top: 8px;
+        border-top: 1px dashed rgba(148, 163, 184, 0.16);
+      }
+      .nrs-extra-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 8px;
         align-items: end;
       }
       .nrs-field label {
         display: block;
-        font-size: 11.5px;
-        color: #64748b;
-        margin-bottom: 5px;
-      }
-      .nrs-field .nrs-input.mono {
-        font-family: "JetBrains Mono", ui-monospace, monospace;
-        font-size: 12px;
-        font-variant-numeric: tabular-nums;
+        font-size: 11px;
+        color: #94a3b8;
+        margin-bottom: 4px;
       }
       .nrs-quick-row {
         display: flex;
         align-items: center;
-        gap: 10px;
+        gap: 6px;
         flex-wrap: wrap;
-        margin-top: 10px;
       }
       .nrs-quick-btn {
         background: transparent;
-        border: 1px solid rgba(148, 163, 184, 0.16);
+        border: 1px solid rgba(148, 163, 184, 0.2);
         color: #94a3b8;
         font-family: "JetBrains Mono", ui-monospace, monospace;
-        font-size: 11.5px;
-        padding: 4px 10px;
-        min-height: 30px;
+        font-size: 11px;
+        padding: 4px 9px;
+        min-height: 28px;
         border-radius: 6px;
         cursor: pointer;
         white-space: nowrap;
-        transition: color 150ms ease, border-color 150ms ease;
       }
-      .nrs-quick-btn:hover {
-        color: #f8fafc;
-        border-color: rgba(56, 189, 248, 0.5);
-      }
+      .nrs-quick-btn:hover { color: #f8fafc; border-color: #38bdf8; }
       .nrs-btn-primary {
         min-height: 40px;
-        padding: 0 18px;
+        padding: 0 16px;
         border: none;
-        border-radius: 8px;
-        background: #38bdf8;
+        border-radius: 9px;
+        background: linear-gradient(135deg, #22d3ee, #e879f9);
         color: #041019;
         font-family: inherit;
-        font-size: 13px;
-        font-weight: 600;
+        font-size: 12.5px;
+        font-weight: 700;
         cursor: pointer;
         white-space: nowrap;
-        transition: opacity 150ms ease, transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
       }
-      .nrs-btn-primary:hover:not(:disabled) { opacity: 0.9; }
-      .nrs-btn-primary:active { transform: scale(0.98); }
       .nrs-btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
       .nrs-btn-ghost {
         min-height: 40px;
         padding: 0 14px;
-        border: 1px solid rgba(148, 163, 184, 0.22);
-        border-radius: 8px;
+        border: 1px solid rgba(148, 163, 184, 0.24);
+        border-radius: 9px;
         background: transparent;
         color: #cbd5e1;
         font-family: inherit;
         font-size: 12.5px;
-        font-weight: 500;
+        font-weight: 600;
         cursor: pointer;
         white-space: nowrap;
       }
-      .nrs-btn-ghost:hover { border-color: rgba(148, 163, 184, 0.45); color: #fff; }
+      .nrs-btn-ghost:hover { border-color: rgba(56, 189, 248, 0.55); color: #fff; }
+      .nrs-adult-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .nrs-adult-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        padding: 14px 16px;
+        border-radius: 12px;
+        background: rgba(11, 19, 34, 0.9);
+        border: 1px solid rgba(148, 163, 184, 0.16);
+      }
+      .nrs-adult-info strong { display: block; font-size: 14px; color: #f8fafc; }
+      .nrs-adult-info span { display: block; font-size: 12px; color: #94a3b8; margin-top: 2px; }
+      .nrs-adult-note {
+        padding: 12px 14px;
+        border-radius: 10px;
+        background: rgba(244, 114, 182, 0.08);
+        border: 1px solid rgba(244, 114, 182, 0.28);
+        font-size: 12.5px;
+        color: #fbcfe8;
+        line-height: 1.5;
+        margin-bottom: 14px;
+      }
       .nrs-empty {
         padding: 36px 16px;
         text-align: center;
         font-size: 13.5px;
-        color: #64748b;
+        color: #94a3b8;
+        grid-column: 1 / -1;
       }
       @media (max-width: 820px) {
-        .nrs-controls {
-          grid-template-columns: 1fr 1fr;
-        }
-        .nrs-controls .nrs-save-wrap {
-          grid-column: 1 / -1;
-        }
-        .nrs-controls .nrs-btn-primary {
-          width: 100%;
-          min-height: 44px;
-        }
+        .nrs-grid { grid-template-columns: 1fr; }
       }
       @media (max-width: 520px) {
-        .nrs-controls { grid-template-columns: 1fr; }
-        .nrs-input, .nrs-select { min-height: 44px; }
-        .nrs-quick-btn { min-height: 36px; padding: 6px 12px; }
+        .nrs-seg-btn { font-size: 11px; min-height: 40px; }
+        .nrs-extra-row { grid-template-columns: 1fr; }
+        .nrs-btn-primary { width: 100%; }
       }
     `;
     document.head.appendChild(style);
@@ -325,8 +455,10 @@
       extras.push({
         id: schedId,
         kind: 'ai',
+        category: 'chat',
         target: idVal,
         label: `IA · ${m.label || m.name || idVal}`,
+        desc: 'Controla se esta IA pode ser selecionada no chat pelos usuários comuns ou fica exclusiva para você.',
       });
     }
     scheduleState.extraAiEntries = extras;
@@ -343,6 +475,7 @@
         combined.push({
           id: key,
           kind: key.startsWith('ai:') ? 'ai' : 'feature',
+          category: key.startsWith('ai:') ? 'chat' : (TARGET_CATEGORY_MAP[key.replace(/^feature:/, '')] || 'sistema'),
           target: key.replace(/^(ai:|feature:)/, ''),
           label: key,
         });
@@ -363,7 +496,7 @@
         creatorBypass: Boolean(isCreator),
         releaseAt: null,
         remainingMs: 0,
-        note: rule.note || 'Em desenvolvimento exclusivo pelo Criador.',
+        note: rule.note || 'Estamos finalizando este recurso com calma antes de liberar para todos.',
       };
     }
     if (rule.state === 'countdown') {
@@ -429,7 +562,7 @@
       if (ev.state === 'countdown' && ev.remainingMs > 0) {
         el.textContent = `Libera em ${formatCountdown(ev.remainingMs)}`;
       } else if (ev.state === 'in_dev') {
-        el.textContent = 'Em desenvolvimento · Só Criador';
+        el.textContent = 'Em desenvolvimento';
       }
     });
 
@@ -511,14 +644,74 @@
         lastLockSnapshot[item.id] = evaluateClientAccess(item.id, scheduleState.isCreator).state;
       }
       ensureTicker();
+      try { root.dispatchEvent?.(new CustomEvent('nerviy:schedule-updated', { detail: { updatedAt: scheduleState.updatedAt } })); } catch {}
     }
     return data;
+  }
+
+  async function loadAdultUsers(apiFetchFn, container) {
+    if (adultUsersLoading || typeof apiFetchFn !== 'function') return;
+    adultUsersLoading = true;
+    adultUsersError = '';
+    try {
+      const res = await apiFetchFn('/api/accounts?action=beta_admin_data', { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      adultUsersCache = Array.isArray(data.users) ? data.users : [];
+      adultUsersLoaded = true;
+    } catch (err) {
+      adultUsersError = err.message || 'Erro ao carregar contas.';
+    } finally {
+      adultUsersLoading = false;
+      if (container && container.isConnected && uiCategory === 'adult18') {
+        mountEditor(container, mountCtx || {});
+      }
+    }
   }
 
   function toDatetimeLocalValue(ts) {
     const target = Number(ts) > 0 ? new Date(Number(ts)) : new Date(Date.now() + 86_400_000);
     const pad = (n) => String(n).padStart(2, '0');
     return `${target.getFullYear()}-${pad(target.getMonth() + 1)}-${pad(target.getDate())}T${pad(target.getHours())}:${pad(target.getMinutes())}`;
+  }
+
+  function renderAdultUsersHtml() {
+    const qNorm = uiQuery.trim().toLowerCase();
+    const list = adultUsersCache.filter((u) => {
+      if (!qNorm) return true;
+      return `${u.displayName || ''} ${u.username || ''} ${u.email || ''}`.toLowerCase().includes(qNorm);
+    });
+    if (adultUsersLoading) {
+      return `<div class="nrs-empty">Carregando contas cadastradas…</div>`;
+    }
+    if (adultUsersError) {
+      return `<div class="nrs-empty">${esc(adultUsersError)}</div>`;
+    }
+    if (list.length === 0) {
+      return `<div class="nrs-empty">Nenhuma conta encontrada para este filtro.</div>`;
+    }
+    return `
+      <div class="nrs-adult-note">
+        <strong>Selo 18+ verificado no servidor:</strong> o NERO só responde assuntos marcados como <strong>adulto_18</strong> para contas que você aprovar manualmente aqui. Conteúdo envolvendo menores ou danos graves permanece sempre bloqueado.
+      </div>
+      <div class="nrs-adult-list">
+        ${list.map((u) => {
+          const isCreatorRow = Boolean(u.isCreator);
+          const approved = Boolean(u.adultVerified || isCreatorRow);
+          return `
+            <article class="nrs-adult-row" data-adult-user-id="${esc(u.id)}">
+              <div class="nrs-adult-info">
+                <strong>${esc(u.displayName || u.username || 'Usuário')} <span style="color:#64748b;font-weight:500;">@${esc(u.username || '')}</span></strong>
+                <span>${esc(u.email || 'Sem e-mail')} · ${isCreatorRow ? 'Criador (sempre ativo)' : (approved ? 'Selo 18+ aprovado' : 'Somente conteúdo geral')}</span>
+              </div>
+              ${isCreatorRow
+                ? `<span class="nrs-status-text ok">Ativo (Criador)</span>`
+                : `<button type="button" class="${approved ? 'nrs-btn-ghost' : 'nrs-btn-primary'}" data-toggle-adult="${approved ? '0' : '1'}" data-user-id="${esc(u.id)}">${approved ? 'Revogar 18+' : 'Aprovar 18+'}</button>`}
+            </article>
+          `;
+        }).join('')}
+      </div>
+    `;
   }
 
   function mountEditor(container, ctx = {}) {
@@ -534,6 +727,13 @@
       return;
     }
 
+    const apiFetchFn = mountCtx.apiFetch;
+    const toastFn = mountCtx.showToast || (() => {});
+
+    if (uiCategory === 'adult18' && !adultUsersLoaded && !adultUsersLoading) {
+      loadAdultUsers(apiFetchFn, container);
+    }
+
     const allEntries = getCombinedCatalog();
     const now = getAdjustedNow();
     const counts = { available: 0, in_dev: 0, countdown: 0 };
@@ -546,10 +746,8 @@
 
     const qNorm = uiQuery.trim().toLowerCase();
     const filtered = allEntries.filter((entry) => {
-      const ev = evaluateClientAccess(entry.id, false, now);
-      const effState = ev.state === 'unlocked' ? 'available' : ev.state;
-      if (uiFilter !== 'all' && effState !== uiFilter) return false;
-      if (qNorm && !`${entry.label} ${entry.target} ${entry.kind}`.toLowerCase().includes(qNorm)) return false;
+      if (uiCategory !== 'all' && uiCategory !== 'adult18' && inferCategory(entry) !== uiCategory) return false;
+      if (qNorm && !`${entry.label} ${entry.target} ${inferDescription(entry)}`.toLowerCase().includes(qNorm)) return false;
       return true;
     });
 
@@ -557,97 +755,100 @@
       <div class="nrs-shell">
         <header class="nrs-header">
           <div>
-            <h2 class="nrs-title">Cronograma de Lançamentos</h2>
-            <p class="nrs-subtitle">Controle o que já está aberto para todos, o que segue em desenvolvimento exclusivo para você ou defina uma data exata com liberação automática.</p>
+            <p class="nrs-eyebrow">Exclusivo do Criador · NERVIY SERVION</p>
+            <h2 class="nrs-title">Central de Liberação</h2>
+            <p class="nrs-subtitle">Escolha com um toque o que cada pessoa pode usar. Recursos marcados como <strong>Em desenvolvimento</strong> aparecem levemente borrados com aviso animado para usuários comuns — e seguem 100% livres para você.</p>
           </div>
           <div class="nrs-summary">
-            <span>${counts.available} liberados</span>
-            <span aria-hidden="true">·</span>
-            <span>${counts.in_dev} em dev</span>
-            <span aria-hidden="true">·</span>
-            <span>${counts.countdown} agendados</span>
+            <span class="nrs-kpi ok"><strong>${counts.available}</strong> liberados</span>
+            <span class="nrs-kpi dev"><strong>${counts.in_dev}</strong> em dev</span>
+            <span class="nrs-kpi sched"><strong>${counts.countdown}</strong> agendados</span>
           </div>
         </header>
 
         <div class="nrs-toolbar">
-          <div class="nrs-filter-group" role="tablist" aria-label="Filtrar por status">
-            <button class="nrs-tab ${uiFilter === 'all' ? 'active' : ''}" type="button" data-nrs-filter="all">Todos (${allEntries.length})</button>
-            <button class="nrs-tab ${uiFilter === 'available' ? 'active' : ''}" type="button" data-nrs-filter="available">Disponíveis (${counts.available})</button>
-            <button class="nrs-tab ${uiFilter === 'in_dev' ? 'active' : ''}" type="button" data-nrs-filter="in_dev">Em desenvolvimento (${counts.in_dev})</button>
-            <button class="nrs-tab ${uiFilter === 'countdown' ? 'active' : ''}" type="button" data-nrs-filter="countdown">Agendados (${counts.countdown})</button>
+          <div class="nrs-filter-group" role="tablist" aria-label="Categorias">
+            ${CATEGORY_META.map((cat) => `<button class="nrs-tab ${uiCategory === cat.id ? 'active' : ''}" type="button" data-nrs-cat="${cat.id}">${esc(cat.label)}</button>`).join('')}
           </div>
           <div class="nrs-search-wrap">
-            <input class="nrs-input" id="nrsSearchInput" type="search" value="${esc(uiQuery)}" placeholder="Buscar módulo ou IA…" aria-label="Buscar módulo ou IA">
-            <button class="nrs-btn-ghost" id="schedRefreshBtn" type="button">Atualizar</button>
+            <input class="nrs-input" id="nrsSearchInput" type="search" value="${esc(uiQuery)}" placeholder="${uiCategory === 'adult18' ? 'Buscar conta…' : 'Buscar função ou IA…'}" aria-label="Buscar">
+            <button class="nrs-btn-ghost" id="schedRefreshBtn" type="button">Sincronizar</button>
           </div>
         </div>
 
-        <div class="nrs-list">
-          ${filtered.length === 0
-            ? `<div class="nrs-empty">Nenhum recurso encontrado neste filtro.</div>`
-            : filtered.map((entry) => {
-                const cur = scheduleState.items?.[entry.id] || { state: 'available', releaseAt: null, note: '' };
-                const ev = evaluateClientAccess(entry.id, false, now);
-                const statusHtml = ev.state === 'in_dev'
-                  ? `<span class="nrs-status-text dev">Em desenvolvimento · Só Criador</span>`
-                  : (ev.state === 'countdown'
-                    ? `<span class="nrs-status-text sched" data-schedule-clock="${esc(entry.id)}">Libera em ${formatCountdown(ev.remainingMs)}</span>`
-                    : `<span class="nrs-status-text ok">Disponível para todos</span>`);
-                return `
-                  <article class="nrs-row" data-sched-row="${esc(entry.id)}">
-                    <div class="nrs-row-top">
-                      <div>
-                        <div class="nrs-row-title">${esc(entry.label)}</div>
-                        <div class="nrs-row-meta">${esc(entry.kind === 'ai' ? 'Modelo de IA' : 'Módulo do sistema')} · ${esc(entry.target)}</div>
-                      </div>
-                      ${statusHtml}
-                    </div>
-                    <div class="nrs-controls">
-                      <div class="nrs-field">
-                        <label>Visibilidade</label>
-                        <select class="nrs-select sched-state-sel">
-                          <option value="available" ${cur.state === 'available' ? 'selected' : ''}>Disponível para todos</option>
-                          <option value="in_dev" ${cur.state === 'in_dev' ? 'selected' : ''}>Em desenvolvimento (só eu)</option>
-                          <option value="countdown" ${cur.state === 'countdown' ? 'selected' : ''}>Agendar data e hora</option>
-                        </select>
-                      </div>
-                      <div class="nrs-field">
-                        <label>Data de liberação</label>
-                        <input class="nrs-input mono sched-date-input" type="datetime-local" value="${esc(toDatetimeLocalValue(cur.releaseAt))}">
-                      </div>
-                      <div class="nrs-field">
-                        <label>Nota pública opcional</label>
-                        <input class="nrs-input sched-note-input" type="text" maxlength="160" value="${esc(cur.note || '')}" placeholder="Ex.: Em testes finais">
-                      </div>
-                      <div class="nrs-save-wrap">
-                        <button class="nrs-btn-primary sched-save-btn" type="button">Salvar</button>
-                      </div>
-                    </div>
-                    <div class="nrs-quick-row">
-                      <button class="nrs-quick-btn" type="button" data-sched-dev="1">Só Criador agora</button>
-                      <button class="nrs-quick-btn" type="button" data-sched-quick="0.0417">+1 hora</button>
-                      <button class="nrs-quick-btn" type="button" data-sched-quick="1">+1 dia</button>
-                      <button class="nrs-quick-btn" type="button" data-sched-quick="7">+7 dias</button>
-                      <button class="nrs-quick-btn" type="button" data-sched-quick="0.0028">Teste 10s</button>
-                    </div>
-                  </article>
-                `;
-              }).join('')}
-        </div>
+        ${uiCategory === 'adult18'
+          ? renderAdultUsersHtml()
+          : `<div class="nrs-grid">
+              ${filtered.length === 0
+                ? `<div class="nrs-empty">Nenhum recurso encontrado nesta categoria.</div>`
+                : filtered.map((entry) => {
+                    const cur = scheduleState.items?.[entry.id] || { state: 'available', releaseAt: null, note: '' };
+                    const ev = evaluateClientAccess(entry.id, false, now);
+                    const isDev = cur.state === 'in_dev';
+                    const isSched = cur.state === 'countdown';
+                    const statusHtml = isDev
+                      ? `<span class="nrs-status-text dev">Em dev · Só você</span>`
+                      : (isSched && ev.remainingMs > 0
+                        ? `<span class="nrs-status-text sched" data-schedule-clock="${esc(entry.id)}">Libera em ${formatCountdown(ev.remainingMs)}</span>`
+                        : `<span class="nrs-status-text ok">Liberado</span>`);
+                    return `
+                      <article class="nrs-card ${isDev ? 'is-dev' : (isSched ? 'is-sched' : '')}" data-sched-row="${esc(entry.id)}">
+                        <div class="nrs-card-head">
+                          <div>
+                            <div class="nrs-card-title">${esc(entry.label)}</div>
+                            <p class="nrs-card-desc">${esc(inferDescription(entry))}</p>
+                          </div>
+                          ${statusHtml}
+                        </div>
+
+                        <div class="nrs-seg" role="group" aria-label="Status de ${esc(entry.label)}">
+                          <button type="button" class="nrs-seg-btn ok ${cur.state === 'available' ? 'active' : ''}" data-seg-state="available">Liberado</button>
+                          <button type="button" class="nrs-seg-btn dev ${isDev ? 'active' : ''}" data-seg-state="in_dev">Em dev</button>
+                          <button type="button" class="nrs-seg-btn sched ${isSched ? 'active' : ''}" data-seg-state="countdown">Agendado</button>
+                        </div>
+
+                        ${isSched
+                          ? `<div class="nrs-extra-panel">
+                              <div class="nrs-extra-row">
+                                <div class="nrs-field">
+                                  <label>Data e hora de liberação automática</label>
+                                  <input class="nrs-input sched-date-input" type="datetime-local" value="${esc(toDatetimeLocalValue(cur.releaseAt))}">
+                                </div>
+                                <button class="nrs-btn-primary sched-save-btn" type="button">Salvar</button>
+                              </div>
+                              <div class="nrs-field">
+                                <label>Aviso curto opcional para usuários</label>
+                                <input class="nrs-input sched-note-input" type="text" maxlength="140" value="${esc(cur.note || '')}" placeholder="Ex.: Estreia sexta-feira com novidades">
+                              </div>
+                              <div class="nrs-quick-row">
+                                <button class="nrs-quick-btn" type="button" data-sched-quick="0.0417">+1h</button>
+                                <button class="nrs-quick-btn" type="button" data-sched-quick="1">+1d</button>
+                                <button class="nrs-quick-btn" type="button" data-sched-quick="7">+7d</button>
+                                <button class="nrs-quick-btn" type="button" data-sched-quick="0.0028">Teste 10s</button>
+                              </div>
+                            </div>`
+                          : ''}
+                      </article>
+                    `;
+                  }).join('')}
+            </div>`}
       </div>
     `;
 
     ensureTicker();
-    const apiFetchFn = mountCtx.apiFetch;
-    const toastFn = mountCtx.showToast || (() => {});
 
     container.querySelector('#schedRefreshBtn')?.addEventListener('click', () => {
-      fetchSchedule(apiFetchFn, { isCreator }).then(() => toastFn('Agenda sincronizada com o servidor.'));
+      if (uiCategory === 'adult18') {
+        adultUsersLoaded = false;
+        loadAdultUsers(apiFetchFn, container).then(() => toastFn('Lista de contas atualizada.'));
+      } else {
+        fetchSchedule(apiFetchFn, { isCreator }).then(() => toastFn('Central sincronizada com o servidor.'));
+      }
     });
 
-    container.querySelectorAll('[data-nrs-filter]').forEach((btn) => {
+    container.querySelectorAll('[data-nrs-cat]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        uiFilter = btn.getAttribute('data-nrs-filter') || 'all';
+        uiCategory = btn.getAttribute('data-nrs-cat') || 'all';
         mountEditor(container, mountCtx);
       });
     });
@@ -666,56 +867,102 @@
       });
     }
 
+    container.querySelectorAll('[data-toggle-adult]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const targetUserId = btn.getAttribute('data-user-id');
+        const approved = btn.getAttribute('data-toggle-adult') === '1';
+        btn.disabled = true;
+        try {
+          const res = await apiFetchFn('/api/accounts', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'set_adult_verified', targetUserId, approved }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+          if (Array.isArray(data.users)) adultUsersCache = data.users;
+          toastFn(approved ? 'Selo 18+ aprovado para esta conta.' : 'Selo 18+ revogado.');
+          mountEditor(container, mountCtx);
+        } catch (err) {
+          toastFn(err.message || 'Erro ao atualizar selo 18+.');
+          btn.disabled = false;
+        }
+      });
+    });
+
     container.querySelectorAll('[data-sched-row]').forEach((row) => {
       const id = row.getAttribute('data-sched-row');
-      const stateSel = row.querySelector('.sched-state-sel');
+      const cur = scheduleState.items?.[id] || { state: 'available', releaseAt: null, note: '' };
+
+      row.querySelectorAll('[data-seg-state]').forEach((segBtn) => {
+        segBtn.addEventListener('click', async () => {
+          const nextState = segBtn.getAttribute('data-seg-state') || 'available';
+          if (nextState === 'countdown') {
+            scheduleState.items[id] = {
+              ...cur,
+              id,
+              state: 'countdown',
+              releaseAt: cur.releaseAt && cur.releaseAt > Date.now() ? cur.releaseAt : Date.now() + 86_400_000,
+            };
+            mountEditor(container, mountCtx);
+            return;
+          }
+          segBtn.disabled = true;
+          try {
+            await saveScheduleUpdates([{ id, state: nextState, releaseAt: null, note: nextState === 'in_dev' ? (cur.note || '') : '' }], apiFetchFn);
+            toastFn(nextState === 'in_dev' ? 'Marcado como Em desenvolvimento para usuários comuns.' : 'Liberado para todos os usuários.');
+            mountCtx.onScheduleChanged?.();
+            rerenderMounted();
+          } catch (err) {
+            toastFn(err.message || 'Erro ao salvar alteração.');
+            segBtn.disabled = false;
+          }
+        });
+      });
+
       const dateInput = row.querySelector('.sched-date-input');
       const noteInput = row.querySelector('.sched-note-input');
       const saveBtn = row.querySelector('.sched-save-btn');
 
-      row.querySelector('[data-sched-dev]')?.addEventListener('click', () => {
-        stateSel.value = 'in_dev';
-      });
-
       row.querySelectorAll('[data-sched-quick]').forEach((qBtn) => {
         qBtn.onclick = () => {
           const days = Number(qBtn.getAttribute('data-sched-quick') || 1);
-          const targetTs = Date.now() + Math.round(days * 86_400_000);
-          stateSel.value = 'countdown';
-          dateInput.value = toDatetimeLocalValue(targetTs);
+          if (dateInput) dateInput.value = toDatetimeLocalValue(Date.now() + Math.round(days * 86_400_000));
         };
       });
 
-      saveBtn.onclick = async () => {
-        const chosenState = stateSel.value;
-        const parsedTs = chosenState === 'countdown' ? Date.parse(dateInput.value) : null;
-        if (chosenState === 'countdown' && (!Number.isFinite(parsedTs) || parsedTs <= Date.now() + 1000)) {
-          toastFn('Escolha uma data e hora futuras para agendar.');
-          return;
-        }
-        saveBtn.disabled = true;
-        saveBtn.textContent = 'Salvando…';
-        try {
-          await saveScheduleUpdates([{
-            id,
-            state: chosenState,
-            releaseAt: parsedTs,
-            note: noteInput.value.trim(),
-          }], apiFetchFn);
-          toastFn('Regra salva e aplicada em todo o app.');
-          mountCtx.onScheduleChanged?.();
-          rerenderMounted();
-        } catch (err) {
-          toastFn(err.message || 'Erro ao salvar cronograma.');
-          saveBtn.disabled = false;
-          saveBtn.textContent = 'Salvar';
-        }
-      };
+      if (saveBtn) {
+        saveBtn.onclick = async () => {
+          const parsedTs = dateInput ? Date.parse(dateInput.value) : null;
+          if (!Number.isFinite(parsedTs) || parsedTs <= Date.now() + 1000) {
+            toastFn('Escolha uma data e hora futuras para agendar.');
+            return;
+          }
+          saveBtn.disabled = true;
+          saveBtn.textContent = 'Salvando…';
+          try {
+            await saveScheduleUpdates([{
+              id,
+              state: 'countdown',
+              releaseAt: parsedTs,
+              note: noteInput ? noteInput.value.trim() : '',
+            }], apiFetchFn);
+            toastFn('Lançamento agendado e salvo.');
+            mountCtx.onScheduleChanged?.();
+            rerenderMounted();
+          } catch (err) {
+            toastFn(err.message || 'Erro ao salvar agendamento.');
+            saveBtn.disabled = false;
+            saveBtn.textContent = 'Salvar';
+          }
+        };
+      }
     });
   }
 
   return {
     DEFAULT_CATALOG,
+    CATEGORY_META,
     formatCountdown,
     registerExtraAis,
     getCombinedCatalog,

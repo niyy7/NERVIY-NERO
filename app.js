@@ -1978,6 +1978,45 @@
         if (globe) globe.resumeLoop();
       }
     },
+    async signInWithFirebaseGoogle() {
+      if (!window.NexusCloudSync?.signInGoogle) {
+        throw new Error('Login Google (Firebase) ainda está carregando. Tente novamente em instantes.');
+      }
+      await window.NexusCloudSync.signInGoogle();
+      const idToken = await window.NexusCloudSync.getIdToken(true);
+      if (!idToken) {
+        throw new Error('Não foi possível obter o token verificado da conta Google.');
+      }
+      const res = await apiFetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'firebase_restore', idToken }),
+      });
+      const data = await parseJsonSafe(res);
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || 'Falha ao validar sua conta Google no servidor.');
+      }
+      if (data.token) {
+        try { localStorage.setItem(USER_TOKEN_KEY, data.token); } catch {}
+      }
+      if (data.creatorDeviceToken) {
+        try { localStorage.setItem(CREATOR_DEVICE_KEY, data.creatorDeviceToken); } catch {}
+      }
+      try {
+        sessionStorage.removeItem(GUEST_MODE_KEY);
+        localStorage.removeItem('nexus_last_identifier');
+      } catch {}
+      if (data.user) {
+        writeSavedUserSafely(data.user);
+      }
+      await window.NexusCloudSync.reconcileOnBoot?.({
+        serverUser: data.user || null,
+        apiFetch,
+        force: true,
+      }).catch(() => null);
+      await checkAuth();
+      await checkHealth();
+    },
     startOAuthPopup,
   };
 
@@ -2116,40 +2155,48 @@
     const ev = sched?.evaluateClientAccess?.(`feature:${viewId}`, isCreator);
     let lockEl = pane.querySelector(':scope > .schedule-lock-card');
     if (!ev || ev.allowed) {
+      pane.classList.remove('nerviy-indev-host');
       if (lockEl) {
         lockEl.remove();
-        [...pane.children].forEach((child) => {
-          if (child.dataset.preSchedHidden !== undefined) {
-            child.hidden = child.dataset.preSchedHidden === '1';
-            delete child.dataset.preSchedHidden;
-          }
-        });
       }
+      [...pane.children].forEach((child) => {
+        child.classList.remove('nerviy-indev-blur');
+        child.removeAttribute('aria-hidden');
+        if (child.dataset.preSchedHidden !== undefined) {
+          child.hidden = child.dataset.preSchedHidden === '1';
+          delete child.dataset.preSchedHidden;
+        }
+      });
       return false;
     }
+    pane.classList.add('nerviy-indev-host');
     [...pane.children].forEach((child) => {
       if (child === lockEl) return;
-      if (child.dataset.preSchedHidden === undefined) {
-        child.dataset.preSchedHidden = child.hidden ? '1' : '0';
+      if (!child.hidden) {
+        child.classList.add('nerviy-indev-blur');
+        child.setAttribute('aria-hidden', 'true');
       }
-      child.hidden = true;
     });
     if (!lockEl) {
       lockEl = document.createElement('section');
-      lockEl.className = 'holo-panel schedule-lock-card';
+      lockEl.className = 'schedule-lock-card nerviy-indev-overlay';
       pane.prepend(lockEl);
+    } else {
+      lockEl.classList.add('nerviy-indev-overlay');
     }
     const title = VIEW_TITLES[viewId] || viewId;
     const isCountdown = ev.state === 'countdown';
     lockEl.innerHTML = `
-      <p class="eyebrow">${isCountdown ? 'LANÇAMENTO PROGRAMADO COM CRONÔMETRO' : 'EM DESENVOLVIMENTO EXCLUSIVO'}</p>
-      <h2>${esc(title)}</h2>
-      ${isCountdown
-        ? `<div class="schedule-big-clock tabular-nums" data-schedule-clock="feature:${esc(viewId)}">${esc(sched.formatCountdown(ev.remainingMs))}</div>`
-        : '<div class="schedule-dev-pill" style="margin:12px auto;">🛠️ Em desenvolvimento pelo Criador</div>'}
-      <p class="modal-copy">${esc(ev.note || (isCountdown ? 'Este módulo será liberado automaticamente assim que o cronômetro zerar.' : 'Recurso disponível apenas para a conta do Criador no momento.'))}</p>
-      <div class="panel-actions" style="justify-content:center;margin-top:14px;">
-        <button class="secondary-btn" data-sched-home type="button">Voltar à Central</button>
+      <div class="nerviy-indev-card" role="status" aria-live="polite">
+        <p class="nerviy-indev-sub">${isCountdown ? 'Lançamento programado' : esc(title)}</p>
+        <h2 class="nerviy-indev-title">Em desenvolvimento</h2>
+        ${isCountdown
+          ? `<div class="schedule-big-clock tabular-nums" data-schedule-clock="feature:${esc(viewId)}" style="margin:6px auto 12px;">${esc(sched.formatCountdown(ev.remainingMs))}</div>`
+          : ''}
+        <p class="nerviy-indev-copy">${esc(ev.note || (isCountdown ? 'Este módulo será liberado automaticamente assim que o cronômetro zerar.' : 'Estamos ajustando os últimos detalhes antes de liberar para todos os usuários.'))}</p>
+        <div class="panel-actions" style="justify-content:center;">
+          <button class="secondary-btn" data-sched-home type="button">Voltar à Central</button>
+        </div>
       </div>
     `;
     lockEl.querySelector('[data-sched-home]').onclick = () => navigate('central', { recordHistory: false });
@@ -2209,6 +2256,8 @@
   }
 
   function applyGuestControlLocks() {
+    window.__nexusIsCreatorSession = () => Boolean(state.auth?.user?.isCreator);
+    window.NexusApplyControlLocks = () => applyGuestControlLocks();
     const guest = isGuestSession();
     const user = state.auth?.user || null;
     const isCreator = Boolean(user?.isCreator);
@@ -5025,14 +5074,6 @@
       });
     }
     else if (viewId === 'blender-studio' && window.NexusBlenderStudio) window.NexusBlenderStudio.mount($('view-blender-studio'), createBridgeApi(), state.auth.user);
-    else if (viewId === 'releases' && window.NexusFeatureScheduler) {
-      window.NexusFeatureScheduler.mountEditor($('view-releases'), {
-        isCreator: Boolean(state.auth?.user?.isCreator),
-        apiFetch,
-        showToast,
-        onScheduleChanged: () => applyGuestControlLocks(),
-      });
-    }
     else if (viewId === 'earth-live' && window.NexusMahoraga) window.NexusMahoraga.mount($('view-earth-live'), createBridgeApi());
     else if (viewId === 'solar' && window.NexusSolarSystem) window.NexusSolarSystem.mount($('view-solar'), createBridgeApi());
     else if (viewId === 'maps' && window.NexusMapsView) window.NexusMapsView.mount($('view-maps'), createBridgeApi());
@@ -5614,7 +5655,7 @@
     return null;
   }
 
-  async function playClonedAudioBlob(blob, cfg, sessionId) {
+  async function playClonedAudioBlob(blob, cfg, sessionId, onPlaying = null) {
     if (!blob || sessionId !== activeSpeechSession) return false;
     if (activeClonedAudioUrl) {
       try { URL.revokeObjectURL(activeClonedAudioUrl); } catch {}
@@ -5637,6 +5678,9 @@
       audio.onended = () => finish(true);
       audio.onerror = () => finish(false);
       audio.onplaying = () => {
+        if (typeof onPlaying === 'function') {
+          try { onPlaying(); } catch {}
+        }
         try {
           window.NerviyBugAgent?.markVoiceStarted?.({
             voiceId: cfg.preset || stickyHumanVoiceEngine || 'server-voice',
@@ -5652,7 +5696,7 @@
     });
   }
 
-  function speakLocalUtterance(chunkText, cfg, pick, sessionId) {
+  function speakLocalUtterance(chunkText, cfg, pick, sessionId, onPlaying = null) {
     return new Promise((resolve) => {
       if (sessionId !== activeSpeechSession) return resolve(false);
       if (typeof window === 'undefined' || !window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') {
@@ -5670,6 +5714,11 @@
         settled = true;
         resolve(ok);
       };
+      utt.onstart = () => {
+        if (typeof onPlaying === 'function') {
+          try { onPlaying(); } catch {}
+        }
+      };
       utt.onend = () => done(true);
       utt.onerror = () => done(false);
       try {
@@ -5682,7 +5731,20 @@
 
   function speakText(text, options = {}) {
     const forceSpeak = Boolean(options.forceSpeak);
-    if (!forceSpeak && !state.voiceEnabled) return false;
+    const onAudioStart = typeof options.onAudioStart === 'function' ? options.onAudioStart : null;
+    const onAudioSkip = typeof options.onAudioSkip === 'function' ? options.onAudioSkip : null;
+    let audioStartFired = false;
+    const fireAudioStart = () => {
+      if (audioStartFired) return;
+      audioStartFired = true;
+      if (onAudioStart) {
+        try { onAudioStart(); } catch {}
+      }
+    };
+    if (!forceSpeak && !state.voiceEnabled) {
+      if (onAudioSkip) { try { onAudioSkip(); } catch {} }
+      return false;
+    }
 
     const VoiceCore = window.NexusVoiceCore;
     const baseCfg = VoiceCore ? VoiceCore.normalizeVoiceConfig(state.voiceConfig) : (state.voiceConfig || { rate: 0.92, pitch: 1.06, volume: 0.96, voiceURI: '', voiceEngine: 'auto', voiceStyleMode: 'current' });
@@ -5705,7 +5767,10 @@
       ? VoiceCore.prepareSpeechChunks(text, 280, 240, 110)
       : [String(text || '').replace(/```[\s\S]*?```/g, ' Bloco de código disponível na tela. ').replace(/[*#`]/g, '').trim()].filter((s) => s.trim());
 
-    if (chunks.length === 0) return false;
+    if (chunks.length === 0) {
+      if (onAudioSkip) { try { onAudioSkip(); } catch {} }
+      return false;
+    }
 
     stopSpeaking();
     const sessionId = activeSpeechSession;
@@ -5752,7 +5817,7 @@
 
           if (blob) {
             consecutiveServerFails = 0;
-            playedChunk = await playClonedAudioBlob(blob, cfg, sessionId);
+            playedChunk = await playClonedAudioBlob(blob, cfg, sessionId, i === 0 ? fireAudioStart : null);
           } else {
             consecutiveServerFails += 1;
           }
@@ -5772,7 +5837,7 @@
           if (window.NexusVoiceCore?.classifyVoiceEngineResponse) {
             applyVoiceDiagnosticUi(window.NexusVoiceCore.classifyVoiceEngineResponse('local', lastVoiceDiagnostic?.isClone ? 'Recuperando áudio humano no próximo trecho' : ''));
           }
-          playedChunk = await speakLocalUtterance(chunkText, cfg, pick, sessionId);
+          playedChunk = await speakLocalUtterance(chunkText, cfg, pick, sessionId, i === 0 ? fireAudioStart : null);
           if (sessionId !== activeSpeechSession) return;
         }
 
@@ -5783,6 +5848,9 @@
       }
 
       if (sessionId !== activeSpeechSession) return;
+      if (!audioStartFired && onAudioSkip) {
+        try { onAudioSkip(); } catch {}
+      }
       setSpeechPlayingUi(false);
       pulseGlobe('idle', 0);
       if (!anyPlayed && forceSpeak && (!synth || typeof SpeechSynthesisUtterance === 'undefined')) {
@@ -6176,8 +6244,8 @@
 
   function formatDisplayModelLabel(rawName) {
     const val = String(rawName || '').trim();
-    if (!val) return 'NERO (IA Própria)';
-    if (/^(nexus-neural-free|nerviy-native|nero-native-local|nero)$/i.test(val)) return 'NERO (IA Própria)';
+    if (!val) return 'NERO';
+    if (/^(nexus-neural-free|nerviy-native|nero-native-local|nero)$/i.test(val)) return 'NERO';
     if (/^gemini-helium/i.test(val)) return 'Gemini Helium';
     if (/^gemini-3\.5-flash-lite/i.test(val)) return 'Gemini Flash-Lite';
     if (/^infinall:/i.test(val)) return `Infinall · ${val.replace(/^infinall:/i, '')}`;
@@ -6491,11 +6559,24 @@
     applyAssistantAvatarEl(typingAv, predicted?.name);
     const typingBody = document.createElement('div');
     typingBody.className = 'message-body';
-    const liveThoughtLines = [`Agente selecionado: ${predicted.name}`, 'Preparando contexto seguro e enviando para /api/chat…'];
-    typingBody.innerHTML = `<details class="inline-thought-box" open style="margin-bottom:8px;padding:8px 10px;border-radius:10px;background:rgba(15,23,42,0.72);border:1px solid rgba(56,189,248,0.28);font-size:12px;color:#cbd5e1;"><summary style="cursor:pointer;color:#7dd3fc;font-weight:600;user-select:none;">Pensando · ${esc(predicted.name)}</summary><div class="inline-thought-log" style="margin-top:6px;line-height:1.45;white-space:pre-wrap;color:#94a3b8;">${liveThoughtLines.map((l) => `• ${esc(l)}`).join('\n')}</div></details><div class="typing"><i></i><i></i><i></i></div>`;
+    const wordCount = fullText.trim().split(/\s+/).filter(Boolean).length;
+    const thinkingLabel = (wordCount >= 28 || fullText.length >= 220 || /(c[oó]digo|script|luau|arquitetur|algoritm|erro|bug|passo\s+a\s+passo|detalh)/i.test(fullText))
+      ? 'Analisando em detalhes…'
+      : (wordCount >= 10 || fullText.length >= 65 ? 'Pensando…' : 'Pensando rápido…');
+    const liveThoughtLines = [`Agente selecionado: ${predicted.name}`, thinkingLabel];
+    const thinkStartedAt = Date.now();
+    typingBody.innerHTML = `<details class="inline-thought-box" open style="margin-bottom:8px;padding:8px 10px;border-radius:10px;background:rgba(15,23,42,0.72);border:1px solid rgba(56,189,248,0.28);font-size:12px;color:#cbd5e1;"><summary style="cursor:pointer;color:#7dd3fc;font-weight:600;user-select:none;"><span class="thinking-live-meta"><span id="thinkingLabelSpan">${esc(thinkingLabel)}</span> · ${esc(predicted.name)} <span class="thinking-elapsed" id="thinkingElapsedSpan">0s</span></span></summary><div class="inline-thought-log" style="margin-top:6px;line-height:1.45;white-space:pre-wrap;color:#94a3b8;">${liveThoughtLines.map((l) => `• ${esc(l)}`).join('\n')}</div></details><div class="typing"><i></i><i></i><i></i></div>`;
     typing.append(typingAv, typingBody);
     $('messages').append(typing);
     $('messages').scrollTop = $('messages').scrollHeight;
+    const thinkingTickerId = setInterval(() => {
+      const el = $('thinkingElapsedSpan');
+      if (!el || !el.isConnected) {
+        clearInterval(thinkingTickerId);
+        return;
+      }
+      el.textContent = `${Math.max(1, Math.floor((Date.now() - thinkStartedAt) / 1000))}s`;
+    }, 1000);
 
     const reqToken = stateObserver?.beginRequest({ source: 'chat', kind: 'processing', agentId: predicted.id });
     let explicitLatency = null;
@@ -6580,9 +6661,13 @@
           }
 
           const textMount = bubble.querySelector('#streamLiveText') || bubble;
-          const cleanPreview = streamedText.replace(/<nexus_plan>[\s\S]*$/i, '\n\n*Montando plano interativo visual…*');
-          if (cleanPreview) {
-            textMount.innerHTML = markdown(cleanPreview);
+          if (state.voiceEnabled) {
+            textMount.innerHTML = `<div class="thinking-live-meta" style="padding:4px 0;"><span id="thinkingLabelSpan">Preparando voz e resposta sincronizadas…</span></div>`;
+          } else {
+            const cleanPreview = streamedText.replace(/<nexus_plan>[\s\S]*$/i, '\n\n*Montando plano interativo visual…*');
+            if (cleanPreview) {
+              textMount.innerHTML = markdown(cleanPreview);
+            }
           }
           $('messages').scrollTop = $('messages').scrollHeight;
         };
@@ -6670,21 +6755,45 @@
         && window.NexusBlenderPreviewCore?.buildBlenderPreviewBlueprint
       ) ? window.NexusBlenderPreviewCore.buildBlenderPreviewBlueprint(fullText) : null;
 
-      addMessage('assistant', data.reply, [], {
-        agentName: data.agent?.name || predicted.name,
-        model: data.model || '',
-        intentMode: data.intentMode || '',
-        taskId: data.task?.id || null,
-        events: streamedEvents,
-        elapsedMs: data.elapsedMs,
-        sources: data.groundingSources || [],
-        accountProposal: isGuestSession() ? null : (data.accountProposal || null),
-        blenderBlueprint: data.blenderBlueprint || autoBlenderBp || null,
-      });
-      logActivity('Chat', `${data.agent?.name || predicted.name} respondeu em ${((data.elapsedMs || 0) / 1000).toFixed(1)}s.`);
-      const replyId = activeConversation()?.messages?.length || Date.now();
-      try { window.NerviyBugAgent?.markTextReady?.(`chat_${replyId}`, { expectVoice: Boolean(state.voiceEnabled) }); } catch {}
-      speakText(data.reply);
+      let replyCommitted = false;
+      const commitAssistantReply = () => {
+        if (replyCommitted) return;
+        replyCommitted = true;
+        clearInterval(thinkingTickerId);
+        $('typingIndicator')?.remove();
+        $('streamingIndicator')?.remove();
+        addMessage('assistant', data.reply, [], {
+          agentName: data.agent?.name || predicted.name,
+          model: data.model || '',
+          intentMode: data.intentMode || '',
+          taskId: data.task?.id || null,
+          events: streamedEvents,
+          elapsedMs: data.elapsedMs,
+          sources: data.groundingSources || [],
+          accountProposal: isGuestSession() ? null : (data.accountProposal || null),
+          blenderBlueprint: data.blenderBlueprint || autoBlenderBp || null,
+        });
+        logActivity('Chat', `${data.agent?.name || predicted.name} respondeu em ${((data.elapsedMs || 0) / 1000).toFixed(1)}s.`);
+        const replyId = activeConversation()?.messages?.length || Date.now();
+        try { window.NerviyBugAgent?.markTextReady?.(`chat_${replyId}`, { expectVoice: Boolean(state.voiceEnabled) }); } catch {}
+      };
+
+      if (state.voiceEnabled) {
+        const lbl = $('thinkingLabelSpan');
+        if (lbl) lbl.textContent = 'Sincronizando voz e resposta…';
+        let syncFallbackTimer = setTimeout(() => commitAssistantReply(), 3500);
+        const clearSyncAndCommit = () => {
+          clearTimeout(syncFallbackTimer);
+          commitAssistantReply();
+        };
+        const started = speakText(data.reply, {
+          onAudioStart: clearSyncAndCommit,
+          onAudioSkip: clearSyncAndCommit,
+        });
+        if (!started) clearSyncAndCommit();
+      } else {
+        commitAssistantReply();
+      }
 
       // Ordinary chat does NOT grant NERVIY intelligence XP (real XP requires verified training/fixes)
     } catch (err) {
@@ -6697,6 +6806,7 @@
         addMessage('assistant', `Não consegui concluir. ${err.message}`, [], { agentName: 'SYSTEM' });
       }
     } finally {
+      clearInterval(thinkingTickerId);
       if (reqToken) stateObserver.endRequest(reqToken, { latencyMs: explicitLatency, error: reqError });
       $('typingIndicator')?.remove();
       $('streamingIndicator')?.remove();
@@ -8632,7 +8742,7 @@
         closeChatMemoriesDrawer();
         state.userPickedChatModel = true;
         window.__nexusSyncModelEffort?.('nexus-neural-free', state.effortLevel || 'default');
-        showToast('NERO (IA Própria) ativada neste chat.');
+        showToast('NERO ativado neste chat.');
       };
     }
     if ($('chatGoGlobalSettingsBtn')) {
@@ -8716,7 +8826,7 @@
       { id: 'max', label: 'Máximo', shortLabel: 'Máximo', color: '#ff5c7c', desc: 'Profundidade máxima suportada pelo modelo.' },
     ];
     const DEFAULT_MODEL_MATRIX = [
-      { id: 'nexus-neural-free', name: 'NERO (IA Própria Independente)', shortName: 'NERO', desc: 'Motor próprio sem APIs externas de IA + memória eterna verificada', supportedEfforts: ['default', 'low', 'medium', 'high', 'extra_high', 'max'], defaultEffort: 'default' },
+      { id: 'nexus-neural-free', name: 'NERO', shortName: 'NERO', desc: 'IA solo do app em desenvolvimento — em evolução, abaixo dos modelos externos conectados', supportedEfforts: ['default', 'low', 'medium', 'high', 'extra_high', 'max'], defaultEffort: 'default' },
       { id: 'infinall::auto', name: 'Infinall · Auto Router', shortName: 'Infinall Auto', desc: 'Roteador automático das IAs do Infinall', supportedEfforts: ['default', 'low', 'medium', 'high', 'extra_high', 'max'], defaultEffort: 'high' },
     ];
     let prevBeforeMax = { model: 'nexus-neural-free', effort: 'default' };
@@ -11445,14 +11555,6 @@
 
   function mountSettingsPanels() {
     initSettingsTabs();
-    if ($('settingsScheduleMount') && window.NexusFeatureScheduler) {
-      window.NexusFeatureScheduler.mountEditor($('settingsScheduleMount'), {
-        isCreator: Boolean(state.auth?.user?.isCreator),
-        apiFetch,
-        showToast,
-        onScheduleChanged: () => applyGuestControlLocks(),
-      });
-    }
     if ($('settingsAiVaultMount') && window.NexusAiStudioAdmin) {
       window.NexusAiStudioAdmin.mountCreatorVault($('settingsAiVaultMount'), {
         user: state.auth?.user || null,

@@ -820,6 +820,17 @@ async function handler(req, res) {
       return sendJson(res, code, { error: err.message });
     }
   }
+  if (postAction === 'set_adult_verified') {
+    try {
+      const targetId = body.targetUserId || body.userId;
+      const updatedProfile = Accounts.adminSetAdultVerified(store, user, targetId, body.approved);
+      Accounts.writeStore(store);
+      return sendJson(res, 200, { ok: true, user: updatedProfile, users: store.users.map((u) => Accounts.toPrivateProfile(u)) });
+    } catch (err) {
+      const code = /Acesso negado/i.test(err.message) ? 403 : (/não encontrad/i.test(err.message) ? 404 : 400);
+      return sendJson(res, code, { error: err.message });
+    }
+  }
   if (postAction === 'approve_user_access') {
     try {
       const updatedProfile = Accounts.approveUserAccess(store, user, body.userId, body);

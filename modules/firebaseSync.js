@@ -1930,6 +1930,9 @@ async function syncNeroVaultToCloud({ apiFetch } = {}) {
       totalDiscardedCount: Math.max(0, Number(vault.totalDiscardedCount || 0)),
       lastRunAt: Math.max(0, Number(vault.lastRunAt || 0)),
       lastTopic: String(vault.lastTopic || '').slice(0, 120),
+      discoveredQueue: Array.isArray(vault.discoveredQueue)
+        ? vault.discoveredQueue.filter((q) => typeof q === 'string').slice(0, 500)
+        : [],
       clientUpdatedMs: Math.max(Date.now(), Number(vault.updatedAt || 0)),
     };
     const existingState = await getDoc(stateRef);
@@ -1955,6 +1958,7 @@ async function syncNeroVaultToCloud({ apiFetch } = {}) {
         sourceDomain: String(f.sourceDomain || '').trim().slice(0, 120),
         sourceName: String(f.sourceName || '').trim().slice(0, 80),
         verified: true,
+        contentTier: f.contentTier === 'adulto_18' ? 'adulto_18' : 'geral',
         fetchedAt: Math.max(0, Number(f.fetchedAt || Date.now())),
         clientUpdatedMs: Math.max(0, Number(f.updatedAt || Date.now())),
       };
@@ -1973,6 +1977,7 @@ async function syncNeroVaultToCloud({ apiFetch } = {}) {
           sourceDomain: factPayload.sourceDomain,
           sourceName: factPayload.sourceName,
           verified: true,
+          contentTier: factPayload.contentTier,
           fetchedAt: factPayload.fetchedAt,
           clientUpdatedMs: factPayload.clientUpdatedMs,
           updatedAt: serverTimestamp(),

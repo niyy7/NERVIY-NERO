@@ -571,6 +571,7 @@ service cloud.firestore {
       && data.keys().hasOnly([
         'updatedByUid', 'enabled', 'eternalGuard', 'topicCursor',
         'totalVerifiedCount', 'totalDiscardedCount', 'lastRunAt', 'lastTopic',
+        'discoveredQueue',
         'clientUpdatedMs', 'createdAt', 'updatedAt'
       ])
       && isValidId(data.updatedByUid)
@@ -581,6 +582,7 @@ service cloud.firestore {
       && data.totalDiscardedCount is number && data.totalDiscardedCount >= 0 && data.totalDiscardedCount <= 10000000
       && data.lastRunAt is number && data.lastRunAt >= 0
       && data.lastTopic is string && data.lastTopic.size() <= 120
+      && (!('discoveredQueue' in data) || (data.discoveredQueue is list && data.discoveredQueue.size() <= 500))
       && data.clientUpdatedMs is number && data.clientUpdatedMs >= 0;
     }
 
@@ -592,7 +594,7 @@ service cloud.firestore {
       ])
       && data.keys().hasOnly([
         'updatedByUid', 'id', 'title', 'summary', 'topic',
-        'sourceUrl', 'sourceDomain', 'sourceName', 'verified',
+        'sourceUrl', 'sourceDomain', 'sourceName', 'verified', 'contentTier',
         'fetchedAt', 'clientUpdatedMs', 'createdAt', 'updatedAt'
       ])
       && isValidId(data.updatedByUid)
@@ -604,6 +606,7 @@ service cloud.firestore {
       && data.sourceDomain is string && data.sourceDomain.size() <= 120
       && data.sourceName is string && data.sourceName.size() <= 80
       && data.verified is bool && data.verified == true
+      && (!('contentTier' in data) || (data.contentTier is string && data.contentTier in ['geral', 'adulto_18']))
       && data.fetchedAt is number && data.fetchedAt >= 0
       && data.clientUpdatedMs is number && data.clientUpdatedMs >= 0;
     }
@@ -681,6 +684,7 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'updatedByUid', 'enabled', 'eternalGuard', 'topicCursor',
           'totalVerifiedCount', 'totalDiscardedCount', 'lastRunAt', 'lastTopic',
+          'discoveredQueue',
           'clientUpdatedMs', 'updatedAt'
         ]);
       allow delete: if false;
@@ -705,7 +709,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'updatedByUid', 'title', 'summary', 'topic', 'sourceUrl',
-          'sourceDomain', 'sourceName', 'verified', 'fetchedAt',
+          'sourceDomain', 'sourceName', 'verified', 'contentTier', 'fetchedAt',
           'clientUpdatedMs', 'updatedAt'
         ]);
       allow delete: if false;

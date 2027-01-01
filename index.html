@@ -232,7 +232,6 @@
         <button class="nav-item" id="sidebarBetaAdminBtn" data-creator-only="1" hidden type="button"><span class="nav-ico">🛡</span><span>Central Beta &amp; Contas</span><span class="notif-count" id="sidebarPendingBadge" hidden>0</span></button>
         <button class="nav-item" data-nav="neural" data-creator-only="1" hidden type="button"><span class="nav-ico">❖</span><span>Rede Neural</span></button>
         <button class="nav-item" data-nav="system" data-creator-only="1" hidden type="button"><span class="nav-ico">⚙</span><span>System Manager</span></button>
-        <button class="nav-item" data-nav="releases" data-creator-only="1" hidden type="button"><span class="nav-ico">◷</span><span>Lançamentos</span></button>
         <button class="nav-item" data-nav="about" type="button"><span class="nav-ico">ⓘ</span><span>Sobre</span></button>
         <button class="nav-item" id="sidebarAppRulesBtn" type="button"><span class="nav-ico">⚑</span><span>Regras</span></button>
         <button class="nav-item" id="pwaInstallSideBtn" data-app-only="1" hidden type="button"><span class="nav-ico">📱</span><span>Central do App &amp; Wi-Fi</span></button>
@@ -660,7 +659,7 @@
               <div class="chat-local-prefs-body">
                 <button class="secondary-btn btn-xs" id="chatOpenVoiceCreatorBtn" type="button">🎙 Criar / Configurar Voz</button>
                 <button class="secondary-btn btn-xs" id="chatToggleWebQuickBtn" type="button">🌐 Busca Web: Auto</button>
-                <button class="secondary-btn btn-xs" id="chatSelectNeroQuickBtn" type="button">✦ Usar NERO (Própria)</button>
+                <button class="secondary-btn btn-xs" id="chatSelectNeroQuickBtn" type="button">✦ Usar NERO</button>
                 <button class="ghost-btn btn-xs" id="chatGoGlobalSettingsBtn" type="button">Abrir Configurações do App ↗</button>
               </div>
             </div>
@@ -1161,9 +1160,6 @@
       <!-- VIEW 14C: NEXUS 3D STUDIO · BLENDER STUDIO -->
       <section class="view-pane" id="view-blender-studio" hidden></section>
 
-      <!-- VIEW 14D: CRONOGRAMA DE LANÇAMENTOS (EXCLUSIVO CRIADOR) -->
-      <section class="view-pane" id="view-releases" hidden></section>
-
       <!-- VIEW 15: CONFIGURAÇÕES (ORGANIZADAS EM ABAS) -->
       <section class="view-pane" id="view-settings" hidden>
         <div class="module-header">
@@ -1592,9 +1588,8 @@
             <section class="holo-panel" id="settingsModelRouterMount"></section>
           </div>
 
-          <!-- PAINEL ISOLADO: CRONOGRAMAS & REGRAS (EXIBIDO DENTRO DE RELEASES / ADMIN) -->
+          <!-- PAINEL ISOLADO: REGRAS DO APP (Central de Liberação agora vive exclusivamente no NERVIY SERVION) -->
           <div class="settings-tab-panel" data-settings-panel="regras" data-module-settings-panel="rules" hidden>
-            <section class="holo-panel" id="settingsScheduleMount" data-creator-only="1" hidden></section>
             <section class="holo-panel" id="settingsAppRulesMount"></section>
           </div>
 

@@ -77,10 +77,10 @@ const EFFORT_TIERS = [
 const CORE_LOCAL_MODELS = [
   {
     id: 'nexus-neural-free',
-    name: 'NERO (IA Própria Independente)',
+    name: 'NERO',
     shortName: 'NERO',
     provider: 'nero-native-local',
-    desc: 'Motor próprio local com memória permanente verificada (sem APIs externas de IA)',
+    desc: 'IA solo do app em desenvolvimento — em evolução, abaixo dos modelos externos conectados',
     supportedEfforts: ['default', 'low', 'medium', 'high', 'extra_high', 'max'],
     defaultEffort: 'default',
   },
@@ -346,6 +346,17 @@ function buildSystemInstruction(agent, memories, projectContext, customSystemPre
 function clampEffortForModel(_modelId, rawEffort) {
   const eff = String(rawEffort || 'default').toLowerCase();
   return EFFORT_TIERS.some((t) => t.id === eff) ? eff : 'default';
+}
+
+function classifyQuestionThinkingTier(rawText = '') {
+  const text = String(rawText || '').trim();
+  if (!text) return 'low';
+  const words = text.split(/\s+/).filter(Boolean).length;
+  const complexRx = /(c[oó]digo|script|luau|arquitetur|algoritm|otimiz|bug|erro|refator|matem[aá]tic|equa[cç][aã]o|f[ií]sica|qu[aâ]ntic|explica(?:r)?\s+em\s+detalhes|passo\s+a\s+passo|compar[ae]|estrat[eé]gi|seguran[cç]a|banco\s+de\s+dados|api|servidor|shader|blender|3d|sistema\s+completo)/i;
+  const mediumRx = /(como\s+faz|tutorial|dica|ajuda|por\s+que|diferen[cç]a|funciona|resum|plano|lista|ideia|cria|configur)/i;
+  if (words >= 28 || text.length >= 220 || complexRx.test(text)) return 'high';
+  if (words >= 10 || text.length >= 65 || mediumRx.test(text)) return 'medium';
+  return 'low';
 }
 
 function isTransientError(err) {
@@ -1350,14 +1361,26 @@ module.exports = async function handler(req, res) {
 
   // PURE INDEPENDENT NERO PATH — ZERO Gemini, OpenRouter, or external LLM APIs
   if (isNerviyAliasRequested && !accountProposal) {
-    let localOut = NeroVault.answerWithNeroLocal(lastUserText, null, { suggestLearn: true });
-    if (localOut.matchedCount === 0 && body?.webSearch && lastUserText.trim().length >= 3) {
+    const allowAdult18 = Accounts.isAdultVerifiedUser(currentUser);
+    const neroThinkingTier = classifyQuestionThinkingTier(lastUserText);
+    let localOut = NeroVault.answerWithNeroLocal(lastUserText, null, { suggestLearn: true, allowAdult18 });
+    let learnedNow = false;
+    let newFactsCount = 0;
+    if (localOut.matchedCount === 0 && !localOut.adultGated && !localOut.blocked && lastUserText.trim().length >= 3) {
       try {
-        await NeroVault.runLearningCycle(lastUserText.slice(0, 90));
-        localOut = NeroVault.answerWithNeroLocal(lastUserText, null, { suggestLearn: true });
+        const cycle = await NeroVault.runLearningCycle(lastUserText.slice(0, 90));
+        if (cycle && (cycle.addedCount > 0 || cycle.updatedCount > 0)) {
+          learnedNow = true;
+          newFactsCount = Number(cycle.addedCount || 0) + Number(cycle.updatedCount || 0);
+        }
+        localOut = NeroVault.answerWithNeroLocal(lastUserText, null, {
+          suggestLearn: true,
+          allowAdult18,
+          learnedNow,
+        });
       } catch {}
     }
-    const neroAgent = { id: 'nero-local', name: 'NERO', role: 'IA Própria Independente' };
+    const neroAgent = { id: 'nero-local', name: 'NERO', role: 'IA solo em desenvolvimento' };
     if (wantsStream) {
       res.statusCode = 200;
       res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -1368,6 +1391,7 @@ module.exports = async function handler(req, res) {
         agent: neroAgent,
         provider: 'nero-native-local',
         model: 'nero-native-local',
+        thinkingTier: neroThinkingTier,
         intentMode: strategicIntent.mode,
       });
       sendSseEvent(res, 'delta', { text: localOut.reply });
@@ -1376,6 +1400,10 @@ module.exports = async function handler(req, res) {
         agent: neroAgent,
         provider: 'nero-native-local',
         model: 'nero-native-local',
+        thinkingTier: neroThinkingTier,
+        adultGated: Boolean(localOut.adultGated),
+        learnedNow,
+        newFactsCount,
         elapsedMs: Date.now() - startedAt,
         groundingSources: localOut.sources || [],
         intentMode: strategicIntent.mode,
@@ -1388,6 +1416,10 @@ module.exports = async function handler(req, res) {
       agent: neroAgent,
       provider: 'nero-native-local',
       model: 'nero-native-local',
+      thinkingTier: neroThinkingTier,
+      adultGated: Boolean(localOut.adultGated),
+      learnedNow,
+      newFactsCount,
       elapsedMs: Date.now() - startedAt,
       groundingSources: localOut.sources || [],
       intentMode: strategicIntent.mode,
@@ -1433,7 +1465,7 @@ module.exports = async function handler(req, res) {
         intentMode: strategicIntent.mode,
       });
     }
-    const errMsg = 'Nenhum provedor externo de IA configurado no servidor. Escolha o NERO (IA Própria) ou configure uma chave externa (Gemini/OpenRouter/Groq) nas variáveis de ambiente.';
+    const errMsg = 'Nenhum provedor externo de IA configurado no servidor. Escolha o NERO ou configure uma chave externa (Gemini/OpenRouter/Groq) nas variáveis de ambiente.';
     if (wantsStream) {
       res.statusCode = 503;
       res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -1477,7 +1509,9 @@ module.exports = async function handler(req, res) {
     });
   }
 
-  const effectiveEffort = clampEffortForModel(requestedModel, body?.effort);
+  const rawEffort = clampEffortForModel(requestedModel, body?.effort);
+  const autoThinkingTier = classifyQuestionThinkingTier(lastUserText);
+  const effectiveEffort = rawEffort === 'default' ? autoThinkingTier : rawEffort;
   const isNexusPrime = agent.id === 'nexus-prime' || requestedModel === 'nexus-fable-5.2-ultra' || requestedModel.includes('r1');
   const isJarvisActive = Boolean(body?.jarvisMode) || requestedModel === 'nexus-jarvis-supreme';
   const isMaxPowerTier = isNexusPrime || ['high', 'extra_high', 'max'].includes(effectiveEffort) || (requestedModel && (
@@ -1610,6 +1644,7 @@ module.exports = async function handler(req, res) {
       agent: { id: agent.id, name: agent.name, role: agent.role },
       provider: customAi ? `custom:${customAi.id}` : (resolvedReq.provider || providers.activeProvider || 'openrouter'),
       thinkingLevel: effectiveEffort,
+      thinkingTier: autoThinkingTier,
       intentMode: strategicIntent.mode,
       taskId: activeTask?.id || null,
     });
@@ -1700,6 +1735,7 @@ module.exports = async function handler(req, res) {
         agent: { id: agent.id, name: agent.name, role: agent.role },
         provider: result.provider || providers.activeProvider || 'openrouter',
         model: result.model,
+        thinkingTier: effectiveEffort,
         tokensUsed: result.tokensUsed || 0,
         elapsedMs: Date.now() - startedAt,
         groundingSources: result.groundingSources || [],
@@ -1762,6 +1798,7 @@ module.exports = async function handler(req, res) {
       agent: { id: agent.id, name: agent.name, role: agent.role },
       provider: result.provider || providers.activeProvider || 'openrouter',
       model: result.model,
+      thinkingTier: effectiveEffort,
       tokensUsed: result.tokensUsed || 0,
       elapsedMs: Date.now() - startedAt,
       groundingSources: result.groundingSources || [],

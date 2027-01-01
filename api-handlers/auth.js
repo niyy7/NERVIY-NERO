@@ -11,8 +11,8 @@ const COOKIE_NAME = 'nexus_orion_session';
 const USER_COOKIE_NAME = 'nexus_user_session';
 const CREATOR_DEVICE_COOKIE = 'nexus_creator_device';
 const OAUTH_TMP_COOKIE = 'nexus_oauth_pkce';
-const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12h
-const USER_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7d
+const SESSION_TTL_MS = 90 * 24 * 60 * 60 * 1000; // 90d rolling
+const USER_SESSION_TTL_MS = 90 * 24 * 60 * 60 * 1000; // 90d rolling
 const CREATOR_DEVICE_TTL_MS = 90 * 24 * 60 * 60 * 1000; // 90d
 const EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
 let persistentSecret = null;
@@ -200,6 +200,16 @@ function isCreatorDeviceTrusted(req, expectedUserId = '') {
 function isCreatorHandle(identifier) {
   const clean = String(identifier || '').trim().toLowerCase().replace(/^@/, '');
   return clean === Accounts.CREATOR_EMAIL || Accounts.CREATOR_ALIASES.includes(clean);
+}
+
+function isCreatorPasswordConfigured() {
+  return Boolean(String(process.env.NEXUS_CREATOR_PASSWORD || '').trim());
+}
+
+function isCreator2faConfigured() {
+  const env1 = String(process.env.NEXUS_CREATOR_PIN1 || '').replace(/\s+/g, '').trim();
+  const env2 = String(process.env.NEXUS_CREATOR_PIN2 || '').replace(/\s+/g, '').trim();
+  return Boolean(env1 && env2);
 }
 
 function verifyCreatorMasterPassword(password) {
@@ -652,6 +662,13 @@ async function handler(req, res) {
         const sessionToken = createSessionToken();
         setSessionCookie(res, req, sessionToken);
       }
+    } else if (currentUser) {
+      // Rolling 90-day renewal on every active check (cookie + Bearer fallback for strict iframes)
+      userToken = createUserSessionToken(currentUser);
+      setUserSessionCookie(res, req, currentUser);
+      if (required && isAuthorized(req)) {
+        setSessionCookie(res, req, createSessionToken());
+      }
     }
 
     const cfgs = getOAuthConfigs(req);
@@ -659,11 +676,14 @@ async function handler(req, res) {
       ok: true,
       closedBeta: process.env.NEXUS_CLOSED_BETA !== '0',
       firebaseGoogleAvailable: true,
+      creatorPasswordLoginConfigured: isCreatorPasswordConfigured() && isCreator2faConfigured(),
       required: isAi ? false : required,
       authenticated: isAuthorized(req),
       userAuthenticated: Boolean(currentUser),
       creatorDeviceTrusted: isAi ? true : isCreatorDeviceTrusted(req, currentUser?.id || ''),
       aiAuthorized: isAi,
+      sessionTtlDays: 90,
+      sessionExpiresAt: currentUser ? Date.now() + USER_SESSION_TTL_MS : 0,
       token: userToken || undefined,
       creatorDeviceToken: creatorDeviceToken || undefined,
       user: currentUser ? Accounts.toPrivateProfile(currentUser) : null,
@@ -704,6 +724,107 @@ async function handler(req, res) {
     }
   }
   body = body || {};
+
+  if (body.action === 'firebase_restore') {
+    const idToken = String(body.idToken || '').trim();
+    if (!idToken || idToken.length < 40) {
+      return sendJson(res, 400, { error: 'Token Firebase ausente ou inválido.' });
+    }
+    let apiKey = (process.env.FIREBASE_WEB_API_KEY || '').trim();
+    if (!apiKey) {
+      try {
+        const fbCfg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'firebase-applet-config.json'), 'utf8'));
+        apiKey = String(fbCfg.apiKey || '').trim();
+      } catch {}
+    }
+    if (!apiKey) {
+      return sendJson(res, 503, { error: 'Configuração Firebase indisponível no servidor.' });
+    }
+    try {
+      const verifyResp = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      });
+      if (!verifyResp.ok) {
+        return sendJson(res, 401, { error: 'Sessão Google expirada ou inválida.' });
+      }
+      const verifyJson = await verifyResp.json();
+      const fbUser = Array.isArray(verifyJson?.users) ? verifyJson.users[0] : null;
+      const email = Accounts.normalizeEmail(fbUser?.email || '');
+      if (!fbUser || !email || fbUser.emailVerified !== true) {
+        return sendJson(res, 401, { error: 'Conta Google não verificada.' });
+      }
+
+      const store = Accounts.readStore();
+      let user = store.users.find((u) => Accounts.normalizeEmail(u.email) === email);
+      if (!user) {
+        if (email === Accounts.CREATOR_EMAIL) {
+          user = Accounts.createUserRecord({
+            username: 'kyne_wyizard',
+            displayName: 'Lipex_ttrem7',
+            preferredCallName: 'Lipex_ttrem7',
+            email: Accounts.CREATOR_EMAIL,
+            emailVerified: true,
+            password: crypto.randomBytes(24).toString('hex'),
+            region: 'BR-Sudeste',
+            providerLink: { provider: 'firebase_google', id: fbUser.localId || email, label: email },
+          }, store);
+          user.onboardingDone = true;
+          store.users.push(user);
+        } else {
+          const baseName = Accounts.sanitizeText(fbUser.displayName || email.split('@')[0], 36) || 'Usuário';
+          const baseUser = email.split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 18) || `user${Date.now().toString().slice(-4)}`;
+          const uniqueHandle = store.users.some((u) => u.username === baseUser)
+            ? `${baseUser.slice(0, 13)}${Math.floor(100 + Math.random() * 899)}`
+            : baseUser;
+          user = Accounts.createUserRecord({
+            displayName: baseName,
+            username: uniqueHandle,
+            email,
+            emailVerified: true,
+            password: crypto.randomBytes(18).toString('hex'),
+            region: 'BR-Sudeste',
+          }, store);
+          user.avatar = fbUser.photoUrl && Accounts.isSafeImageDataUrl(fbUser.photoUrl) ? fbUser.photoUrl : '';
+          user.onboardingDone = true;
+          store.users.push(user);
+        }
+      } else {
+        user.emailVerified = true;
+        if (email === Accounts.CREATOR_EMAIL) user.onboardingDone = true;
+        if (!user.avatar && fbUser.photoUrl && Accounts.isSafeImageDataUrl(fbUser.photoUrl)) {
+          user.avatar = fbUser.photoUrl;
+        }
+      }
+      user = Accounts.enforceRoleIntegrity(user);
+      user.updatedAt = Date.now();
+      const idx = store.users.findIndex((u) => u.id === user.id);
+      if (idx >= 0) store.users[idx] = user;
+      Accounts.writeStore(store);
+
+      const userToken = createUserSessionToken(user);
+      setUserSessionCookie(res, req, user);
+      if (required) setSessionCookie(res, req, createSessionToken());
+      let creatorDeviceToken;
+      if (Accounts.isVerifiedCreatorUser(user)) {
+        creatorDeviceToken = createCreatorDeviceToken(user);
+        setCreatorDeviceCookie(res, req, creatorDeviceToken);
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        restored: true,
+        token: userToken,
+        sessionTtlDays: 90,
+        sessionExpiresAt: Date.now() + USER_SESSION_TTL_MS,
+        userAuthenticated: true,
+        ...(creatorDeviceToken ? { creatorDeviceToken, creatorDeviceTrusted: true } : {}),
+        user: Accounts.toPrivateProfile(user),
+      });
+    } catch (err) {
+      return sendJson(res, 502, { error: `Falha ao validar sessão Google: ${err.message}` });
+    }
+  }
 
   if (body.action === 'logout' || body.action === 'logout_user') {
     if (body.action === 'logout') clearSessionCookie(res, req);
@@ -855,8 +976,18 @@ async function handler(req, res) {
       if (!creatorLookup || password.length < 6 || password.length > 128) {
         return sendJson(res, 401, { error: 'Credenciais inválidas.' });
       }
+      if (!isCreatorPasswordConfigured()) {
+        return sendJson(res, 401, {
+          error: 'Login por senha mestre do Criador não está configurado neste servidor (defina NEXUS_CREATOR_PASSWORD, NEXUS_CREATOR_PIN1 e NEXUS_CREATOR_PIN2 nas variáveis de ambiente). Entre pelo botão "Entrar com Google".',
+        });
+      }
       if (!verifyCreatorMasterPassword(password)) {
-        return sendJson(res, 401, { error: 'Senha mestre do Criador inválida ou não configurada no servidor.' });
+        return sendJson(res, 401, { error: 'Senha mestre do Criador inválida.' });
+      }
+      if (!isCreator2faConfigured()) {
+        return sendJson(res, 401, {
+          error: 'PINs 2FA do Criador não estão configurados neste servidor (defina NEXUS_CREATOR_PIN1 e NEXUS_CREATOR_PIN2 nas variáveis de ambiente). Entre pelo botão "Entrar com Google".',
+        });
       }
       if (!hasPins) {
         return sendJson(res, 401, {
@@ -928,6 +1059,11 @@ async function handler(req, res) {
     if (isCreatorAccount) {
       const deviceTrusted = isCreatorDeviceTrusted(req, user.id);
       if (hasPins) {
+        if (!isCreator2faConfigured()) {
+          return sendJson(res, 401, {
+            error: 'PINs 2FA do Criador não estão configurados neste servidor (defina NEXUS_CREATOR_PIN1 e NEXUS_CREATOR_PIN2 nas variáveis de ambiente). Entre pelo botão "Entrar com Google".',
+          });
+        }
         if (!verifyCreator2faPins(p1, p2)) {
           return sendJson(res, 401, {
             requiresCreator2fa: true,
@@ -935,6 +1071,11 @@ async function handler(req, res) {
           });
         }
       } else if (!deviceTrusted) {
+        if (!isCreator2faConfigured()) {
+          return sendJson(res, 401, {
+            error: 'PINs 2FA do Criador não estão configurados neste servidor (defina NEXUS_CREATOR_PIN1 e NEXUS_CREATOR_PIN2 nas variáveis de ambiente). Entre pelo botão "Entrar com Google".',
+          });
+        }
         return sendJson(res, 401, {
           requiresCreator2fa: true,
           error: 'Dispositivo não autorizado: confirme os PINs dos 2 celulares do Criador.',

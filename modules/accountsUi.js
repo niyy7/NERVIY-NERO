@@ -729,6 +729,16 @@
             </div>
           ` : ''}
 
+          ${authData?.firebaseGoogleAvailable !== false && handlers.signInWithFirebaseGoogle ? `
+            <div class="oauth-btn-grid" style="grid-template-columns:1fr;margin-bottom:10px;">
+              <button class="oauth-btn configured" id="authFirebaseGoogleBtn" type="button">
+                <span class="oauth-ico">G</span>
+                <span>Entrar com Google</span>
+                <small>Recomendado · Login verificado e nuvem</small>
+              </button>
+            </div>
+          ` : ''}
+
           <div class="auth-tabs" role="tablist">
             <button class="seg-tab ${mode === 'login' ? 'active' : ''}" data-auth-tab="login" type="button">Entrar</button>
             <button class="seg-tab ${mode === 'register' ? 'active' : ''}" data-auth-tab="register" type="button">Criar Conta</button>
@@ -744,6 +754,9 @@
                 <button class="link-btn-sm" id="toggleCreator2faManualBtn" type="button">${showCreator2fa ? 'Ocultar PINs 2FA' : 'Acesso do Criador (informar PINs 2FA)'}</button>
               </div>
               <div id="creator2faMount">${showCreator2fa ? buildCreator2faMarkup() : ''}</div>
+              ${authData?.creatorPasswordLoginConfigured === false ? `
+                <p class="auth-oauth-hint" style="margin:6px 0 8px;">O login de emergência por senha/PIN do Criador não está configurado neste servidor. Use o botão <strong>Entrar com Google</strong> acima.</p>
+              ` : ''}
               <p id="authError" class="tone-err" role="alert"></p>
               <button class="primary-btn full-btn" id="loginSubmitBtn" type="submit">Autenticar e Entrar</button>
             </form>
@@ -881,6 +894,22 @@
           }
         };
       });
+
+      const firebaseGoogleBtn = container.querySelector('#authFirebaseGoogleBtn');
+      if (firebaseGoogleBtn && handlers.signInWithFirebaseGoogle) {
+        firebaseGoogleBtn.onclick = async () => {
+          const errEl = container.querySelector('#authError');
+          if (errEl) errEl.textContent = '';
+          firebaseGoogleBtn.disabled = true;
+          try {
+            await handlers.signInWithFirebaseGoogle();
+          } catch (err) {
+            if (errEl) errEl.textContent = err?.message || 'Não foi possível entrar com Google agora.';
+          } finally {
+            firebaseGoogleBtn.disabled = false;
+          }
+        };
+      }
 
       const loginForm = container.querySelector('#authLoginForm');
       if (loginForm) {
